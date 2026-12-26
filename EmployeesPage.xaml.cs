@@ -132,7 +132,7 @@ namespace SimpleAccountingAppNew
         public EmployeesPageContent(int? preselectedEmployeeId = null)
         {
             InitializeComponent();
-            RegisterShellChrome(HomeButton, ExitButton, HomePageButton, BottomExitButton, ShellSidebar);
+            RegisterShellChrome(HomeButton, ExitButton, HomeBottomButton, BottomExitButton );
             _dbContext = new AppDbContext();
             if (!_canManageEmployees && !_canViewAttachments)
                 GuardWindowPermissionOnLoad(AppPermission.ManageEmployees);
@@ -1004,14 +1004,9 @@ namespace SimpleAccountingAppNew
             MessageBox.Show("تم تحديث قائمة الموظفين بنجاح.", "تحديث", MessageBoxButton.OK, MessageBoxImage.Information);
         }
 
-        private void HomePage_Click(object sender, RoutedEventArgs e)
-        {
-            NavigateToRoute(SimpleAccountingAppNew.Services.Navigation.ShellRoutes.Home, null, () => new HomePage());
-        }
-
         private void PreviousPage_Click(object sender, RoutedEventArgs e)
         {
-            NavigateToRoute(SimpleAccountingAppNew.Services.Navigation.ShellRoutes.Home, null, () => new HomePage());
+            NavigateToRoute(SimpleAccountingAppNew.Services.Navigation.ShellRoutes.Home);
         }
 
         private void Exit_Click(object sender, RoutedEventArgs e)
@@ -1339,7 +1334,7 @@ namespace SimpleAccountingAppNew
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
-            NavigateToRoute(SimpleAccountingAppNew.Services.Navigation.ShellRoutes.Home, null, () => new HomePage());
+            NavigateToRoute(SimpleAccountingAppNew.Services.Navigation.ShellRoutes.Home);
         }
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)

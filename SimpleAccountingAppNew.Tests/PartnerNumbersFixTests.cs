@@ -590,7 +590,7 @@ namespace SimpleAccountingAppNew.Tests
         {
             var dir = new DirectoryInfo(AppContext.BaseDirectory);
             while (dir != null
-                   && !File.Exists(Path.Combine(dir.FullName, "PartnersPage.xaml")))
+                   && !File.Exists(Path.Combine(dir.FullName, "SimpleAccountingAppNew.csproj")))
                 dir = dir.Parent;
             return dir?.FullName
                    ?? throw new InvalidOperationException("جذر المشروع غير موجود");

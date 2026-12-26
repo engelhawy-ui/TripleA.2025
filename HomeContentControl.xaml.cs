@@ -22,9 +22,8 @@ namespace SimpleAccountingAppNew
     /// 1429×804 في الحالة الممتلئة.
     ///
     /// عقد الدمج مع W1 (دقيق، بلا لمس ملفاته من هنا):
-    ///  - هذا المحتوى يحل محل استخراج HomePage في
-    ///    ShellRouteFactory لوجهة home (لا تُستخرج الرئيسية
-    ///    الكلاسيكية داخل Shell).
+    ///  - هذا هو محتوى وجهة home الذي يبنيه
+    ///    ShellRouteFactory داخل Shell.
     ///  - كل نقر يرفع <see cref="RouteRequested"/> بمفتاح وجهة
     ///    قانوني من سجل W1 (HomeRouteKeys موحّدة معه) ومعاملات
     ///    ربط عميق؛ الهيكل يترجمه إلى

@@ -8,8 +8,8 @@ namespace SimpleAccountingAppNew.Tests
 {
     /// <summary>
     /// تحويل Shell لمسار W6 (تقارير/إدارة/إعدادات): كل شاشة رئيسية
-    /// صارت محتوى UserControl قابلًا للاستضافة، والاسم الأصلي بقى
-    /// نافذة رفيعة بنفس المنشئ والعنوان حتى لا تنكسر نقاط الدخول.
+    /// محتوى مستضاف بلا غلاف نافذة كلاسيكي، والحوارات المركزة
+    /// (مساعدة/حول/إعدادات AI/تعارضات) تبقى نوافذ بمحتواها.
     /// فحص مصدري لما لا يُشغَّل دون واجهة ويندوز: الاستضافة والصلاحيات
     /// وحراس الاتساخ وعدم فقدان الأزرار/المعالجات.
     /// </summary>
@@ -56,17 +56,13 @@ namespace SimpleAccountingAppNew.Tests
 
         [Theory]
         [MemberData(nameof(WindowScreens))]
-        public void WindowScreen_ContentHostable_WrapperPreservesEntryPoint(
+        public void WindowScreen_ContentHostable_ClassicWrapperOnlyForDialogs(
             string screen, string folder, string wrapperCtor)
         {
             string contentXaml = Source(
                 PathOf(folder, screen + "Content.xaml").Split('/'));
-            string wrapperXaml = Source(
-                PathOf(folder, screen + ".xaml").Split('/'));
             string code = Source(
                 PathOf(folder, screen + ".xaml.cs").Split('/'));
-            string wrapper = Source(
-                PathOf(folder, screen + ".Wrapper.cs").Split('/'));
 
             // المحتوى بهوية أتمتة وRTL، بلا كروم نافذة. جذر XAML هو
             // قاعدة الاستضافة نفسها لا UserControl: الجذر يولّد partial
@@ -92,13 +88,30 @@ namespace SimpleAccountingAppNew.Tests
             Assert.DoesNotContain("WindowStartupLocation", contentXaml);
             Assert.DoesNotContain("<Window.Resources>", contentXaml);
 
-            // الـwrapper نافذة بنفس الاسم والمنشئ والعنوان الأصلي
-            Assert.StartsWith("<Window", wrapperXaml.TrimStart('﻿', ' ', '\n'));
-            Assert.Contains("Title=\"", wrapperXaml);
-            Assert.Contains(wrapperCtor, wrapper);
-            Assert.Contains($"Content = HostedContent;", wrapper);
-            // تنظيف نهائي مرة واحدة عند إغلاق الغلاف المستقل
-            Assert.Contains("HostedContent.Cleanup()", wrapper);
+            bool focusedDialog = screen is "MergeConflictsWindow"
+                or "HelpWindow" or "AboutWindow" or "AISettingsWindow";
+            if (focusedDialog)
+            {
+                // الحوار المركز يبقى نافذة بنفس الاسم والمنشئ والعنوان
+                string wrapperXaml = Source(
+                    PathOf(folder, screen + ".xaml").Split('/'));
+                string wrapper = Source(
+                    PathOf(folder, screen + ".Wrapper.cs").Split('/'));
+                Assert.StartsWith("<Window",
+                    wrapperXaml.TrimStart('﻿', ' ', '\n'));
+                Assert.Contains("Title=\"", wrapperXaml);
+                Assert.Contains(wrapperCtor, wrapper);
+                Assert.Contains("Content = HostedContent;", wrapper);
+                Assert.Contains("HostedContent.Cleanup()", wrapper);
+            }
+            else
+            {
+                // وجهة مستضافة: لا غلاف نافذة كلاسيكي باقيًا
+                Assert.False(File.Exists(Path.Combine(RepoRoot(),
+                    PathOf(folder, screen + ".xaml"))));
+                Assert.False(File.Exists(Path.Combine(RepoRoot(),
+                    PathOf(folder, screen + ".Wrapper.cs"))));
+            }
 
             // كود الشاشة نفسه صار محتوى على قاعدة الاستضافة
             Assert.Contains(
@@ -174,10 +187,9 @@ namespace SimpleAccountingAppNew.Tests
             string hosting = Source(screen + ".Hosting.cs");
             Assert.Contains("ReportsAdminContentBehavior _hosting", hosting);
             Assert.Contains("public bool IsShellHosted", hosting);
-            Assert.Contains("WindowNavigationRequested", hosting);
+            Assert.DoesNotContain("WindowNavigationRequested", hosting);
             Assert.Contains(ctor, code);
-            // صفحات الإعدادات الفرعية تبقي رجوع NavigationService
-            // الكلاسيكي احتياطيًا بلا مشترك مسار
+            // صفحات الإعدادات الفرعية ترجع بمسار Shell/إطار الإعدادات
             if (screen is "SettingsPage" or "AIChatPage"
                 or "ManageTemplatePlaceholdersPage")
                 Assert.DoesNotContain("NavigationService.", code);
@@ -194,8 +206,9 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Contains("ShowPermissionDeniedContent", code);
             Assert.Contains("GuardWindowPermissionOnLoad", code);
             Assert.Contains("GuardPagePermissionOnLoad", code);
-            // تنقّل المحتوى المستضاف يُعرض على المضيف أولًا
-            Assert.Contains("WindowNavigationRequested", code);
+            // تنقّل المحتوى المستضاف بطلب مسار فقط
+            Assert.DoesNotContain("WindowNavigationRequested", code);
+            Assert.Contains("RouteRequested", code);
             Assert.Contains("CloseRequested", code);
             Assert.Contains("public virtual bool HasUnsavedChanges", code);
             Assert.Contains("public virtual void RefreshOnActivate()", code);
@@ -246,14 +259,14 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         [Theory]
-        // شاشات ذات كروم مكرر: الشريط الجانبي/الرئيسية/الخروج تُسجَّل
-        // للإخفاء داخل Shell وتبقى في النافذة المستقلة
-        [InlineData("Views/AdvancedReportsWindow.xaml.cs", "ShellSidebar")]
-        [InlineData("ExcelFilesPage.xaml.cs", "ShellSidebar")]
-        [InlineData("Views/BackupRestoreWindow.xaml.cs", "ShellSidebar")]
-        [InlineData("ManageTemplatePlaceholdersPage.xaml.cs", "ShellSidebar")]
+        // شاشات ذات كروم مكرر: الرئيسية/الخروج تُسجَّل للإخفاء
+        // داخل Shell
+        [InlineData("Views/AdvancedReportsWindow.xaml.cs", "HomeButton")]
+        [InlineData("ExcelFilesPage.xaml.cs", "HomeButton")]
+        [InlineData("Views/BackupRestoreWindow.xaml.cs", "HomeButton")]
+        [InlineData("ManageTemplatePlaceholdersPage.xaml.cs", "HomeButton")]
         [InlineData("EmployeesPage.xaml.cs", "BottomExitButton")]
-        [InlineData("UserManagementPage.xaml.cs", "ShellSidebar")]
+        [InlineData("UserManagementPage.xaml.cs", "HomeButton")]
         [InlineData("Views/ReportsCenterWindow.xaml.cs", "HomeButton")]
         [InlineData("SettingsPage.xaml.cs", "HomeButton")]
         [InlineData("AIChatPage.xaml.cs", "ExitButton")]
@@ -290,15 +303,15 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void DirtyGuards_ExposedWithoutChangingSavePaths()
         {
-            // العاملون: الحارس القائم نفسه على نافذة الـwrapper
+            // العاملون: حارس اتساخ المحتوى نفسه
             string employees = Source("EmployeesPage.xaml.cs");
             Assert.Contains("public override bool HasUnsavedChanges => _dirty.IsDirty;",
                 employees);
             Assert.Contains("AttachStandaloneDirtyGuard", employees);
             Assert.Contains("DirtyTracking.Attach(window, _dirty);", employees);
             Assert.Contains("UnsavedChangesGuard.Register(window, this);", employees);
-            Assert.Contains("HostedContent.AttachStandaloneDirtyGuard(this);",
-                Source("EmployeesPage.Wrapper.cs"));
+            Assert.False(File.Exists(Path.Combine(
+                RepoRoot(), "EmployeesPage.Wrapper.cs")));
 
             // عناصر القوالب: بقيت Page (لا قاعدة محتوى ترثها، فلا
             // override) وتفوّض الاستضافة بالتركيب؛ محررها القائم هو
@@ -363,16 +376,20 @@ namespace SimpleAccountingAppNew.Tests
                 Assert.DoesNotContain(
                     "DbContextManager.DisposeSharedContext();", code);
             }
-            // مركز التقارير ما زال يفتح نفس الوجهات العشر
+            // مركز التقارير ما زال يفتح نفس الوجهات العشر بمسارات
             string center = Source("Views", "ReportsCenterWindow.xaml.cs");
             foreach (string target in new[]
                      {
-                         "new AdvancedReportsWindow()", "new CustomReportWindow()",
-                         "new TreasuryReportsPage()", "new TreasuryHistoryWindow()",
-                         "new SimpleAccountingAppNew.ClientsSummaryPage()",
-                         "new SimpleAccountingAppNew.SupplierAccountStatementPage()",
-                         "new SiteReportsWindow()", "new CashFlowForecastWindow()",
-                         "new ExportAuditWindow()", "new AuditTrailWindow()"
+                         "OpenRoute(ShellRoutes.AdvancedReports)",
+                         "OpenRoute(ShellRoutes.CustomReport)",
+                         "OpenRoute(ShellRoutes.TreasuryReports)",
+                         "OpenRoute(ShellRoutes.TreasuryHistory)",
+                         "OpenRoute(ShellRoutes.ClientBalances)",
+                         "OpenRoute(ShellRoutes.SupplierStatement)",
+                         "OpenRoute(ShellRoutes.SiteReports)",
+                         "OpenRoute(ShellRoutes.CashFlowForecast)",
+                         "OpenRoute(ShellRoutes.ExportAudit)",
+                         "OpenRoute(ShellRoutes.AuditTrail)"
                      })
             {
                 Assert.Contains(target, center);
@@ -380,10 +397,10 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         [Fact]
-        public void StaticApis_StillReachableOnOriginalNames()
+        public void StaticApis_LiveOnContent_FocusedDialogWrappersKept()
         {
-            Assert.Contains("EmployeesPageContent.FilterEmployees(employees, query)",
-                Source("EmployeesPage.Wrapper.cs"));
+            Assert.Contains("internal static List<Employee> FilterEmployees(",
+                Source("EmployeesPage.xaml.cs"));
             Assert.Contains(
                 "MergeConflictsWindowContent.FormatDisplayValue(value, fieldName)",
                 Source("Views", "MergeConflictsWindow.Wrapper.cs"));
@@ -392,36 +409,33 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         [Theory]
-        // معالجات الرجوع/الرئيسية في شاشات التقارير: طلب مسار
-        // أولًا مع بقاء النافذة الكلاسيكية احتياطيًا بلا مشترك،
-        // وجسم كتلة سليم لا expression-bodied يبدأ بجملة.
         [InlineData("Views/ReportsCenterWindow.xaml.cs",
-            "NavigateToRoute(ShellRoutes.Home, null, () => new HomePage());")]
+            "NavigateToRoute(ShellRoutes.Home);")]
         [InlineData("Views/CustomReportWindow.xaml.cs",
-            "NavigateToRoute(ShellRoutes.ReportsCenter, null,")]
+            "NavigateToRoute(ShellRoutes.ReportsCenter);")]
         [InlineData("Views/CustomReportWindow.xaml.cs",
-            "NavigateToRoute(ShellRoutes.Home, null, () => new HomePage());")]
+            "NavigateToRoute(ShellRoutes.Home);")]
         [InlineData("Views/AdvancedReportsWindow.xaml.cs",
-            "NavigateToRoute(ShellRoutes.ReportsCenter, null,")]
+            "NavigateToRoute(ShellRoutes.ReportsCenter);")]
         [InlineData("Views/AdvancedReportsWindow.xaml.cs",
-            "NavigateToRoute(ShellRoutes.Home, null, () => new HomePage());")]
+            "NavigateToRoute(ShellRoutes.Home);")]
         [InlineData("Views/TreasuryReportsPage.xaml.cs",
-            "NavigateToRoute(ShellRoutes.ReportsCenter, null,")]
+            "NavigateToRoute(ShellRoutes.ReportsCenter);")]
         [InlineData("Views/TreasuryReportsPage.xaml.cs",
-            "NavigateToRoute(ShellRoutes.Home, null, () => new HomePage());")]
-        public void ReportNavigationHandlers_RequestRouteWithClassicFallback(
+            "NavigateToRoute(ShellRoutes.Home);")]
+        public void ReportNavigationHandlers_RequestHostedRouteOnly(
             string relativePath, string navigation)
         {
             string code = Source(relativePath.Split('/'));
             Assert.Contains(navigation, code);
-            if (navigation.Contains("ShellRoutes.ReportsCenter"))
-                Assert.Contains("() => new ReportsCenterWindow()", code);
+            Assert.DoesNotContain("new HomePage()", code);
+            Assert.DoesNotContain("new ReportsCenterWindow()", code);
         }
 
         [Fact]
         public void NoW6OwnedSource_UsesExpressionBodiedStatement()
         {
-            // كل ملفات إنتاج W6 (المحتوى والـwrappers والاستضافة
+            // كل ملفات إنتاج W6 (المحتوى وأغلفة الحوارات والاستضافة
             // والقاعدة): لا جسم تعبيري يبدأ بجملة (if/for/try/return…)
             // فهي صياغة غير صالحة في C#. التعبيرات السليمة
             // (=> throw/await/new/استدعاء) واللامبدات ذات الكتلة
@@ -430,8 +444,8 @@ namespace SimpleAccountingAppNew.Tests
             {
                 "AIChatPage.Hosting.cs", "AIChatPage.xaml.cs",
                 "AboutWindow.Wrapper.cs", "AboutWindow.xaml.cs",
-                "EmployeesPage.Wrapper.cs", "EmployeesPage.xaml.cs",
-                "ExcelFilesPage.Wrapper.cs", "ExcelFilesPage.xaml.cs",
+                "EmployeesPage.xaml.cs",
+                "ExcelFilesPage.xaml.cs",
                 "ManageTemplatePlaceholdersPage.Hosting.cs",
                 "ManageTemplatePlaceholdersPage.xaml.cs",
                 "ManageEngineersPage.Hosting.cs",
@@ -443,28 +457,20 @@ namespace SimpleAccountingAppNew.Tests
                 "MaterialPricesPage.Hosting.cs",
                 "MaterialPricesPage.xaml.cs",
                 "SettingsPage.Hosting.cs", "SettingsPage.xaml.cs",
-                "UserManagementPage.Wrapper.cs", "UserManagementPage.xaml.cs",
-                "Views/AdvancedReportsWindow.Wrapper.cs",
+                "UserManagementPage.xaml.cs",
                 "Views/AdvancedReportsWindow.xaml.cs",
-                "Views/BackupRestoreWindow.Wrapper.cs",
                 "Views/BackupRestoreWindow.xaml.cs",
-                "Views/CustomReportWindow.Wrapper.cs",
                 "Views/CustomReportWindow.xaml.cs",
                 "Views/HelpWindow.Wrapper.cs", "Views/HelpWindow.xaml.cs",
                 "Views/MergeConflictsWindow.Wrapper.cs",
                 "Views/MergeConflictsWindow.xaml.cs",
                 "Views/ReportsAdminContentBase.cs",
-                "Views/ReportsCenterWindow.Wrapper.cs",
                 "Views/ReportsCenterWindow.xaml.cs",
                 "Views/Settings/AISettingsWindow.Wrapper.cs",
                 "Views/Settings/AISettingsWindow.xaml.cs",
-                "Views/TreasuryReportsPage.Wrapper.cs",
                 "Views/TreasuryReportsPage.xaml.cs",
-                "Views/CashFlowForecastWindow.Wrapper.cs",
                 "Views/CashFlowForecastWindow.xaml.cs",
-                "Views/ExportAuditWindow.Wrapper.cs",
                 "Views/ExportAuditWindow.xaml.cs",
-                "Views/AuditTrailWindow.Wrapper.cs",
                 "Views/AuditTrailWindow.xaml.cs"
             };
             const string invalidPattern =
@@ -526,8 +532,7 @@ namespace SimpleAccountingAppNew.Tests
                     $"{file}: RequireOrWarn owner must be HostWindow");
             }
 
-            // عنوانا النافذة المستقلة يصلان الـwrapper عند Loaded
-            // ولا يمسان عنوان Shell
+            // عنوانا المحتوى يصلان النافذة الحاملة عند Loaded
             Assert.Contains("HostWindow.Title = \"مرفقات الموظفين\";",
                 Source("EmployeesPage.xaml.cs"));
             Assert.Contains("HostWindow.Title = _pendingWindowTitle;",
@@ -538,7 +543,7 @@ namespace SimpleAccountingAppNew.Tests
         public void W6Xaml_XStaticReferences_ResolveToOwningType()
         {
             // استخراج المحتوى نقل الأعضاء الساكنة من اسم الشاشة
-            // الأصلي (صار wrapper نافذة رفيعًا) إلى نوع المحتوى،
+            // الأصلي إلى نوع المحتوى،
             // فبقي {x:Static local:TreasuryReportsPage.CurrentDate}
             // يشير لنوع لا يملك العضو وكسر البناء MC3011 (Windows CI
             // 51879886419). كل مرجع x:Static في XAML مملوك لـW6 يجب
@@ -547,7 +552,13 @@ namespace SimpleAccountingAppNew.Tests
             var xamlFiles = WindowScreens
                 .Select(row => PathOf((string)row[1], (string)row[0]))
                 .SelectMany(screen => new[]
-                    { screen + "Content.xaml", screen + ".xaml" })
+                    { screen + "Content.xaml" })
+                .Concat(new[]
+                {
+                    "Views/MergeConflictsWindow.xaml",
+                    "Views/HelpWindow.xaml", "AboutWindow.xaml",
+                    "Views/Settings/AISettingsWindow.xaml"
+                })
                 .Concat(new[]
                 {
                     "SettingsPage.xaml", "AIChatPage.xaml",

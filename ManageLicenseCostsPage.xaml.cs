@@ -699,7 +699,7 @@ namespace SimpleAccountingAppNew
 
         private void BackToSettingsButton_Click(object sender, RoutedEventArgs e)
         {
-            if (HasUnsavedChanges && !ConfirmDiscardIfDirtyClassic())
+            if (HasUnsavedChanges && !ConfirmDiscardIfDirtyForSwitch())
                 return;
             if (TryRequestRoute(
                     SimpleAccountingAppNew.Services.Navigation.ShellRoutes.Settings))

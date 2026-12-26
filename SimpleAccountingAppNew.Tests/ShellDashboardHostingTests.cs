@@ -8,13 +8,11 @@ using Xunit;
 namespace SimpleAccountingAppNew.Tests
 {
     /// <summary>
-    /// استخراج لوحة صباح المكتب (W2) إلى محتوى مستضاف بعقد W6:
-    /// DashboardPageContent على ReportsAdminContentBase، والغلاف
-    /// الكلاسيكي DashboardPage نافذة رفيعة بنفس المنشئ والعنوان
-    /// والحجم. فحص مصدري لما لا يُشغَّل دون واجهة ويندوز، وفحص
-    /// نقي لصلاحية الفتح وترجمة وجهات التنبيهات لمسارات Shell.
-    /// قلب الوجهة إلى Hosted عمل المدير العام (ملفات W1) كما في
-    /// docs/shell-dashboard-contract.md — لا يُختبر هنا.
+    /// لوحة صباح المكتب محتوى مستضاف بعقد W6:
+    /// DashboardPageContent على ReportsAdminContentBase بلا
+    /// غلاف نافذة كلاسيكي. فحص مصدري لما لا يُشغَّل دون واجهة
+    /// ويندوز، وفحص نقي لصلاحية الفتح وترجمة وجهات التنبيهات
+    /// لمسارات Shell.
     /// </summary>
     public class ShellDashboardHostingTests
     {
@@ -35,12 +33,10 @@ namespace SimpleAccountingAppNew.Tests
                 .Replace("\r\n", "\n");
 
         [Fact]
-        public void Content_HostableOnW6Base_WrapperPreservesEntryPoint()
+        public void Content_HostableOnW6Base_NoClassicWrapper()
         {
             string contentXaml = Source("DashboardPageContent.xaml");
-            string wrapperXaml = Source("DashboardPage.xaml");
             string code = Source("DashboardPage.xaml.cs");
-            string wrapper = Source("DashboardPage.Wrapper.cs");
 
             // جذر XAML هو قاعدة الاستضافة نفسها (لا UserControl)
             // حتى لا تختلف قاعدة الـpartial المولّد عن قاعدة الكود
@@ -64,17 +60,11 @@ namespace SimpleAccountingAppNew.Tests
             Assert.DoesNotContain("WindowStartupLocation", contentXaml);
             Assert.DoesNotContain("<Window.Resources>", contentXaml);
 
-            // الغلاف نافذة بنفس الاسم والعنوان والحجم والمنشئ
-            Assert.StartsWith("<Window",
-                wrapperXaml.TrimStart('﻿', ' ', '\n'));
-            Assert.Contains("Title=\"لوحة صباح المكتب\"", wrapperXaml);
-            Assert.Contains("Height=\"950\" Width=\"1600\"", wrapperXaml);
-            Assert.Contains("public DashboardPage()", wrapper);
-            Assert.Contains(
-                "public DashboardPageContent HostedContent { get; }",
-                wrapper);
-            Assert.Contains("Content = HostedContent;", wrapper);
-            Assert.Contains("HostedContent.Cleanup()", wrapper);
+            // لا غلاف نافذة كلاسيكي باقيًا
+            Assert.False(File.Exists(Path.Combine(
+                RepoRoot(), "DashboardPage.xaml")));
+            Assert.False(File.Exists(Path.Combine(
+                RepoRoot(), "DashboardPage.Wrapper.cs")));
 
             // كود الشاشة نفسه صار محتوى على قاعدة الاستضافة
             Assert.Contains(
@@ -90,12 +80,12 @@ namespace SimpleAccountingAppNew.Tests
             string code = Source("DashboardPage.xaml.cs");
             string contentXaml = Source("DashboardPageContent.xaml");
 
-            // الشريط الجانبي وزرا الرئيسية/الخروج كروم مكرر
-            // داخل Shell يُخفى مستضافًا فقط ويبقى كلاسيكيًا
+            // زرا الرئيسية/الخروج كروم مكرر داخل Shell يُخفى
+            // مستضافًا، ولا شريط جانبي كلاسيكي داخل المحتوى
             Assert.Contains(
-                "RegisterShellChrome(Sidebar, HomeButton, ExitButton);",
+                "RegisterShellChrome(HomeButton, ExitButton);",
                 code);
-            Assert.Contains("x:Name=\"Sidebar\"", contentXaml);
+            Assert.DoesNotContain("SidebarControl", contentXaml);
             Assert.Contains("x:Name=\"HomeButton\"", contentXaml);
             Assert.Contains("x:Name=\"ExitButton\"", contentXaml);
             // التحديث والطباعة والتصدير وظائف اللوحة لا كروم
@@ -206,34 +196,26 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         [Fact]
-        public void Navigation_RouteFirstWithClassicFallback()
+        public void Navigation_HostedRoutesOnly_NoClassicFallback()
         {
             string code = Source("DashboardPage.xaml.cs");
 
-            // بطاقات ومركز تقارير ورئيسية: مسار أولًا، وكلاسيكي
-            // بلا مشترك كما كان (نفس النوافذ ونفس الصلاحيات)
+            Assert.Contains("NavigateToRoute(ShellRoutes.Treasury);", code);
             Assert.Contains(
-                "NavigateToRoute(ShellRoutes.Treasury, null,", code);
+                "NavigateToRoute(ShellRoutes.ClientBalances);", code);
             Assert.Contains(
-                "NavigateToRoute(ShellRoutes.ClientBalances, null,", code);
+                "NavigateToRoute(ShellRoutes.SupplierStatement);", code);
+            Assert.Contains("NavigateToRoute(ShellRoutes.Workflow);", code);
             Assert.Contains(
-                "NavigateToRoute(ShellRoutes.SupplierStatement, null,",
-                code);
-            Assert.Contains(
-                "NavigateToRoute(ShellRoutes.Workflow, null,", code);
-            Assert.Contains(
-                "NavigateToRoute(ShellRoutes.ReportsCenter, null,", code);
-            Assert.Contains(
-                "NavigateToRoute(ShellRoutes.Home, null,", code);
-            Assert.Contains(
-                "NavigateToRouteOrClassicAction(ShellRoutes.Contracts, null,",
-                code);
+                "NavigateToRoute(ShellRoutes.ReportsCenter);", code);
+            Assert.Contains("NavigateToRoute(ShellRoutes.Home);", code);
+            Assert.Contains("NavigateToRoute(ShellRoutes.Contracts);", code);
             Assert.Contains(
                 "RaiseRouteRequested(RouteRequestForAlert(target))", code);
-            // الحوارات تبقى حوارات كلاسيكيًا/بلا مشترك
-            Assert.Contains("new SiteProjectDetailsWindow(", code);
-            Assert.Contains("new WorkflowDetailsWindow(", code);
-            // لا تنقل كنافذة على الذات بعد الاستخراج
+            Assert.DoesNotContain("NavigateToRouteOrClassicAction", code);
+            Assert.DoesNotContain("new HomePage()", code);
+            Assert.DoesNotContain("new SiteProjectDetailsWindow(", code);
+            Assert.DoesNotContain("new WorkflowDetailsWindow(", code);
             Assert.DoesNotContain("WindowStateService.Navigate(this", code);
             Assert.DoesNotContain("Owner = this", code);
         }

@@ -633,22 +633,4 @@ namespace SimpleAccountingAppNew.Views
                 "عروض الموردين",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
     }
-
-    /// <summary>غلاف نافذة كلاسيكي لمحتوى عروض الموردين.</summary>
-    public sealed class SupplierQuotesWindow : Window
-    {
-        public SupplierQuotesContent HostedContent { get; }
-
-        public SupplierQuotesWindow(int? requestId = null)
-        {
-            Title = "عروض الموردين";
-            FlowDirection = FlowDirection.RightToLeft;
-            Width = 1400;
-            Height = 820;
-            HostedContent = new SupplierQuotesContent(requestId);
-            Content = HostedContent;
-            HostedContent.RegisterStandaloneLeaveGuard(this);
-            Closed += (_, _) => HostedContent.Cleanup();
-        }
-    }
 }

@@ -15,15 +15,15 @@ using Xunit;
 namespace SimpleAccountingAppNew.Tests
 {
     /// <summary>
-    /// موجة W4: الأسطح الرئيسية محتوى قابل للاستضافة في Shell مع
-    /// wrappers كلاسيكية بنفس الأسماء والتوقيعات، والحوارات المركزة
-    /// تبقى نوافذ. اختبارات انعكاس/مصدر فقط — لا إنشاء عناصر WPF
+    /// موجة W4: الأسطح الرئيسية محتوى مستضاف في Shell بلا أغلفة
+    /// كلاسيكية، والحوارات المركزة تبقى نوافذ. اختبارات انعكاس/
+    /// مصدر فقط — لا إنشاء عناصر WPF
     /// ولا قاعدة بيانات (منشئات الصفحات تفتح AppDbContext).
     /// </summary>
     public class ShellW4HostingTests
     {
         [Fact]
-        public void MainSurfaces_AreHostableContent_WrappersStayWindows()
+        public void MainSurfaces_AreHostableContent_NoClassicWrappers()
         {
             Assert.True(typeof(UserControl).IsAssignableFrom(
                 typeof(SiteManagementContent)));
@@ -39,53 +39,36 @@ namespace SimpleAccountingAppNew.Tests
                 typeof(WorkflowDetailsContent)));
             Assert.True(typeof(Page).IsAssignableFrom(typeof(TodoPage)));
 
-            Assert.True(typeof(Window).IsAssignableFrom(
-                typeof(SiteManagementPage)));
-            Assert.True(typeof(Window).IsAssignableFrom(
-                typeof(SiteProjectDetailsWindow)));
-            Assert.True(typeof(Window).IsAssignableFrom(
-                typeof(SiteTemplatesWindow)));
-            Assert.True(typeof(Window).IsAssignableFrom(
-                typeof(SiteReportsWindow)));
-            Assert.True(typeof(Window).IsAssignableFrom(
-                typeof(WorkflowDashboard)));
-            Assert.True(typeof(Window).IsAssignableFrom(
-                typeof(WorkflowDetailsWindow)));
+            foreach (string file in new[]
+                     {
+                         "Views/SiteManagement/SiteManagementPage.xaml.cs",
+                         "Views/SiteManagement/SiteProjectDetailsWindow.xaml.cs",
+                         "Views/SiteManagement/SiteTemplatesWindow.xaml.cs",
+                         "Views/SiteManagement/SiteReportsWindow.xaml.cs",
+                         "Views/Workflow/WorkflowDashboard.xaml.cs",
+                         "Views/Workflow/WorkflowDetailsWindow.xaml.cs"
+                     })
+                Assert.False(File.Exists(Path.Combine(
+                    RepoRoot(), file.Replace('/', Path.DirectorySeparatorChar))), file);
         }
 
         [Fact]
-        public void EntryPointConstructors_PreservedOnWrappersAndContent()
+        public void EntryPointConstructors_PreservedOnContent()
         {
-            Assert.NotNull(typeof(SiteManagementPage)
-                .GetConstructor(Type.EmptyTypes));
             Assert.NotNull(typeof(SiteManagementContent)
                 .GetConstructor(Type.EmptyTypes));
-            Assert.NotNull(typeof(SiteProjectDetailsWindow)
-                .GetConstructor(new[] { typeof(int) }));
             Assert.NotNull(typeof(SiteProjectDetailsContent)
                 .GetConstructor(new[] { typeof(int) }));
-            Assert.NotNull(typeof(SiteTemplatesWindow)
-                .GetConstructor(Type.EmptyTypes));
             Assert.NotNull(typeof(SiteTemplatesContent)
                 .GetConstructor(Type.EmptyTypes));
-            Assert.NotNull(typeof(SiteReportsWindow)
-                .GetConstructor(Type.EmptyTypes));
-            Assert.NotNull(typeof(SiteReportsWindow)
-                .GetConstructor(new[] { typeof(SiteProject) }));
-            Assert.NotNull(typeof(SiteReportsWindow)
-                .GetConstructor(new[] { typeof(int) }));
             Assert.NotNull(typeof(SiteReportsContent)
                 .GetConstructor(Type.EmptyTypes));
             Assert.NotNull(typeof(SiteReportsContent)
                 .GetConstructor(new[] { typeof(SiteProject) }));
             Assert.NotNull(typeof(SiteReportsContent)
                 .GetConstructor(new[] { typeof(int) }));
-            Assert.NotNull(typeof(WorkflowDashboard)
-                .GetConstructor(Type.EmptyTypes));
             Assert.NotNull(typeof(WorkflowDashboardContent)
                 .GetConstructor(Type.EmptyTypes));
-            Assert.NotNull(typeof(WorkflowDetailsWindow)
-                .GetConstructor(new[] { typeof(int) }));
             Assert.NotNull(typeof(WorkflowDetailsContent)
                 .GetConstructor(new[] { typeof(int) }));
             Assert.NotNull(typeof(TodoPage)
@@ -152,14 +135,13 @@ namespace SimpleAccountingAppNew.Tests
             Assert.True(typeof(IUnsavedChangesSource).IsAssignableFrom(
                 typeof(TodoPage)));
 
-            // التسجيل في الحارس القائم: الغلافان والمهام عند التحميل
-            Assert.Contains("UnsavedChangesGuard.Register(this, _content)",
-                Source("Views", "SiteManagement",
-                    "SiteProjectDetailsWindow.xaml.cs"));
-            Assert.Contains("UnsavedChangesGuard.Register(this, _content)",
-                Source("Views", "Workflow",
-                    "WorkflowDetailsWindow.xaml.cs"));
-            // المهام تسجّل على حاملها الكلاسيكي فقط، لا حامل Shell
+            // لا غلافان كلاسيكيان يسجلان الحارس؛ المضيف يقرأ المصدر
+            Assert.False(File.Exists(Path.Combine(RepoRoot(),
+                "Views", "SiteManagement",
+                "SiteProjectDetailsWindow.xaml.cs")));
+            Assert.False(File.Exists(Path.Combine(RepoRoot(),
+                "Views", "Workflow", "WorkflowDetailsWindow.xaml.cs")));
+            // المهام تسجّل على حامل غير Shell فقط
             string todoCode = Source("TodoPage.xaml.cs");
             Assert.Contains("if (!IsHostedInShell)", todoCode);
             Assert.Contains(
@@ -193,9 +175,9 @@ namespace SimpleAccountingAppNew.Tests
 
             string dashboard = Source("Views", "Workflow",
                 "WorkflowDashboardContent.xaml.cs");
-            Assert.Contains("SidebarChrome.Visibility = visibility",
+            Assert.Contains("NavigationChrome.Visibility = visibility",
                 dashboard);
-            Assert.Contains("SidebarColumn.Width = hosted", dashboard);
+            Assert.DoesNotContain("SidebarControl", dashboard);
 
             string todo = Source("TodoPage.xaml.cs");
             Assert.Contains("NavigationChrome.Visibility = hosted",
@@ -220,8 +202,8 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Contains("AppPermission.Edit", details);
             Assert.Contains("AppPermission.Export", details);
             Assert.Contains("AppPermission.Delete, HostWindow", details);
-            Assert.Contains("PartnersPage.IsManager", details);
-            Assert.Contains("PartnersPage.RequireManager(HostWindow)",
+            Assert.Contains("PartnersContent.IsManager", details);
+            Assert.Contains("PartnersContent.RequireManager(HostWindow)",
                 details);
 
             string reports = Source("Views", "SiteManagement",

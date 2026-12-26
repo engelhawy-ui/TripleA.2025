@@ -17,11 +17,7 @@ namespace SimpleAccountingAppNew
     {
         private void HomeButton_Click(object sender, System.Windows.RoutedEventArgs e)
         {
-            // مستضافًا يطلب مسار الرئيسية من Shell بدل نافذة
-            // موازية؛ بلا مشترك يبقى الكلاسيكي
-            if (RequestRoute("home"))
-                return;
-            SimpleAccountingAppNew.Views.ReportNavigation.GoHome(Window.GetWindow(this)!);
+            RequestRoute("home");
         }
 
         private void ExitButton_Click(object sender, System.Windows.RoutedEventArgs e) =>

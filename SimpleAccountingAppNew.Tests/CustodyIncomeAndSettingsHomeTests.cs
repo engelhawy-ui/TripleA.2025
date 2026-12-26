@@ -306,28 +306,15 @@ namespace SimpleAccountingAppNew.Tests
 
         // ---------------- (6) إغلاق الإعدادات ----------------
 
-        [Theory]
-        [InlineData(true, SettingsHomeAction.ShowHostDashboard)]
-        [InlineData(false, SettingsHomeAction.NavigateHomeClosingHost)]
-        public void SettingsHome_DecideByHosting(
-            bool hostIsHome, SettingsHomeAction expected)
-            => Assert.Equal(expected,
-                SettingsHomeNavigation.Decide(hostIsHome));
-
         [Fact]
-        public void SettingsHome_HelperShowsDashboardOrClosesHost()
+        public void SettingsHome_NoClassicHelperOrHomePage()
         {
-            string helper = File.ReadAllText(Path.Combine(
-                RepoRoot(), "Services", "SettingsHomeNavigation.cs"));
-            Assert.Contains("host is HomePage", helper);
-            Assert.Contains("ShowDashboard()", helper);
-            // انتقال مركزي بإغلاق الحاملة: لا closeCurrent: false
-            Assert.Contains(
-                "WindowStateService.Navigate(host, new HomePage())", helper);
-            Assert.DoesNotContain("closeCurrent: false", helper);
-            // لا حارس تغييرات جديد في المساعد
-            Assert.DoesNotContain("ConfirmDiscard", helper);
-            Assert.DoesNotContain("UnsavedChangesGuard", helper);
+            string root = RepoRoot();
+            Assert.False(File.Exists(Path.Combine(
+                root, "Services", "SettingsHomeNavigation.cs")));
+            Assert.False(File.Exists(Path.Combine(root, "HomePage.xaml")));
+            Assert.False(File.Exists(Path.Combine(
+                root, "Views", "SidebarControl.xaml.cs")));
         }
 
         // عقد Shell (W3): صفحات Manage* الثلاث محتوى مستضاف بلا
@@ -346,7 +333,7 @@ namespace SimpleAccountingAppNew.Tests
                 Path.Combine(RepoRoot(), page + ".xaml"));
             Assert.DoesNotContain("HomeButton_Click", code);
             Assert.DoesNotContain("ExitButton_Click", code);
-            Assert.DoesNotContain("SettingsHomeNavigation.GoHome", code);
+            Assert.DoesNotContain("SettingsHomeNavigation", code);
             Assert.DoesNotContain("SidebarControl", xaml);
             Assert.DoesNotContain("HomeButton_Click", xaml);
             Assert.DoesNotContain("ExitButton_Click", xaml);
@@ -357,15 +344,15 @@ namespace SimpleAccountingAppNew.Tests
         [Theory]
         [InlineData("SettingsPage.xaml.cs")]
         [InlineData("ManageTemplatePlaceholdersPage.xaml.cs")]
-        public void SettingsAndSubpages_HomeUsesHostingAwareNavigation(
+        public void SettingsAndSubpages_HomeUsesShellRoute(
             string file)
         {
             string code = File.ReadAllText(
                 Path.Combine(RepoRoot(), file));
             string home = ExtractMethod(code, "HomeButton_Click");
-            Assert.Contains("SettingsHomeNavigation.GoHome(this)", home);
-            // لا بحث عن رئيسية في مكان آخر ولا زر صامت عند غيابها
-            Assert.DoesNotContain("OfType<HomePage>()", home);
+            Assert.Contains("ShellRoutes.Home", home);
+            // لا بحث عن رئيسية كلاسيكية ولا زر صامت عند غيابها
+            Assert.DoesNotContain("HomePage", home);
             Assert.DoesNotContain("closeCurrent: false", home);
         }
 
@@ -389,15 +376,13 @@ namespace SimpleAccountingAppNew.Tests
                 "HomeButton_Click");
             Assert.True(placeholders.IndexOf("ConfirmDiscardIfDirty()",
                             StringComparison.Ordinal)
-                        < placeholders.IndexOf("SettingsHomeNavigation.GoHome",
+                        < placeholders.IndexOf("ShellRoutes.Home",
                             StringComparison.Ordinal));
 
             // رئيسية الإعدادات بلا حارس تأكيد إضافي: حارس مغادرة
-            // Shell (IUnsavedChangesSource) هو الحارس، والكلاسيكي
-            // كما كان. أما رجوع المهندسين/تكاليف التراخيص فصار له
-            // حارس تجاهل كلاسيكي بإصلاح تكامل W6 لأن اتساخهما كان
-            // يضيع صامتًا عند تبديل الإطار — supersedes القاعدة
-            // القديمة «بلا حارس جديد» لهذين الرجوعين بعينهما.
+            // Shell (IUnsavedChangesSource) هو الحارس. أما رجوع
+            // المهندسين/تكاليف التراخيص فله حارس تجاهل لأن
+            // اتساخهما كان يضيع صامتًا عند تبديل الإطار.
             string settingsHome = ExtractMethod(File.ReadAllText(
                 Path.Combine(root, "SettingsPage.xaml.cs")),
                 "HomeButton_Click");
@@ -412,37 +397,30 @@ namespace SimpleAccountingAppNew.Tests
                 string back = ExtractMethod(File.ReadAllText(
                     Path.Combine(root, file)),
                     "BackToSettingsButton_Click");
-                Assert.Contains("ConfirmDiscardIfDirtyClassic()", back);
+                Assert.Contains("ConfirmDiscardIfDirtyForSwitch()", back);
                 Assert.Contains("ShellRoutes.Settings", back);
             }
 
-            // حالتا الاستضافة نفسهما كما هما: إطار الرئيسية
-            // وحاملة الجانبية المستقلة
-            string homePage = File.ReadAllText(
-                Path.Combine(root, "HomePage.xaml.cs"));
-            Assert.Contains("MainFrame.Navigate(new SettingsPage(", homePage);
-            string sidebar = File.ReadAllText(Path.Combine(
-                root, "Views", "SidebarControl.xaml.cs"));
-            Assert.Contains(
-                "NavigateToHostedPage(\"الإعدادات\", new SettingsPage())",
-                sidebar);
+            // رجوع فرعية داخل إطار الإعدادات يغلق الفرعية نفسها
+            // (لا تنقل Shell إلى وجهة الإعدادات الحالية صامتًا)،
+            // والفرعية المستقلة تطلب مسار الإعدادات.
+            string settings = File.ReadAllText(Path.Combine(
+                root, "SettingsPage.xaml.cs"));
+            Assert.Contains("OnSubPageRouteRequested", settings);
+            Assert.Contains("CloseSubPage();", settings);
+            Assert.Contains("ShellRoutes.Settings", settings);
         }
 
         [Fact]
-        public void HomeSettingsCard_HasGearIconAlignedLikeNeighborCards()
+        public void SettingsRoute_IsHostedInShellSidebar()
         {
-            // بطاقة «الإعدادات» في الرئيسية بأيقونة ⚙️ بنفس مقاس
-            // وهامش أيقونات البطاقات المجاورة حتى يتوازى نصها معها
-            string home = File.ReadAllText(
-                Path.Combine(RepoRoot(), "HomePage.xaml"));
-            string card = Segment(home,
-                "x:Name=\"SettingsButton\"", "x:Name=\"BackupButton\"");
-            Assert.Contains(
-                "<TextBlock Text=\"⚙️\" FontSize=\"20\" " +
-                "HorizontalAlignment=\"Center\" Margin=\"0,0,0,4\"/>", card);
-            Assert.Contains("Text=\"الإعدادات\"", card);
-            Assert.DoesNotContain("#EF4444", card);
-            Assert.DoesNotContain("<Ellipse", card);
+            var route = SimpleAccountingAppNew.Services.Navigation
+                .ShellRouteRegistry.Find(
+                    SimpleAccountingAppNew.Services.Navigation
+                        .ShellRoutes.Settings);
+            Assert.NotNull(route);
+            Assert.True(route!.ShowInSidebar);
+            Assert.Equal("الإعدادات", route.Title);
         }
 
         // ---------------- أدوات فحص المصدر ----------------

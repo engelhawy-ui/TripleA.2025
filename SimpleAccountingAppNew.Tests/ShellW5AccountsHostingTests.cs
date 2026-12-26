@@ -6,12 +6,11 @@ using Xunit;
 namespace SimpleAccountingAppNew.Tests
 {
     /// <summary>
-    /// تحويل W5 (الحسابات) إلى محتوى قابل للاستضافة في Shell:
-    /// المحتوى UserControl (والخزينة Page كما كانت) مع wrapper
-    /// كلاسيكي رفيع يحفظ نقاط الدخول والمعاملات، وإخفاء chrome
-    /// المكرر في وضع الاستضافة فقط، وحارس مغادرة/تحديث/تنظيف،
-    /// وبقاء الحوارات المركزة نوافذ، وعدم تغيير الصلاحيات أو
-    /// تعريفات الإجماليات. فحص مصدر (لا WPF على Linux).
+    /// تحويل W5 (الحسابات) إلى محتوى مستضاف في Shell بلا أغلفة
+    /// نوافذ كلاسيكية: المحتوى UserControl (والخزينة Page كما
+    /// كانت)، إخفاء chrome المكرر مستضافًا، حارس مغادرة/تحديث/
+    /// تنظيف، بقاء الحوارات المركزة نوافذ، وعدم تغيير الصلاحيات
+    /// أو تعريفات الإجماليات. فحص مصدر (لا WPF على Linux).
     /// </summary>
     public class ShellW5AccountsHostingTests
     {
@@ -53,7 +52,7 @@ namespace SimpleAccountingAppNew.Tests
         [InlineData("PurchaseInvoicesContent", "PurchaseInvoicesPage")]
         [InlineData("PartnersContent", "PartnersPage")]
         [InlineData("TreasuryHistoryContent", "TreasuryHistoryWindow")]
-        public void MainPages_AreHostableContent_WithThinClassicWrapper(
+        public void MainPages_AreHostableContent_WithoutClassicWrapper(
             string content, string wrapper)
         {
             string xaml = Read(content + ".xaml");
@@ -77,7 +76,7 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Contains("HasUnsavedChanges",
                 shell + Read(content + ".xaml.cs"));
 
-            // نقطة الدخول الكلاسيكية باقية بنفس الاسم كنافذة رفيعة
+            // لا غلاف نافذة كلاسيكي باقيًا لهذه الوجهة
             string wrapperFile = wrapper switch
             {
                 "SupplierPaymentsPage" => "Supplier Payments Page XAML",
@@ -85,18 +84,19 @@ namespace SimpleAccountingAppNew.Tests
                     "Supplier Account Statement Page XAML",
                 _ => wrapper
             };
-            Assert.Contains(
-                $"class {wrapper} : Window", Read(wrapperFile + ".xaml.cs"));
-            Assert.Contains($"new {content}(", Read(wrapperFile + ".xaml.cs"));
+            Assert.False(File.Exists(Path.Combine(
+                RepoRoot(), wrapperFile + ".xaml")));
+            Assert.False(File.Exists(Path.Combine(
+                RepoRoot(), wrapperFile + ".xaml.cs")));
         }
 
         [Fact]
-        public void Treasury_StaysPage_WithHostedMode_AndClassicWindow()
+        public void Treasury_StaysPage_WithHostedMode_NoClassicWindow()
         {
             string xaml = Read("TreasuryPage.xaml");
             Assert.Contains("AutomationProperties.AutomationId=\"TreasuryPage\"",
                 xaml);
-            Assert.Contains("x:Name=\"ShellSidebar\"", xaml);
+            Assert.DoesNotContain("SidebarControl", xaml);
             string shell = Read("TreasuryPage.Shell.cs");
             Assert.Contains("IsHostedInShell", shell);
             Assert.Contains("TransactionUpdated -= RefreshData", shell);
@@ -104,13 +104,14 @@ namespace SimpleAccountingAppNew.Tests
             string page = Read("TreasuryPage.xaml.cs");
             Assert.Contains("t.ToAccount == AccountNames.Cash", page);
             Assert.Contains("t.FromAccount == AccountNames.Cash", page);
-            Assert.Contains("new TreasuryPage()", Read("TreasuryWindow.xaml.cs"));
+            Assert.False(File.Exists(Path.Combine(
+                RepoRoot(), "TreasuryWindow.xaml.cs")));
         }
 
         [Theory]
         [InlineData("SuppliersContent.xaml.cs")]
         [InlineData("PurchaseInvoicesContent.xaml.cs")]
-        public void DirtyPages_RegisterGuardClassic_AttachOnlyHosted(
+        public void DirtyPages_RegisterGuardStandalone_AttachOnlyHosted(
             string file)
         {
             string source = Read(file);
@@ -148,7 +149,7 @@ namespace SimpleAccountingAppNew.Tests
             int hosted = method.IndexOf(
                 "hosted?.Invoke(host);", StringComparison.Ordinal);
             int classic = method.IndexOf(
-                "classic(host);", StringComparison.Ordinal);
+                "standalone(host);", StringComparison.Ordinal);
             Assert.True(guard >= 0);
             Assert.True(hostCheck > guard,
                 "فحص النافذة الحاملة بعد حارس done");
@@ -162,7 +163,7 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         [Fact]
-        public void Partners_GuardRegistersClassicOnly_ManagerGateKept()
+        public void Partners_GuardRegistersOnHost_ManagerGateKept()
         {
             string source = Read("PartnersContent.xaml.cs");
             Assert.Contains(
@@ -205,40 +206,35 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         [Fact]
-        public void ClassicEntryConstructors_Preserved()
+        public void ClassicEntryConstructors_Removed_ContentParametersKept()
         {
-            Assert.Contains("public AccountsForm(int? preselectedClientId = null)",
-                Read("AccountsForm.xaml.cs"));
-            Assert.Contains(
-                "public OfficeAccountsForm(int? preselectedExpenseId = null)",
-                Read("OfficeAccountsForm.xaml.cs"));
-            Assert.Contains(
-                "public SuppliersPage(int? preselectedSupplierId = null)",
-                Read("SuppliersPage.xaml.cs"));
-            Assert.Contains("bool clientDirect = false",
-                Read("PurchaseInvoicesPage.xaml.cs"));
-            Assert.Contains("public PartnersPage(int? projectId)",
-                Read("PartnersPage.xaml.cs"));
+            foreach (string file in new[]
+                     {
+                         "AccountsForm.xaml.cs", "OfficeAccountsForm.xaml.cs",
+                         "SuppliersPage.xaml.cs",
+                         "PurchaseInvoicesPage.xaml.cs",
+                         "PartnersPage.xaml.cs"
+                     })
+                Assert.False(File.Exists(Path.Combine(RepoRoot(), file)));
+            // معاملات المحتوى نفسها باقية للروابط العميقة
+            Assert.Contains("clientDirect",
+                Read("PurchaseInvoicesContent.Shell.cs"));
+            Assert.Contains("PartnersContent.IsManager",
+                Read("Views/SiteManagement/SiteProjectDetailsContent.xaml.cs"));
         }
 
         [Fact]
-        public void WrapperForwards_KeyboardAndCompanyInterfaces()
+        public void Content_KeyboardAndCompanyInterfacesKept()
         {
-            string invoices = Read("PurchaseInvoicesPage.xaml.cs");
-            Assert.Contains("IKeyboardShortcutHost", invoices);
-            Assert.Contains("PageContent.TrySaveShortcut()", invoices);
-            Assert.Contains("PageContent.TryFocusSearchShortcut()", invoices);
-            Assert.Contains("PageContent.EnterSavesForm", invoices);
-            Assert.Contains("PageContent.RefreshCompanyInfo()",
-                Read("AccountsForm.xaml.cs"));
-            Assert.Contains("PageContent.RefreshCompanyInfo()",
-                Read("Supplier Payments Page XAML.xaml.cs"));
-            // افتراض الواجهة الأصلي صريح في المحتوى: لا بحث
-            // بالاختصار ولا حفظ بـEnter في صفحة فواتير الشراء
             string content = Read("PurchaseInvoicesContent.xaml.cs");
+            Assert.Contains("TrySaveShortcut()", content);
             Assert.Contains(
                 "public bool TryFocusSearchShortcut() => false;", content);
             Assert.Contains("public bool EnterSavesForm => false;", content);
+            Assert.Contains("RefreshCompanyInfo()",
+                Read("AccountsContent.xaml.cs"));
+            Assert.Contains("RefreshCompanyInfo()",
+                Read("SupplierPaymentsContent.xaml.cs"));
         }
 
         // أخطاء CI 51877633306: مراجع انتقلت من Window إلى
@@ -269,11 +265,11 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void Content_WindowArguments_UseHostWindow()
         {
-            Assert.Contains("GoHome(Window.GetWindow(this)!);",
+            Assert.Contains("RequestRoute(\"home\");",
                 Read("SupplierAccountStatementContent.xaml.cs"));
-            Assert.Contains("GoReportsCenter(Window.GetWindow(this)!);",
+            Assert.Contains("RequestRoute(\"reports-center\");",
                 Read("TreasuryHistoryContent.xaml.cs"));
-            Assert.Contains("GoHome(Window.GetWindow(this)!);",
+            Assert.Contains("RequestRoute(\"home\");",
                 Read("TreasuryHistoryContent.xaml.cs"));
             foreach (string file in new[]
             {
@@ -284,7 +280,7 @@ namespace SimpleAccountingAppNew.Tests
             })
                 Assert.Contains("Window.GetWindow(this))",
                     Read(file));
-            // المراجع الذاتية على المحتوى لا على الـwrapper
+            // المراجع الذاتية على المحتوى لا على غلاف محذوف
             Assert.Contains("CityDisplay(client.CityAndGovernorate)",
                 Read("AccountsContent.xaml.cs"));
             Assert.Contains("ClientDirectStatusText(invoice.Payer)",
@@ -351,56 +347,32 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         [Fact]
-        public void Wrappers_ForwardMovedMembers_ForClassicCallers()
+        public void MovedMembers_LiveOnContent_NotWrappers()
         {
-            string accounts = Read("AccountsForm.xaml.cs");
-            Assert.Contains("AccountsContent.CityDisplay(city)", accounts);
-            Assert.Contains("AccountsContent.ChooseClientPrompt", accounts);
-            Assert.Contains("AccountsContent.CreatePageContext(", accounts);
-            Assert.Contains(
-                "AccountsContent.LoadClientsForSearch(context)", accounts);
-            Assert.Contains(
-                "AccountsContent.LoadClientTransactions(context, clientId)",
-                accounts);
-            Assert.Contains(
-                "AccountsContent.InitialClientSelection(", accounts);
-            Assert.Contains(
-                "AccountsContent.ResolveClientSelection(", accounts);
+            string accounts = Read("AccountsContent.xaml.cs");
+            Assert.Contains("ChooseClientPrompt", accounts);
+            Assert.Contains("CreatePageContext(", accounts);
+            Assert.Contains("LoadClientsForSearch(", accounts);
+            Assert.Contains("LoadClientTransactions(", accounts);
+            Assert.Contains("InitialClientSelection(", accounts);
+            Assert.Contains("ResolveClientSelection(", accounts);
 
-            string office = Read("OfficeAccountsForm.xaml.cs");
-            Assert.Contains(
-                "OfficeAccountsContent.DefaultExpenseTypeFilter", office);
-            Assert.Contains(
-                "OfficeAccountsContent.CanSeePersonalExpenses(role)",
-                office);
-            Assert.Contains(
-                "OfficeAccountsContent.EffectiveExpenseTypeFilter(",
-                office);
-            Assert.Contains(
-                "OfficeAccountsContent.CanSeeSalaryExpenses(role)",
-                office);
-            Assert.Contains(
-                "OfficeAccountsContent.IsAmountTextInputAllowed(", office);
+            string office = Read("OfficeAccountsContent.xaml.cs");
+            Assert.Contains("DefaultExpenseTypeFilter", office);
+            Assert.Contains("CanSeePersonalExpenses(", office);
+            Assert.Contains("EffectiveExpenseTypeFilter(", office);
+            Assert.Contains("CanSeeSalaryExpenses(", office);
+            Assert.Contains("IsAmountTextInputAllowed(", office);
 
-            // مستدعون خارج النطاق (HomePage/تفاصيل المشروع)
-            string partners = Read("PartnersPage.xaml.cs");
-            Assert.Contains(
-                "public static bool IsManager => PartnersContent.IsManager;",
-                partners);
-            Assert.Contains("PartnersContent.RequireManager(owner)",
-                partners);
+            string partners = Read("PartnersContent.xaml.cs");
+            Assert.Contains("public static bool IsManager", partners);
+            Assert.Contains("public static bool RequireManager", partners);
 
-            string statement =
-                Read("Supplier Account Statement Page XAML.xaml.cs");
-            Assert.Contains("PageContent.LoadAccountStatement();",
-                statement);
-            Assert.Contains(
-                "SupplierAccountStatementContent.ClientDirectStatusText(",
-                statement);
-
-            Assert.Contains(
-                "TreasuryHistoryContent.TypeDisplayName(type)",
-                Read("TreasuryHistoryWindow.xaml.cs"));
+            string statement = Read("SupplierAccountStatementContent.xaml.cs");
+            Assert.Contains("LoadAccountStatement()", statement);
+            Assert.Contains("ClientDirectStatusText(", statement);
+            Assert.Contains("TypeDisplayName(",
+                Read("TreasuryHistoryContent.xaml.cs"));
         }
         // ---------- W5-wire: دورة حياة ومعاملات وحراس ومسارات ----------
 
@@ -517,25 +489,14 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void RouteRequested_ReplacesParallelClassicTransitions()
         {
-            // رئيسية مدفوعات الموردين: طلب مسار قبل HomePage
-            // الموازية، والكلاسيكي باقٍ بلا مشترك
             string payments = Read("SupplierPaymentsContent.xaml.cs");
-            int route = payments.IndexOf(
-                "RequestRoute(\"home\")", StringComparison.Ordinal);
-            int classic = payments.IndexOf(
-                "HomePage homePage = new HomePage();",
-                StringComparison.Ordinal);
-            Assert.True(route >= 0 && classic > route);
+            Assert.Contains("RequestRoute(\"home\")", payments);
+            Assert.DoesNotContain("new HomePage()", payments);
 
-            // رجوع سجل الخزينة: مسار treasury قبل إغلاق الحامل
             string history = Read("TreasuryHistoryContent.xaml.cs");
-            int treasury = history.IndexOf(
-                "RequestRoute(\"treasury\")", StringComparison.Ordinal);
-            int close = history.IndexOf(
-                "Window.GetWindow(this)?.Close();",
-                StringComparison.Ordinal);
-            Assert.True(treasury >= 0 && close > treasury);
+            Assert.Contains("RequestRoute(\"treasury\")", history);
             Assert.Contains("RequestRoute(\"reports-center\")", history);
+            Assert.DoesNotContain("Window.GetWindow(this)?.Close();", history);
             // أزرار الرجوع ظاهرة مستضافةً (لا في قائمة إخفاء chrome)
             string historyShell = Read("TreasuryHistoryContent.Shell.cs");
             Assert.DoesNotContain("\"BackToTreasuryButton\"",

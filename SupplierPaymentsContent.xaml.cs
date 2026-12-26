@@ -813,12 +813,8 @@ namespace SimpleAccountingAppNew
                     AmountTextBox.SelectAll();
                 }
 
-                // إشعار صفحة كشف الحساب بإعادة التحميل
-                if (Application.Current.Windows.OfType<SupplierAccountStatementPage>().Any())
-                {
-                    var statementPage = Application.Current.Windows.OfType<SupplierAccountStatementPage>().First();
-                    statementPage.LoadAccountStatement();
-                }
+                // كشف حساب المورد المستضاف يعيد تحميله عند
+                // تفعيل وجهته (OnShellRefresh) فيرى الدفعة.
             }
             catch (Exception ex)
             {
@@ -1538,16 +1534,7 @@ namespace SimpleAccountingAppNew
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
-            // مستضافًا يطلب مسار الرئيسية من Shell بدل فتح
-            // HomePage موازية وإغلاق الحامل؛ بلا مشترك
-            // يبقى الانتقال الكلاسيكي أدناه كما هو
-            if (RequestRoute("home"))
-                return;
-            Window? hostWindow = Window.GetWindow(this);
-            hostWindow?.Hide();
-            HomePage homePage = new HomePage();
-            homePage.Show();
-            Window.GetWindow(this)?.Close();
+            RequestRoute("home");
         }
 
         protected void OnPropertyChanged([CallerMemberName] string? propertyName = null)

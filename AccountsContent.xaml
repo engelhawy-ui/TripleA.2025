@@ -269,7 +269,5 @@
             </Border>
         </Grid>
 
-        <!-- إدراج القائمة الجانبية (Sidebar) في العمود الثاني جهة اليمين -->
-        <views:SidebarControl x:Name="ShellSidebar" Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Stretch"/>
     </Grid>
 </UserControl>

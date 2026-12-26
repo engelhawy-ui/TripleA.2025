@@ -51,7 +51,7 @@ namespace SimpleAccountingAppNew
         /// </summary>
         internal void OnHostLeaving()
         {
-            // مرة واحدة: إغلاق الـwrapper الكلاسيكي و
+            // مرة واحدة: إغلاق الحامل و
             // OnShellDispose قد يجتمعان على المحتوى نفسه
             if (_hostLeavingDone)
                 return;

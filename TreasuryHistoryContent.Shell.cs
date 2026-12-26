@@ -14,7 +14,7 @@ namespace SimpleAccountingAppNew.Views
     /// لمركز التقارير» يبقيان ظاهرين مستضافًا ويطلبان
     /// مساري treasury/reports-center عبر RouteRequested
     /// إن اشترك W1 بدل إغلاق الحامل (الذي كان سيغلق Shell
-    /// نفسها)؛ بلا مشترك يبقى الإغلاق الكلاسيكي.
+    /// نفسها)؛ وبلا مشترك ينتقل مركزيًا في Shell.
     /// العقد: docs/shell-w5-wire-contract.md.
     /// </summary>
     public partial class TreasuryHistoryContent

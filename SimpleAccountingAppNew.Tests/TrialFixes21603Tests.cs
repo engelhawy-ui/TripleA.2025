@@ -7,9 +7,9 @@ using Xunit;
 namespace SimpleAccountingAppNew.Tests
 {
     /// <summary>
-    /// بنود تجربة v02.16.02 الأربعة (v02.16.03): تنبيه الحسابات
-    /// الافتراضية مرة واحدة، لوحة صباح قابلة للطي محفوظة الحالة،
-    /// إصلاح تعارض قائمة فاتورة الشراء، وتوحيد أزرار الرئيسية/
+    /// بنود تجربة v02.16.02 (v02.16.03): تنبيه الحسابات
+    /// الافتراضية مرة واحدة، إصلاح تعارض قائمة فاتورة الشراء،
+    /// وتوحيد أزرار الرئيسية/
     /// الخروج إلى اليمين. فحوص مصدر/XAML لأن الواجهة لا تُشغَّل هنا.
     /// </summary>
     public class TrialFixes21603Tests
@@ -54,7 +54,6 @@ namespace SimpleAccountingAppNew.Tests
         public void Settings_NewFlags_DefaultOff()
         {
             var settings = new AppSettings();
-            Assert.True(settings.MorningBoardCollapsed); // مطوية افتراضيًا بعد إعادة تصميم أول شاشة
             Assert.False(settings.DefaultAccountNoticeShown);
         }
 
@@ -74,14 +73,13 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         [Fact]
-        public void MorningBoard_Collapsible_AndStatePersisted()
+        public void MorningBoard_IsHostedDashboard_NoClassicHomeState()
         {
-            string xaml = Read("HomePage.xaml");
-            Assert.Contains("MorningBoardToggleButton", xaml);
-            Assert.Contains("MorningBoardCards", xaml);
-            string code = Read("HomePage.xaml.cs");
-            Assert.Contains("MorningBoardCollapsed", code);
-            Assert.Contains("UnifiedSettingsStore.Save", code);
+            Assert.False(File.Exists(Path.Combine(RepoRoot(), "HomePage.xaml")));
+            string settings = Read("Settings.cs");
+            Assert.DoesNotContain("MorningBoardCollapsed", settings);
+            Assert.Contains("MorningBoardService.Load",
+                Read("DashboardPage.xaml.cs"));
         }
 
         // زر «الرئيسية» نفسه من XML لا من جوار نصي: تعليق أو

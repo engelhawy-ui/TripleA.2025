@@ -9,7 +9,7 @@ using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Models.SiteManagement;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.SiteManagement;
-using SimpleAccountingAppNew.Views;
+using SimpleAccountingAppNew.Services.Navigation;
 using Xunit;
 
 namespace SimpleAccountingAppNew.Tests
@@ -68,121 +68,128 @@ namespace SimpleAccountingAppNew.Tests
             }
         }
 
-        // ---------- 1) مصفوفة وجهات الشريط الجانبي ----------
+        // ---------- 1) مصفوفة وجهات شريط Shell ----------
 
         [Fact]
         public void Sidebar_EveryDestinationHasCentralPermission()
         {
-            // 26 وجهة: لا زر بلا صلاحية مركزية، ولا وجهة مجهولة تمر
-            Assert.Equal(27, SidebarControl.DestinationPermissions.Count);
-            foreach (var (destination, permission) in
-                     SidebarControl.DestinationPermissions)
+            // 30 وجهة ظاهرة: لا وجهة بلا صلاحية مركزية، ولا
+            // وجهة مجهولة تمر، وبلا دور فشل مغلق
+            var sidebar = ShellRouteRegistry.All
+                .Where(r => r.ShowInSidebar).ToList();
+            Assert.Equal(30, sidebar.Count);
+            foreach (ShellRoute route in sidebar)
             {
-                Assert.True(SidebarControl.CanAccessDestination(
-                    UserRole.Manager, destination), destination);
+                Assert.True(ShellRouteRegistry.CanAccess(
+                    UserRole.Manager, route), route.Key);
                 Assert.Equal(
-                    PermissionService.Can(UserRole.Accountant, permission),
-                    SidebarControl.CanAccessDestination(
-                        UserRole.Accountant, destination));
+                    PermissionService.Can(
+                        UserRole.Accountant, route.Permission)
+                    && (route.AdditionalPermission == null
+                        || PermissionService.Can(
+                            UserRole.Accountant,
+                            route.AdditionalPermission.Value)),
+                    ShellRouteRegistry.CanAccess(
+                        UserRole.Accountant, route));
             }
-            Assert.False(SidebarControl.CanAccessDestination(
-                UserRole.Manager, "NoSuchButton"));
-            Assert.False(SidebarControl.CanAccessDestination(
-                null, "HomeSidebarButton"));
+            Assert.False(ShellRouteRegistry.CanAccess(
+                UserRole.Manager, "no-such-route"));
+            Assert.False(ShellRouteRegistry.CanAccess(
+                null, ShellRoutes.Home));
         }
 
         [Theory]
-        [InlineData("ClientsSidebarButton")]
-        [InlineData("ManageClientsSidebarButton")]
-        [InlineData("ContractsSidebarButton")]
-        [InlineData("WorkflowSidebarButton")]
-        [InlineData("SuppliersSidebarButton")]
-        [InlineData("PurchaseInvoicesSidebarButton")]
-        [InlineData("SupplierPaymentsSidebarButton")]
-        [InlineData("TreasurySidebarButton")]
-        [InlineData("AiSidebarButton")]
-        [InlineData("OfficeExpensesSidebarButton")]
-        [InlineData("SiteManagementSidebarButton")]
-        [InlineData("AutoCadSidebarButton")]
-        [InlineData("EmployeesSidebarButton")]
-        [InlineData("PartnersSidebarButton")]
-        [InlineData("BackupSidebarButton")]
-        [InlineData("UsersSidebarButton")]
-        [InlineData("SettingsSidebarButton")]
-        [InlineData("MaterialPricesSidebarButton")]
-        public void Sidebar_ViewerSeesNoFinancialOrSensitiveRecords(string destination)
+        [InlineData(ShellRoutes.ClientAccounts)]
+        [InlineData(ShellRoutes.Clients)]
+        [InlineData(ShellRoutes.Contracts)]
+        [InlineData(ShellRoutes.Workflow)]
+        [InlineData(ShellRoutes.Suppliers)]
+        [InlineData(ShellRoutes.PurchaseInvoices)]
+        [InlineData(ShellRoutes.SupplierPayments)]
+        [InlineData(ShellRoutes.Treasury)]
+        [InlineData(ShellRoutes.AiChat)]
+        [InlineData(ShellRoutes.OfficeExpenses)]
+        [InlineData(ShellRoutes.Sites)]
+        [InlineData(ShellRoutes.AutoCadImport)]
+        [InlineData(ShellRoutes.Employees)]
+        [InlineData(ShellRoutes.Partners)]
+        [InlineData(ShellRoutes.Backup)]
+        [InlineData(ShellRoutes.Users)]
+        [InlineData(ShellRoutes.Settings)]
+        [InlineData(ShellRoutes.MaterialPrices)]
+        public void Sidebar_ViewerSeesNoFinancialOrSensitiveRecords(
+            string destination)
         {
-            Assert.False(SidebarControl.CanAccessDestination(
+            Assert.False(ShellRouteRegistry.CanAccess(
                 UserRole.Viewer, destination), destination);
-            // سبب عربي يسمي الدور
-            Assert.Contains("المشاهد",
-                SidebarControl.DeniedReason(UserRole.Viewer, destination));
+            Assert.Contains("المشاهد", ShellRouteRegistry.DeniedReason(
+                UserRole.Viewer,
+                ShellRouteRegistry.Find(destination)));
         }
 
         [Theory]
-        [InlineData("HomeSidebarButton")]
-        [InlineData("DashboardSidebarButton")]
-        [InlineData("NotificationsSidebarButton")]
-        [InlineData("TodoSidebarButton")]
-        [InlineData("GlobalSearchSidebarButton")]
-        [InlineData("ClientBalancesSidebarButton")]
-        [InlineData("SupplierStatementSidebarButton")]
-        [InlineData("ReportsSidebarButton")]
+        [InlineData(ShellRoutes.Home)]
+        [InlineData(ShellRoutes.Dashboard)]
+        [InlineData(ShellRoutes.Notifications)]
+        [InlineData(ShellRoutes.Todo)]
+        [InlineData(ShellRoutes.GlobalSearch)]
+        [InlineData(ShellRoutes.ClientBalances)]
+        [InlineData(ShellRoutes.SupplierStatement)]
+        [InlineData(ShellRoutes.ReportsCenter)]
         public void Sidebar_ViewerKeepsViewAndReports(string destination)
         {
-            Assert.True(SidebarControl.CanAccessDestination(
+            Assert.True(ShellRouteRegistry.CanAccess(
                 UserRole.Viewer, destination), destination);
         }
 
         [Fact]
         public void Sidebar_EmployeeCannotOpenTreasuryOrFinancialRecords()
         {
-            // الموظف لا يحرّر خزينة ولا يفتح سجلات مالية من الشريط
             foreach (string destination in new[]
                      {
-                         "TreasurySidebarButton", "ClientsSidebarButton",
-                         "ContractsSidebarButton", "SuppliersSidebarButton",
-                         "PurchaseInvoicesSidebarButton",
-                         "SupplierPaymentsSidebarButton",
-                         "AiSidebarButton", "DashboardSidebarButton",
-                         "ReportsSidebarButton", "EmployeesSidebarButton",
-                         "PartnersSidebarButton", "BackupSidebarButton",
-                         "UsersSidebarButton", "SettingsSidebarButton",
-                         "MaterialPricesSidebarButton"
+                         ShellRoutes.Treasury, ShellRoutes.ClientAccounts,
+                         ShellRoutes.Contracts, ShellRoutes.Suppliers,
+                         ShellRoutes.PurchaseInvoices,
+                         ShellRoutes.SupplierPayments,
+                         ShellRoutes.AiChat, ShellRoutes.Dashboard,
+                         ShellRoutes.ReportsCenter, ShellRoutes.Employees,
+                         ShellRoutes.Partners, ShellRoutes.Backup,
+                         ShellRoutes.Users, ShellRoutes.Settings,
+                         ShellRoutes.MaterialPrices
                      })
-                Assert.False(SidebarControl.CanAccessDestination(
+                Assert.False(ShellRouteRegistry.CanAccess(
                     UserRole.Employee, destination), destination);
 
-            // لكن وجهاته التشغيلية مفتوحة (مصروفات مكتب/مواقع)
-            Assert.True(SidebarControl.CanAccessDestination(
-                UserRole.Employee, "OfficeExpensesSidebarButton"));
-            Assert.True(SidebarControl.CanAccessDestination(
-                UserRole.Employee, "SiteManagementSidebarButton"));
-            Assert.Contains("الموظف", SidebarControl.DeniedReason(
-                UserRole.Employee, "TreasurySidebarButton"));
+            Assert.True(ShellRouteRegistry.CanAccess(
+                UserRole.Employee, ShellRoutes.OfficeExpenses));
+            Assert.True(ShellRouteRegistry.CanAccess(
+                UserRole.Employee, ShellRoutes.Sites));
+            Assert.Contains("الموظف", ShellRouteRegistry.DeniedReason(
+                UserRole.Employee,
+                ShellRouteRegistry.Find(ShellRoutes.Treasury)));
         }
 
         [Fact]
         public void Sidebar_AccountantFinancialButNotAdminOrPartners()
         {
-            Assert.True(SidebarControl.CanAccessDestination(
-                UserRole.Accountant, "TreasurySidebarButton"));
-            // مرفقات الموظفين للمحاسب، والشركاء للمدير فقط
-            Assert.True(SidebarControl.CanAccessDestination(
-                UserRole.Accountant, "EmployeesSidebarButton"));
-            Assert.False(SidebarControl.CanAccessDestination(
-                UserRole.Accountant, "PartnersSidebarButton"));
+            Assert.True(ShellRouteRegistry.CanAccess(
+                UserRole.Accountant, ShellRoutes.Treasury));
+            Assert.True(ShellRouteRegistry.CanAccess(
+                UserRole.Accountant, ShellRoutes.Employees));
+            Assert.False(ShellRouteRegistry.CanAccess(
+                UserRole.Accountant, ShellRoutes.Partners));
             Assert.Contains("الشركاء وتوزيع الأرباح",
-                SidebarControl.DeniedReason(
-                    UserRole.Accountant, "PartnersSidebarButton"));
-            Assert.False(SidebarControl.CanAccessDestination(
-                UserRole.Accountant, "SettingsSidebarButton"));
-            Assert.False(SidebarControl.CanAccessDestination(
-                UserRole.Accountant, "MaterialPricesSidebarButton"));
-            Assert.False(SidebarControl.CanAccessDestination(
-                UserRole.Accountant, "BackupSidebarButton"));
-            Assert.False(SidebarControl.CanAccessDestination(
-                UserRole.Accountant, "UsersSidebarButton"));
+                ShellRouteRegistry.DeniedReason(
+                    UserRole.Accountant,
+                    ShellRouteRegistry.Find(ShellRoutes.Partners)));
+            Assert.False(ShellRouteRegistry.CanAccess(
+                UserRole.Accountant, ShellRoutes.Settings));
+            Assert.False(ShellRouteRegistry.CanAccess(
+                UserRole.Accountant, ShellRoutes.MaterialPrices));
+            Assert.False(ShellRouteRegistry.CanAccess(
+                UserRole.Accountant, ShellRoutes.Backup));
+            Assert.False(ShellRouteRegistry.CanAccess(
+                UserRole.Accountant, ShellRoutes.Users));
         }
 
         // ---------- مصروفات شخصية محجوبة عن الموظف ----------
@@ -190,21 +197,21 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void PersonalExpenses_OnlyFinancialRecordsHolders()
         {
-            Assert.True(OfficeAccountsForm.CanSeePersonalExpenses(UserRole.Manager));
-            Assert.True(OfficeAccountsForm.CanSeePersonalExpenses(UserRole.Accountant));
-            Assert.False(OfficeAccountsForm.CanSeePersonalExpenses(UserRole.Employee));
-            Assert.False(OfficeAccountsForm.CanSeePersonalExpenses(UserRole.Viewer));
-            Assert.False(OfficeAccountsForm.CanSeePersonalExpenses(null));
+            Assert.True(OfficeAccountsContent.CanSeePersonalExpenses(UserRole.Manager));
+            Assert.True(OfficeAccountsContent.CanSeePersonalExpenses(UserRole.Accountant));
+            Assert.False(OfficeAccountsContent.CanSeePersonalExpenses(UserRole.Employee));
+            Assert.False(OfficeAccountsContent.CanSeePersonalExpenses(UserRole.Viewer));
+            Assert.False(OfficeAccountsContent.CanSeePersonalExpenses(null));
 
             // فلتر النوع يُفرض «مكتب» للموظف مهما اختار
-            Assert.Equal("مكتب", OfficeAccountsForm.EffectiveExpenseTypeFilter(
+            Assert.Equal("مكتب", OfficeAccountsContent.EffectiveExpenseTypeFilter(
                 UserRole.Employee, "شخصي"));
-            Assert.Equal("مكتب", OfficeAccountsForm.EffectiveExpenseTypeFilter(
+            Assert.Equal("مكتب", OfficeAccountsContent.EffectiveExpenseTypeFilter(
                 UserRole.Employee, "الكل"));
-            Assert.Equal("شخصي", OfficeAccountsForm.EffectiveExpenseTypeFilter(
+            Assert.Equal("شخصي", OfficeAccountsContent.EffectiveExpenseTypeFilter(
                 UserRole.Accountant, "شخصي"));
             // بلا اختيار صريح الافتراضي «مكتب» حتى للمدير
-            Assert.Equal("مكتب", OfficeAccountsForm.EffectiveExpenseTypeFilter(
+            Assert.Equal("مكتب", OfficeAccountsContent.EffectiveExpenseTypeFilter(
                 UserRole.Manager, null));
         }
 

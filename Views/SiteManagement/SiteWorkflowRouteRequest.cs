@@ -1,11 +1,10 @@
 // SiteWorkflowRouteRequest.cs — عقد طلب مسار W4 (مواقع/معاملات/مهام).
 //
-// المحتوى المستضاف لا يفتح نافذة رئيسية كلاسيكية بنفسه عند وجود
-// مضيف Shell مشترك: يرفع RouteRequested بمفتاح مسار ومعاملات
-// نصية بسيطة (projectId/workflowId/intent)، والمضيف (W1) يترجمها
-// لسجل مساراته ويضبط Handled=true. عند غياب مشترك أو عدم
-// المعالجة يبقى السلوك الكلاسيكي القائم حرفيًا (ShowDialog/
-// WindowStateService.Navigate) حتى لا ينكسر أي مدخل قائم.
+// المحتوى المستضاف لا يفتح نافذة رئيسية موازية بنفسه:
+// يرفع RouteRequested بمفتاح مسار ومعاملات نصية بسيطة
+// (projectId/workflowId/intent)، والمضيف (W1) يترجمها لسجل
+// مساراته ويضبط Handled=true. عند غياب مشترك ينتقل مركزيًا
+// في Shell، فلا احتياطي نافذة رئيسية.
 // الحوارات المركزة (إنشاء/تعديل/حذف/تأكيد/منتقي ملفات) تبقى
 // نوافذ ShowDialog كما هي ولا تمر بهذا العقد.
 // التوثيق الكامل للمدير العام/W1 في docs/shell-w4-wire-contract.md.
@@ -58,8 +57,8 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
     /// <summary>
     /// وسائط طلب مسار من محتوى W4. المشترك (W1) يضبط
-    /// <see cref="Handled"/> عند تولّيه التنقل؛ بقاؤها false
-    /// يعني تنفيذ السلوك الكلاسيكي القائم في المحتوى نفسه.
+    /// <see cref="Handled"/> عند تولّيه التنقل؛ وبقاؤها false
+    /// يعني الانتقال المركزي في Shell.
     /// </summary>
     public sealed class W4RouteRequestedEventArgs : EventArgs
     {
@@ -78,7 +77,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
         public IReadOnlyDictionary<string, string> Parameters { get; }
 
-        /// <summary>يضبطها المشترك عند تولّي التنقل فلا يعمل الاحتياطي الكلاسيكي.</summary>
+        /// <summary>يضبطها المشترك عند تولّي التنقل.</summary>
         public bool Handled { get; set; }
 
         public int? GetInt(string key) =>

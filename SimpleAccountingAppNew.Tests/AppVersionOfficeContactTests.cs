@@ -72,7 +72,6 @@ namespace SimpleAccountingAppNew.Tests
                 "Views/Shell/ShellWindow.xaml.cs",
                 "AboutWindow.xaml.cs",
                 "AboutWindowContent.xaml",
-                "HomePage.xaml.cs",
                 "Services/UpdateService.cs",
                 "version.json",
                 "Installer/Program.cs",
@@ -94,6 +93,8 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Contains("AppVersion.Display", File.ReadAllText(
                 Path.Combine(root, "AboutWindow.xaml.cs")));
             Assert.Contains("AppVersion.Display", File.ReadAllText(
+                Path.Combine(root, "Views/Shell/ContactOfficeDialog.cs")));
+            Assert.False(File.Exists(
                 Path.Combine(root, "HomePage.xaml.cs")));
             Assert.Contains("AppVersion.Numeric", File.ReadAllText(
                 Path.Combine(root, "Services/UpdateService.cs")));

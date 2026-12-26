@@ -31,7 +31,7 @@
               AutomationProperties.AutomationId="ShellTopMenu"
               AutomationProperties.Name="القائمة العلوية"/>
 
-        <!-- شريط النسخة التجريبية كما في الرئيسية الكلاسيكية -->
+        <!-- شريط النسخة التجريبية -->
         <TextBlock Grid.Row="1" Grid.ColumnSpan="2"
                    x:Name="TrialBannerText" Visibility="Collapsed"
                    Text="🧪 نسخة تجريبية — بيانات وهمية، لا مزامنة ولا تحديث"

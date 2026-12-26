@@ -3,19 +3,31 @@ using System.Collections.Generic;
 using System.IO;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
-using SimpleAccountingAppNew.Views;
+using SimpleAccountingAppNew.Services.Navigation;
 using Xunit;
 
 namespace SimpleAccountingAppNew.Tests
 {
     /// <summary>
     /// اختبارات إصلاحات الواجهات المتوسطة والمنخفضة: بوابة أزرار
-    /// الحذف قبل التأكيد، تمييز الصفحة الحالية في الجانبية،
+    /// الحذف قبل التأكيد، تمييز الوجهة الحالية في شريط Shell،
     /// تدوير نسخ الإغلاق، تباين الرمادي، وملخص واتساب المجمّع.
     /// بيانات اصطناعية فقط، بلا قاعدة حقيقية.
     /// </summary>
     public class UiMediumLowFixesTests
     {
+        private static string RepoRoot()
+        {
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            for (int i = 0; i < 10 && dir != null; i++, dir = dir.Parent)
+            {
+                if (File.Exists(Path.Combine(
+                        dir.FullName, "SimpleAccountingAppNew.csproj")))
+                    return dir.FullName;
+            }
+            throw new InvalidOperationException("لم يُعثر على جذر المشروع");
+        }
+
         // ===== بوابة أزرار الحذف =====
 
         [Theory]
@@ -58,23 +70,31 @@ namespace SimpleAccountingAppNew.Tests
             Assert.False(PermissionService.IsDeleteButtonContent("  "));
         }
 
-        // ===== الجانبية: الصفحة الحالية =====
+        // ===== شريط Shell: الوجهة الحالية =====
 
         [Theory]
-        [InlineData("HomePage", "HomeSidebarButton")]
-        [InlineData("TreasuryWindow", "TreasurySidebarButton")]
-        [InlineData("TreasuryPage", "TreasurySidebarButton")]
-        [InlineData("AccountsForm", "ClientsSidebarButton")]
-        [InlineData("NotificationsPage", "NotificationsSidebarButton")]
-        [InlineData("SettingsPage", "SettingsSidebarButton")]
-        public void Sidebar_CurrentPageDestination(string host, string expected)
-            => Assert.Equal(expected, SidebarControl.DestinationForHostType(host));
+        [InlineData(ShellRoutes.Home)]
+        [InlineData(ShellRoutes.Treasury)]
+        [InlineData(ShellRoutes.ClientAccounts)]
+        [InlineData(ShellRoutes.Notifications)]
+        [InlineData(ShellRoutes.Settings)]
+        public void ShellSidebar_ActiveRouteIsRegistryKey(string routeKey)
+        {
+            Assert.NotNull(ShellRouteRegistry.Find(routeKey));
+            string sidebar = File.ReadAllText(Path.Combine(
+                RepoRoot(), "Views", "Shell", "ShellSidebar.xaml.cs"));
+            Assert.Contains("SetActiveRoute(string? routeKey)", sidebar);
+            Assert.Contains("_activeRouteKey = routeKey;", sidebar);
+            string shell = File.ReadAllText(Path.Combine(
+                RepoRoot(), "Views", "Shell", "ShellWindow.xaml.cs"));
+            Assert.Contains("Sidebar.SetActiveRoute(route.Key);", shell);
+        }
 
         [Fact]
-        public void Sidebar_UnknownHostNoHighlight()
+        public void ShellSidebar_UnknownRouteNoHighlight()
         {
-            Assert.Null(SidebarControl.DestinationForHostType("AboutWindow"));
-            Assert.Null(SidebarControl.DestinationForHostType(null));
+            Assert.Null(ShellRouteRegistry.Find("about-window"));
+            Assert.Null(ShellRouteRegistry.Find(null));
         }
 
         // ===== نسخ الإغلاق: التدوير =====

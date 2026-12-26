@@ -267,7 +267,7 @@
             </ItemsControl>
         </ScrollViewer>
 
-        <!-- Footer: كروم كلاسيكي يختفي داخل Shell -->
+        <!-- Footer: كروم مكرر يختفي داخل Shell -->
         <Border Grid.Row="5" x:Name="FooterChrome" Background="#F1F5F9" Padding="20,15">
             <Grid>
                 <Grid.ColumnDefinitions>

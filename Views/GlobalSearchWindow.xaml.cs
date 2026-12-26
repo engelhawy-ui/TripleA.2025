@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -25,10 +26,9 @@ namespace SimpleAccountingAppNew.Views
         private readonly CancellationTokenSource _closed = new();
 
         /// <summary>
-        /// عقد Shell (W1): إن اشترك الهيكل، تُرفع وجهة النتيجة
-        /// ومعاملاتها بدل فتح نوافذ من هنا، وتُغلق النافذة.
-        /// بلا مشترك يبقى الفتح الكلاسيكي القائم كما هو.
-        /// Ctrl+K نفسه مسؤولية ترويسة Shell (W1)؛ هنا Esc/Enter.
+        /// عقد Shell: إن اشترك الهيكل، تُرفع وجهة النتيجة
+        /// ومعاملاتها إليه، وتُغلق النافذة؛ بلا مشترك تنقل
+        /// مركزي لنفس الوجهة المستضافة.
         /// </summary>
         public event EventHandler<HomeRouteRequest>? RouteRequested;
 
@@ -117,64 +117,26 @@ namespace SimpleAccountingAppNew.Views
         private void OpenSelected()
         {
             if (ResultsList.SelectedItem is not GlobalSearchHit hit) return;
+            // وجهة النتيجة مسار Shell مستضاف بمعاملاته دائمًا:
+            // بمشترك الهيكل إن وُجد، وإلا تنقل مركزي — فلا
+            // نافذة رئيسية موازية من البحث أبدًا. مالك حوار
+            // مركز (Ctrl+K من داخله) يُغلق كما كان حتى لا يبقى
+            // حوارًا فوق وجهته الجديدة.
+            var request = hit.ToRouteRequest();
+            Window? owner = Owner;
+            Close();
             if (RouteRequested != null)
-            {
-                var request = hit.ToRouteRequest();
-                Close();
                 RouteRequested.Invoke(this, request);
-                return;
-            }
-            var owner = Owner;
-            try
-            {
-                if (hit.Kind == GlobalSearchKind.LicenseRequest)
-                {
-                    // يُفتح العنصر نفسه حوارًا بمعرفه
-                    var details = new WorkflowDetailsWindow(hit.Id);
-                    if (owner != null) details.Owner = owner;
-                    Close();
-                    details.ShowDialog();
-                    return;
-                }
-                if (hit.Kind == GlobalSearchKind.SiteProject)
-                {
-                    var details = new SiteProjectDetailsWindow(hit.Id);
-                    if (owner != null) details.Owner = owner;
-                    Close();
-                    details.ShowDialog();
-                    return;
-                }
-
-                // كل وجهة تستقبل معرف العنصر وتحدده/تفتحه بعينه؛
-                // العقد القديم (Legacy) وحده يفتح القسم بلا تحديد
-                Window target = hit.Kind switch
-                {
-                    GlobalSearchKind.Client => new AccountsForm(hit.Id),
-                    GlobalSearchKind.Supplier => new SuppliersPage(hit.Id),
-                    GlobalSearchKind.PurchaseInvoice =>
-                        new PurchaseInvoicesPage(preselectedInvoiceId: hit.Id),
-                    GlobalSearchKind.Contract => hit.OpensExactItem
-                        ? new ProfessionalContractsWindow(hit.Id, hit.ContractSource)
-                        : new ProfessionalContractsWindow(),
-                    GlobalSearchKind.Employee => new EmployeesPage(hit.Id),
-                    GlobalSearchKind.OfficeExpense => new OfficeAccountsForm(hit.Id),
-                    _ => new HomePage()
-                };
-                // نفس نمط القائمة الجانبية: فتح الجديد ثم إغلاق الحالي،
-                // مع توريث حالة نافذة المالك (الصفحة الرئيسية المغادرة)
-                App.BeginWindowTransition();
-                try
-                {
-                    WindowStateService.Navigate(owner, target, closeCurrent: false);
-                    Close();
-                    owner?.Close();
-                }
-                finally { App.EndWindowTransition(); }
-            }
-            catch (Exception ex)
-            {
-                ArabicError.Show(this, "فتح العنصر من البحث الشامل", ex, "بحث شامل");
-            }
+            else
+                Shell.ShellWindow.GoToRoute(
+                    request.RouteKey,
+                    request.Parameters == null
+                        ? null
+                        : new Services.Navigation.NavigationParameters(
+                            new Dictionary<string, string>(
+                                request.Parameters)));
+            if (owner != null && owner is not Shell.ShellWindow)
+                owner.Close();
         }
     }
 }

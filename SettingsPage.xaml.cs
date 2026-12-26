@@ -113,7 +113,7 @@ namespace SimpleAccountingAppNew
                 _ => null
             };
             if (subPage != null)
-                OpenSubPageClassic(subPage);
+                OpenSubPage(subPage);
         }
 
         private void CleanupCurrentSubPage()
@@ -694,10 +694,10 @@ namespace SimpleAccountingAppNew
 
 
 
-        // فرعية الإعدادات وجهة رئيسية: طلب مسار مستضافًا مع
-        // مشترك، وإطار الإعدادات الكلاسيكي بلا مشترك كما كان.
+        // فرعية الإعدادات وجهة رئيسية: طلب مسار مستضاف،
+        // وإطار الإعدادات للفرعيات الداخلية.
 
-        private void OpenSubPageClassic(Page subPage)
+        private void OpenSubPage(Page subPage)
         {
             // تبديل فرعية متسخة لا يفقد تعديلها صامتًا.
             if (_currentSubPage is
@@ -720,58 +720,60 @@ namespace SimpleAccountingAppNew
             BackToSettingsButton.Visibility = Visibility.Visible;
         }
 
-        // طلبات الفرعية داخل الإطار الكلاسيكي تُمرَّر للأعلى حتى
-        // لا تضيع إن كانت الإعدادات نفسها مستضافة.
+        // طلبات الفرعية داخل إطار الإعدادات تُمرَّر للأعلى حتى
+        // لا تضيع إن كانت الإعدادات نفسها مستضافة؛ وطلب مسار
+        // الإعدادات نفسه رجوعٌ يغلق الفرعية داخل الإطار بدل
+        // تنقل Shell إلى الوجهة الحالية (AlreadyThere صامت).
         private void WireSubPage(Page subPage)
         {
             switch (subPage)
             {
                 case ManageEngineersPage engineers:
                     engineers.IsShellHosted = IsShellHosted;
-                    engineers.RouteRequested += (_, request) =>
-                        RaiseRouteRequested(request);
-                    engineers.WindowNavigationRequested += (_, window) =>
-                        RaiseWindowNavigationRequested(window);
+                    engineers.RouteRequested += OnSubPageRouteRequested;
                     engineers.CloseRequested += (_, _) =>
                         BackToSettingsButton_Click(this, new RoutedEventArgs());
                     break;
                 case ManageLicenseCostsPage licenseCosts:
                     licenseCosts.IsShellHosted = IsShellHosted;
-                    licenseCosts.RouteRequested += (_, request) =>
-                        RaiseRouteRequested(request);
-                    licenseCosts.WindowNavigationRequested += (_, window) =>
-                        RaiseWindowNavigationRequested(window);
+                    licenseCosts.RouteRequested += OnSubPageRouteRequested;
                     licenseCosts.CloseRequested += (_, _) =>
                         BackToSettingsButton_Click(this, new RoutedEventArgs());
                     break;
                 case MaterialPricesPage materialPrices:
                     materialPrices.IsShellHosted = IsShellHosted;
-                    materialPrices.RouteRequested += (_, request) =>
-                        RaiseRouteRequested(request);
-                    materialPrices.WindowNavigationRequested += (_, window) =>
-                        RaiseWindowNavigationRequested(window);
+                    materialPrices.RouteRequested += OnSubPageRouteRequested;
                     materialPrices.CloseRequested += (_, _) =>
                         BackToSettingsButton_Click(this, new RoutedEventArgs());
                     break;
                 case ManageClientModelsPage clientModels:
                     clientModels.IsShellHosted = IsShellHosted;
-                    clientModels.RouteRequested += (_, request) =>
-                        RaiseRouteRequested(request);
-                    clientModels.WindowNavigationRequested += (_, window) =>
-                        RaiseWindowNavigationRequested(window);
+                    clientModels.RouteRequested += OnSubPageRouteRequested;
                     clientModels.CloseRequested += (_, _) =>
                         BackToSettingsButton_Click(this, new RoutedEventArgs());
                     break;
                 case ManageTemplatePlaceholdersPage placeholders:
                     placeholders.IsShellHosted = IsShellHosted;
-                    placeholders.RouteRequested += (_, request) =>
-                        RaiseRouteRequested(request);
-                    placeholders.WindowNavigationRequested += (_, window) =>
-                        RaiseWindowNavigationRequested(window);
+                    placeholders.RouteRequested += OnSubPageRouteRequested;
                     placeholders.CloseRequested += (_, _) =>
                         BackToSettingsButton_Click(this, new RoutedEventArgs());
                     break;
             }
+        }
+
+        private void OnSubPageRouteRequested(
+            object? sender,
+            SimpleAccountingAppNew.Services.HomeRouteRequest request)
+        {
+            // الفرعية أكدت تجاهل تغييراتها بحارسها قبل طلب
+            // الرجوع، فلا سؤال ثانٍ هنا.
+            if (request.RouteKey ==
+                SimpleAccountingAppNew.Services.Navigation.ShellRoutes.Settings)
+            {
+                CloseSubPage();
+                return;
+            }
+            RaiseRouteRequested(request);
         }
 
         private void BackToSettingsButton_Click(object sender, RoutedEventArgs e)
@@ -786,6 +788,11 @@ namespace SimpleAccountingAppNew
                     "تغييرات غير محفوظة",
                     yesText: "نعم، تجاهل", noText: "لا، البقاء"))
                 return;
+            CloseSubPage();
+        }
+
+        private void CloseSubPage()
+        {
             CleanupCurrentSubPage();
             // إظهار المحتوى الأصلي وإخفاء Frame
             SettingsTitleTextBlock.Visibility = Visibility.Visible;
@@ -798,11 +805,9 @@ namespace SimpleAccountingAppNew
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
-            // طلب مسار الرئيسية مستضافًا مع مشترك؛ بلا مشترك
-            // العودة الكلاسيكية بتمييز الاستضافة كما كانت.
-            NavigateToRouteOrClassicAction(
-                SimpleAccountingAppNew.Services.Navigation.ShellRoutes.Home,
-                null, () => SettingsHomeNavigation.GoHome(this));
+            // مسار الرئيسية المستضافة.
+            NavigateToRoute(
+                SimpleAccountingAppNew.Services.Navigation.ShellRoutes.Home);
         }
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)

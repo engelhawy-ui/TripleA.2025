@@ -7,8 +7,7 @@
 // الإصلاح السابق (50d6d9f) اكتفى بتذكّر علم «مكبّرة» عبر StateChanged
 // يُربط عند Loaded ويُطبَّق عند Loaded: لم يلتقط حجم/موضع الحالة
 // العادية أصلًا، ولم يُحفظ عبر التشغيل، وكان يتلوث من أي حوار قابل
-// لتغيير الحجم (يُكبِّر الحوارات، واستعادتها تصفّر العلم)، وHomePage
-// كانت تفرض Normal في منشئها. هنا الالتقاط صريح من النافذة المغادرة
+// لتغيير الحجم (يُكبِّر الحوارات، واستعادتها تصفّر العلم). هنا الالتقاط صريح من النافذة المغادرة
 // لحظة التنقل، والتطبيق على الوجهة قبل Show، مع شبكة أمان عند Loaded
 // للمسارات التي لم تمر بالمساعد، وحفظ في الإعدادات الموحدة عند
 // التنقل/الإغلاق فقط (لا عند كل Resize).
@@ -176,38 +175,11 @@ namespace SimpleAccountingAppNew.Services
     /// </summary>
     public static class WindowStateService
     {
-        // أنواع الصفحات الرئيسية (نوافذ التنقل الكاملة) بالاسم الكامل.
-        // الحوارات ونوافذ الاختيار/الرسائل ليست هنا عمدًا فلا يمسّها شيء.
+        // النافذة الرئيسية الوحيدة بالاسم الكامل. الحوارات
+        // المركزة ونوافذ الاختيار/الرسائل ليست هنا عمدًا.
         private static readonly HashSet<string> MainPageTypeNames = new()
         {
             "SimpleAccountingAppNew.Views.Shell.ShellWindow",
-            "SimpleAccountingAppNew.HomePage",
-            "SimpleAccountingAppNew.AccountsForm",
-            "SimpleAccountingAppNew.ClientsSummaryPage",
-            "SimpleAccountingAppNew.DashboardPage",
-            "SimpleAccountingAppNew.ClientsPage",
-            "SimpleAccountingAppNew.SuppliersPage",
-            "SimpleAccountingAppNew.PurchaseInvoicesPage",
-            "SimpleAccountingAppNew.SupplierPaymentsPage",
-            "SimpleAccountingAppNew.SupplierAccountStatementPage",
-            "SimpleAccountingAppNew.TreasuryWindow",
-            "SimpleAccountingAppNew.OfficeAccountsForm",
-            "SimpleAccountingAppNew.EmployeesPage",
-            "SimpleAccountingAppNew.PartnersPage",
-            "SimpleAccountingAppNew.UserManagementPage",
-            "SimpleAccountingAppNew.ExcelFilesPage",
-            "SimpleAccountingAppNew.NotificationsWindow",
-            "SimpleAccountingAppNew.ProfessionalContractsWindow",
-            "SimpleAccountingAppNew.Views.ReportsCenterWindow",
-            "SimpleAccountingAppNew.Views.AdvancedReportsWindow",
-            "SimpleAccountingAppNew.Views.CustomReportWindow",
-            "SimpleAccountingAppNew.Views.TreasuryReportsPage",
-            "SimpleAccountingAppNew.Views.TreasuryHistoryWindow",
-            "SimpleAccountingAppNew.Views.BackupRestoreWindow",
-            "SimpleAccountingAppNew.Views.ExportAuditWindow",
-            "SimpleAccountingAppNew.Views.Workflow.WorkflowDashboard",
-            "SimpleAccountingAppNew.Views.SiteManagement.SiteManagementPage",
-            "SimpleAccountingAppNew.Views.SiteManagement.SiteReportsWindow",
         };
 
         // النوافذ التي رُبط عليها حفظ الإغلاق، حتى لا يتكرر الربط
@@ -309,7 +281,7 @@ namespace SimpleAccountingAppNew.Services
                 return;
             }
 
-            // خروج من ملء شاشة سابق ترك الأسلوب بلا إطار (HomePage مثلًا)
+            // خروج من ملء شاشة سابق ترك الأسلوب بلا إطار
             if (destination.WindowStyle == WindowStyle.None)
                 destination.WindowStyle = WindowStyle.SingleBorderWindow;
 

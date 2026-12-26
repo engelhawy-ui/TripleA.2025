@@ -21,8 +21,7 @@ namespace SimpleAccountingAppNew.Tests
     /// القوالب والفرعيات، OnShellRefresh عند تغير المعامل،
     /// توحيد أسماء مسارات W4، فلترة «إضافة سريعة» بـ
     /// FilterPinned، cleanup العملاء/الأرصدة بـOnShellDispose،
-    /// وتطابق HomeRouteKeys مع السجل. لا LegacyWindow باقية
-    /// فقط: dashboard مؤقتًا حتى كاتبها.
+    /// وتطابق HomeRouteKeys مع السجل. لا وجهة كلاسيكية باقية.
     /// </summary>
     public class ShellFinalW1Tests
     {
@@ -59,7 +58,7 @@ namespace SimpleAccountingAppNew.Tests
         // ---------- 1) قلب الثلاثة إلى Hosted ----------
 
         [Fact]
-        public void CashFlowAndAuditsAndDashboard_Hosted_NoLegacyWindow()
+        public void CashFlowAndAuditsAndDashboard_Hosted_NoClassicWindow()
         {
             foreach (string key in new[]
                      {
@@ -70,7 +69,6 @@ namespace SimpleAccountingAppNew.Tests
             {
                 ShellRoute route = ShellRouteRegistry.Find(key)!;
                 Assert.Equal(ShellRouteKind.Hosted, route.Kind);
-                Assert.Null(route.LegacyReason);
             }
             // صلاحياتها كما هي بلا تغيير دلالة
             ShellRoute cash = ShellRouteRegistry.Find(
@@ -85,13 +83,8 @@ namespace SimpleAccountingAppNew.Tests
                 ShellRouteRegistry.Find(ShellRoutes.AuditTrail)!
                     .Permission);
 
-            // لا LegacyWindow باقية بعد قلب لوحة المعلومات
-            Assert.Empty(ShellRouteRegistry.All
-                .Where(r => r.Kind == ShellRouteKind.LegacyWindow));
             Assert.Equal(ShellRouteKind.Hosted,
                 ShellRouteRegistry.Find(ShellRoutes.Dashboard)!.Kind);
-            Assert.Null(ShellRouteRegistry.Find(
-                ShellRoutes.Dashboard)!.LegacyReason);
 
             // تُبنى في المصنع من محتوى W6 المستخرج، وتُغلَّف
             // جاهزة من غلافها، ولها مسار من نوعها
@@ -106,13 +99,8 @@ namespace SimpleAccountingAppNew.Tests
                 Assert.Contains(content, Factory);
                 Assert.Contains(content, ShellWindow);
             }
-            string legacy = Section(Factory,
-                "public static Window CreateLegacyWindow",
-                "public static Window CreateDialog");
-            Assert.DoesNotContain("new DashboardPage()", legacy);
-            Assert.DoesNotContain("CashFlowForecastWindow()", legacy);
-            Assert.DoesNotContain("ExportAuditWindow()", legacy);
-            Assert.DoesNotContain("AuditTrailWindow()", legacy);
+            Assert.DoesNotContain("CreateLegacyWindow", Factory);
+            Assert.DoesNotContain("new DashboardPage()", Factory);
 
             // الأنواع الجديدة (مساعدة/حول/إعدادات AI/تعارضات)
             // في التغليف والمسار والمحتوى الجاهز، وتبقى
@@ -141,7 +129,7 @@ namespace SimpleAccountingAppNew.Tests
             // محتوى W6 المستخرج كله عبر قاعدته المشتركة
             Assert.Contains("case ReportsAdminContentBase reports:", wire);
             Assert.Contains("reports.RouteRequested +=", wire);
-            Assert.Contains("reports.WindowNavigationRequested +=", wire);
+            Assert.DoesNotContain("WindowNavigationRequested", wire);
             Assert.Contains("reports.CloseRequested +=", wire);
             // صفحات W6: إعدادات وAIChat وعناصر قوالب وفرعيات
             foreach (string page in new[]
@@ -153,13 +141,13 @@ namespace SimpleAccountingAppNew.Tests
                          "ManageClientModelsPage"
                      })
                 Assert.Contains("case " + page + " ", wire);
-            // كل صفحة تشترك في الأحداث الثلاثة بمسار واحد
+            // كل صفحة تشترك في حدثي المسار والإغلاق بمسار واحد
             string pageWire = Section(ShellWindow,
                 "private void WireW6PageEvents",
                 "private void OnW4RouteRequested");
             Assert.Contains("subscribeRoute(", pageWire);
             Assert.Contains("NavigateHomeRouteAsync(request)", pageWire);
-            Assert.Contains("subscribeWindow(", pageWire);
+            Assert.DoesNotContain("subscribeWindow(", pageWire);
             Assert.Contains("subscribeClose(", pageWire);
             Assert.Equal(7, wire.Split(
                 new[] { "WireW6PageEvents(" },

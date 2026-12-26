@@ -1,10 +1,8 @@
 ﻿// DashboardPage.xaml.cs
 // [W2 — Shell conversion] المحتوى المستضاف DashboardPageContent
-// على قاعدة W6 (ReportsAdminContentBase): الغلاف الكلاسيكي
-// DashboardPage نافذة رفيعة (DashboardPage.Wrapper.cs) بنفس
-// المنشئ والعنوان والحجم، وداخل Shell يُخفى الكروم المكرر
-// (الشريط الجانبي وزرا الرئيسية/الخروج) وتتحول الانتقالات
-// الداخلية لطلبات مسار RouteRequested بلا بناء نافذة كلاسيكية.
+// على قاعدة W6 (ReportsAdminContentBase): داخل Shell
+// يُخفى الكروم المكرر (زرا الرئيسية/الخروج) وتتحول
+// الانتقالات الداخلية لطلبات مسار RouteRequested.
 // العقد الكامل للمدير العام: docs/shell-dashboard-contract.md.
 //
 // [بند 14] لوحة صباح المكتب: بطاقات حالة حقيقية (خزينة رسمية
@@ -41,15 +39,13 @@ namespace SimpleAccountingAppNew
         {
             InitializeComponent();
             // كروم مكرر داخل Shell: شريطه وترويسته يغنيان عن
-            // الشريط الجانبي وزرّي الرئيسية/الخروج؛ كلاسيكيًا
-            // يظهر الكل كما كان حرفيًا.
-            RegisterShellChrome(Sidebar, HomeButton, ExitButton);
+            // زرّي الرئيسية/الخروج داخل المحتوى.
+            RegisterShellChrome(HomeButton, ExitButton);
             SetUnsavedChangesTitle("لوحة صباح المكتب");
             // بوابة فتح مطابقة لصلاحية وجهة dashboard في سجل
             // Shell المركزي (ViewReports) ولإخفاء الزرين القائم
-            // في الرئيسية/الشريط: مستضافًا تُستبدل اللوحة برسالة
-            // الرفض العربية ولا يُغلق Shell، وكلاسيكيًا تحذير
-            // وإغلاق الغلاف. تُفحص عند كل Loaded فيُحترم تغير
+            // في الرئيسية/الشريط: تُستبدل اللوحة برسالة الرفض
+            // العربية ولا يُغلق Shell. تُفحص عند كل Loaded فيُحترم تغير
             // الدور عند إعادة الاستضافة، ولا تُقرأ أرقام اللوحة
             // أصلًا لمن لا صلاحية له.
             GuardWindowPermissionOnLoad(AppPermission.ViewReports);
@@ -146,9 +142,8 @@ namespace SimpleAccountingAppNew
 
         /// <summary>
         /// فتح العنصر المرتبط بالتنبيه الحي من اللوحة نفسها،
-        /// بنفس وجهات وصلاحيات صفحة الإشعارات (بند 17): تفاصيل
-        /// المشروع/المعاملة حوار فوق اللوحة ثم تحديثها، وباقي
-        /// الوجهات صفحات تحل محل اللوحة.
+        /// بنفس وجهات وصلاحيات صفحة الإشعارات (بند 17):
+        /// وجهة Shell مستضافة تحل محل اللوحة.
         /// </summary>
         private void OpenAlertButton_Click(object sender, RoutedEventArgs e)
         {
@@ -169,41 +164,9 @@ namespace SimpleAccountingAppNew
             }
             try
             {
-                // مستضافًا مع مشترك RouteRequested: وجهة Shell
-                // بمعاملاتها (تفاصيل مشروع/معاملة وجهتان مسجلتان
-                // لا حواران فوق Shell) ولا تُبنى نافذة كلاسيكية.
-                // بلا مشترك يبقى السلوك الكلاسيكي حرفيًا أدناه.
-                if (RaiseRouteRequested(RouteRequestForAlert(target)))
-                    return;
-                switch (target.Kind)
-                {
-                    case NotificationTargetKind.SiteProject when target.Id.HasValue:
-                        new SiteProjectDetailsWindow(target.Id.Value) { Owner = HostWindow }.ShowDialog();
-                        LoadBoard();
-                        return;
-                    case NotificationTargetKind.LicenseWorkflow when target.Id.HasValue:
-                        new WorkflowDetailsWindow(target.Id.Value) { Owner = HostWindow }.ShowDialog();
-                        LoadBoard();
-                        return;
-                }
-                Window destination = target.Kind switch
-                {
-                    NotificationTargetKind.Client => new AccountsForm(target.Id),
-                    NotificationTargetKind.LicenseContract =>
-                        new ProfessionalContractsWindow(target.Id, GlobalSearchContractSource.License),
-                    NotificationTargetKind.SupervisionContract =>
-                        new ProfessionalContractsWindow(target.Id, GlobalSearchContractSource.Supervision),
-                    NotificationTargetKind.LegacyContract => new ProfessionalContractsWindow(),
-                    NotificationTargetKind.Employee => new EmployeesPage(target.Id),
-                    NotificationTargetKind.Supplier => new SuppliersPage(target.Id),
-                    NotificationTargetKind.Treasury => new TreasuryWindow(),
-                    NotificationTargetKind.WorkflowDashboard => new WorkflowDashboard(),
-                    NotificationTargetKind.OwnersAssociation =>
-                        Views.OwnersUnion.OwnersUnionContent
-                            .CreateWindow(target.Id),
-                    _ => new HomePage()
-                };
-                NavigateToWindow(destination);
+                // وجهة Shell مستضافة بمعاملاتها دائمًا (تفاصيل
+                // مشروع/معاملة وجهتان مسجلتان لا حواران).
+                RaiseRouteRequested(RouteRequestForAlert(target));
             }
             catch (Exception ex)
             {
@@ -212,11 +175,11 @@ namespace SimpleAccountingAppNew
         }
 
         /// <summary>
-        /// ترجمة وجهة تنبيه حي إلى مسار Shell ومعاملاته، بنفس
-        /// وجهات الفتح الكلاسيكي أدناه: حسابات العميل بمعرفه،
-        /// العقد بمعرفه ومصدره، الموظف/المورد بمعرفه، تفاصيل
-        /// المشروع/المعاملة بوجهتيهما المسجلتين. مفاتيح
-        /// المعاملات من ShellParameterKeys حصرًا.
+        /// ترجمة وجهة تنبيه/إشعار إلى مسار Shell ومعاملاته:
+        /// حسابات العميل بمعرفه، العقد بمعرفه ومصدره،
+        /// الموظف/المورد بمعرفه، تفاصيل المشروع/المعاملة
+        /// بوجهتيهما المسجلتين، والمستند/طلب العروض بمعرفه.
+        /// مفاتيح المعاملات من ShellParameterKeys حصرًا.
         /// </summary>
         internal static HomeRouteRequest RouteRequestForAlert(
             NotificationTarget target)
@@ -264,6 +227,15 @@ namespace SimpleAccountingAppNew
                 NotificationTargetKind.OwnersAssociation => new(
                     ShellRoutes.OwnersUnion,
                     Param(ShellParameterKeys.AssociationId)),
+                NotificationTargetKind.DocumentExpiry => new(
+                    ShellRoutes.DocumentExpiries,
+                    Param(ShellParameterKeys.DocumentId)),
+                NotificationTargetKind.EmployeeDocumentExpiry => new(
+                    ShellRoutes.DocumentExpiries,
+                    Param(ShellParameterKeys.DocumentId)),
+                NotificationTargetKind.SupplierQuoteRequest => new(
+                    ShellRoutes.SupplierQuotes,
+                    Param(ShellParameterKeys.QuoteRequestId)),
                 _ => new(ShellRoutes.Home)
             };
         }
@@ -274,8 +246,7 @@ namespace SimpleAccountingAppNew
         {
             if (!PermissionService.RequireOrWarn(AppPermission.ViewReports, HostWindow))
                 return;
-            NavigateToRoute(ShellRoutes.ReportsCenter, null,
-                () => new Views.ReportsCenterWindow());
+            NavigateToRoute(ShellRoutes.ReportsCenter);
         }
 
         // ---------- نقر البطاقات: وجهة كل بطاقة شاشتها المختصة ----------
@@ -284,8 +255,7 @@ namespace SimpleAccountingAppNew
         {
             if (!PermissionService.RequireOrWarn(AppPermission.ViewFinancialRecords, HostWindow))
                 return;
-            NavigateToRoute(ShellRoutes.Treasury, null,
-                () => new TreasuryWindow());
+            NavigateToRoute(ShellRoutes.Treasury);
         }
 
         private void CustodyCard_Click(object sender, RoutedEventArgs e) =>
@@ -295,39 +265,28 @@ namespace SimpleAccountingAppNew
         {
             if (!PermissionService.RequireOrWarn(AppPermission.ViewReports, HostWindow))
                 return;
-            NavigateToRoute(ShellRoutes.ClientBalances, null,
-                () => new ClientsSummaryPage());
+            NavigateToRoute(ShellRoutes.ClientBalances);
         }
 
         private void SuppliersCard_Click(object sender, RoutedEventArgs e)
         {
             if (!PermissionService.RequireOrWarn(AppPermission.ViewReports, HostWindow))
                 return;
-            NavigateToRoute(ShellRoutes.SupplierStatement, null,
-                () => new SupplierAccountStatementPage());
+            NavigateToRoute(ShellRoutes.SupplierStatement);
         }
 
         private void LicensesCard_Click(object sender, RoutedEventArgs e)
         {
             if (!PermissionService.RequireOrWarn(AppPermission.ViewFinancialRecords, HostWindow))
                 return;
-            NavigateToRoute(ShellRoutes.Workflow, null,
-                () => new WorkflowDashboard());
+            NavigateToRoute(ShellRoutes.Workflow);
         }
 
         private void ContractsCard_Click(object sender, RoutedEventArgs e)
         {
             if (!PermissionService.RequireOrWarn(AppPermission.ViewFinancialRecords, HostWindow))
                 return;
-            // مستضافًا: وجهة العقود المسجلة نفسها. كلاسيكيًا كما
-            // كان حرفيًا: الرئيسية ثم قسم العقود فيها.
-            NavigateToRouteOrClassicAction(ShellRoutes.Contracts, null,
-                () =>
-                {
-                    var home = new HomePage();
-                    WindowStateService.Navigate(HostWindow, home);
-                    home.NavigateToContracts();
-                });
+            NavigateToRoute(ShellRoutes.Contracts);
         }
 
         // ---------- طباعة/تصدير البطاقات من لقطة لحظة الضغط ----------
@@ -387,7 +346,7 @@ namespace SimpleAccountingAppNew
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
-            NavigateToRoute(ShellRoutes.Home, null, () => new HomePage());
+            NavigateToRoute(ShellRoutes.Home);
         }
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)

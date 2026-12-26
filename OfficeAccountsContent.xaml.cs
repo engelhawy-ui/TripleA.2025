@@ -1388,11 +1388,7 @@ namespace SimpleAccountingAppNew
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
-            // مستضافًا يطلب مسار الرئيسية من Shell بدل فتح
-            // HomePage موازية؛ بلا مشترك يبقى الكلاسيكي
-            if (RequestRoute("home"))
-                return;
-            WindowStateService.Navigate(Window.GetWindow(this), new HomePage());
+            RequestRoute("home");
         }
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)

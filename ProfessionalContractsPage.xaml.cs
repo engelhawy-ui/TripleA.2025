@@ -21,7 +21,6 @@ namespace SimpleAccountingAppNew
 {
     public partial class ProfessionalContractsPage : UserControl
     {
-        private readonly HomePage? _homePage;
         public ObservableCollection<ProfessionalContractRow> Contracts { get; } = new();
         // كل العقود المحملة؛ Contracts المعروضة هي المفلترة بخانة البحث (بند 11)
         private readonly List<ProfessionalContractRow> _allContracts = new();
@@ -41,43 +40,20 @@ namespace SimpleAccountingAppNew
         private bool _suppressArchivedToggle;
 
         public ProfessionalContractsPage()
-            : this(null)
-        {
-        }
-
-        public ProfessionalContractsPage(HomePage? homePage)
-            : this(homePage, null, null)
-        {
-        }
-
-        public ProfessionalContractsPage(HomePage? homePage,
-            int? preselectedContractId,
-            GlobalSearchContractSource? preselectedContractSource)
-            : this(homePage, preselectedContractId,
-                   preselectedContractSource, null)
+            : this(null, null, null)
         {
         }
 
         /// <summary>
-        /// مدخل Shell/الرابط العميق بلا مرجع للرئيسية: عقد محدد
-        /// بالمعرف+المصدر، و/أو تقييد القائمة بعقود عميل واحد.
+        /// مدخل Shell/الرابط العميق: عقد محدد بالمعرف+المصدر،
+        /// و/أو تقييد القائمة بعقود عميل واحد.
         /// </summary>
         public ProfessionalContractsPage(
             int? preselectedContractId,
             GlobalSearchContractSource? preselectedContractSource,
             int? clientScopeId)
-            : this(null, preselectedContractId,
-                   preselectedContractSource, clientScopeId)
-        {
-        }
-
-        private ProfessionalContractsPage(HomePage? homePage,
-            int? preselectedContractId,
-            GlobalSearchContractSource? preselectedContractSource,
-            int? clientScopeId)
         {
             InitializeComponent();
-            _homePage = homePage;
             _preselectedContractId = preselectedContractId;
             _preselectedContractSource = preselectedContractSource;
             _clientScopeId = clientScopeId;

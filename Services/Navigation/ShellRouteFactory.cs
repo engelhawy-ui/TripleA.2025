@@ -4,10 +4,7 @@
 // التنقل والهيكل لا يعرفانها. كل وجهة حوّلها كاتبها (W2–W6)
 // تُستضاف هنا بمحتواها الحقيقي ومعاملات رابطها العميق ونيّتها،
 // بعقد صريح مكتوب النوع في ShellHostedContent — لا انعكاس.
-// لا وجهة LegacyWindow باقية: لوحة المعلومات والتدفق
-// النقدي وسجلا التدقيق مستضافة بمحتواها المستخرج
-// (DashboardPageContent / CashFlowForecastWindowContent /
-// ExportAuditWindowContent / AuditTrailWindowContent).
+// كل وجهة مستضافة بمحتواها الحقيقي أو حوار مركز.
 using System;
 using System.Threading.Tasks;
 using System.Windows;
@@ -130,8 +127,8 @@ namespace SimpleAccountingAppNew.Services.Navigation
             };
 
         /// <summary>
-        /// تغليف محتوى جاهز (فُصل عن غلافه الكلاسيكي في اعتراض
-        /// التنقل القائم) بعقده الصريح نفسه، فلا نسخة ثانية
+        /// تغليف محتوى جاهز (من اعتراض التنقل القائم) بعقده
+        /// الصريح نفسه، فلا نسخة ثانية
         /// بلا معاملات ولا انعكاس لقراءتها.
         /// </summary>
         public static ShellHostedContent? WrapExistingContent(
@@ -260,16 +257,6 @@ namespace SimpleAccountingAppNew.Services.Navigation
                     ShellRoutes.ManageTemplatePlaceholders,
                 _ => null
             };
-
-        /// <summary>
-        /// لا وجهة LegacyWindow باقية بعد قلب لوحة المعلومات؛
-        /// يبقى المدخل رافضًا صريحًا حتى لا تُبنى نافذة رئيسية
-        /// موازية صامتة لأي مسار.
-        /// </summary>
-        public static Window CreateLegacyWindow(
-            ShellRoute route, NavigationParameters parameters) =>
-            throw new InvalidOperationException(
-                $"المسار {route.Key} ليس نافذة قديمة.");
 
         /// <summary>
         /// حوار مركز بمالك هو الـShell. البحث الشامل يرفع وجهته

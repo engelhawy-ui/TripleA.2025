@@ -244,12 +244,7 @@ namespace SimpleAccountingAppNew.Views
                     AppPermission.ViewFinancialRecords,
                     Window.GetWindow(this)))
                 return;
-            // مستضافًا مسار سجل الخزينة داخل Shell بدل حوار
-            // فوقها؛ بلا مشترك يبقى الحوار الكلاسيكي
-            if (RequestRoute("treasury-history"))
-                return;
-            TreasuryHistoryWindow historyWindow = new();
-            historyWindow.ShowDialog();
+            RequestRoute("treasury-history");
         }
 
         private void ReportsButton_Click(object sender, RoutedEventArgs e)
@@ -258,10 +253,7 @@ namespace SimpleAccountingAppNew.Views
                     AppPermission.ViewFinancialRecords,
                     Window.GetWindow(this)))
                 return;
-            if (RequestRoute("treasury-reports"))
-                return;
-            WindowStateService.Navigate(
-                Window.GetWindow(this), new TreasuryReportsPage(), closeCurrent: false);
+            RequestRoute("treasury-reports");
         }
 
         private void EmployeeCommitmentButton_Click(object sender, RoutedEventArgs e)
@@ -276,11 +268,9 @@ namespace SimpleAccountingAppNew.Views
             commitmentWindow.ShowDialog();
         }
 
-        private void HomePage_Click(object sender, RoutedEventArgs e)
+        private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
-            if (RequestRoute("home"))
-                return;
-            WindowStateService.Navigate(Window.GetWindow(this), new HomePage());
+            RequestRoute("home");
         }
 
         private void Exit_Click(object sender, RoutedEventArgs e)

@@ -40,39 +40,23 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         [Fact]
-        public void ShowDashboard_RestoresDashboardAndHidesContractsHost()
+        public void SettingsAndHome_AreHostedShellRoutes()
         {
-            string code = Read("HomePage.xaml.cs");
-            string show = ExtractMethod(code, "public void ShowDashboard()");
-            Assert.Contains(
-                "DashboardContent.Visibility = Visibility.Visible", show);
-            Assert.Contains(
-                "ContractsContentHost.Visibility = Visibility.Collapsed",
-                show);
-            Assert.Contains("MainFrame.Visibility = Visibility.Collapsed",
-                show);
-            // وفتح الإعدادات نفسه يعيد الحاوية أولًا (شارة المزامنة
-            // أثناء عرض العقود لا تفتح إعدادات داخل حاوية مخفية)
-            string open = ExtractMethod(code, "private void OpenSettings");
-            Assert.Contains(
-                "DashboardContent.Visibility = Visibility.Visible", open);
+            string shell = Read("Views/Shell/ShellWindow.xaml.cs");
+            Assert.Contains("ShellRoutes.Settings", Read(
+                "Services/Navigation/ShellRouteRegistry.cs"));
+            Assert.Contains("NavigateToRoute(", Read("SettingsPage.xaml.cs"));
+            Assert.Contains("ShellRoutes.Home", Read("SettingsPage.xaml.cs"));
+            Assert.DoesNotContain("new HomePage()", shell);
         }
 
         [Fact]
-        public void EscapeInsideSettings_ReturnsHomeNotLogout()
+        public void EscapeInShell_ClosesPopupOnly_BackIsAltLeft()
         {
-            string code = Read("HomePage.xaml.cs");
-            string key = ExtractMethod(code, "protected override void OnKeyDown");
-            int settingsBranch = key.IndexOf(
-                "MainFrame.Visibility == Visibility.Visible",
-                StringComparison.Ordinal);
-            int logout = key.IndexOf("LogoutButton_Click",
-                StringComparison.Ordinal);
-            Assert.True(settingsBranch >= 0 && logout > settingsBranch);
-            Assert.Contains("ShowDashboard()", key);
-            Assert.Contains("e.Handled = true", key);
-            // Escape المعالج (قائمة/منتقي) يبقى لصاحبه
-            Assert.Contains("!e.Handled", key);
+            string shell = Read("Views/Shell/ShellWindow.xaml.cs");
+            Assert.Contains("Key.Escape && NotificationsPopup.IsOpen", shell);
+            Assert.Contains("GoBackAsync()", shell);
+            Assert.Contains("e.Handled = true", shell);
         }
 
         // ---------- المساعد الذكي ----------
@@ -267,7 +251,7 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Equal("السبت، 19 ديسمبر 2026 20:58:46", text);
             Assert.DoesNotContain(text,
                 c => c >= '٠' && c <= '٩');
-            string home = Read("HomePage.xaml.cs");
+            string home = Read("HomeContentControl.xaml.cs");
             Assert.Contains("ArabicDate.FormatLongWithTime", home);
         }
 

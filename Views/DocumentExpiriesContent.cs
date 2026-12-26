@@ -574,22 +574,4 @@ namespace SimpleAccountingAppNew.Views
                 "المستندات والانتهاءات",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
     }
-
-    /// <summary>غلاف نافذة كلاسيكي لمحتوى المستندات والانتهاءات.</summary>
-    public sealed class DocumentExpiriesWindow : Window
-    {
-        public DocumentExpiriesContent HostedContent { get; }
-
-        public DocumentExpiriesWindow(int? documentId = null)
-        {
-            Title = "المستندات والانتهاءات";
-            FlowDirection = FlowDirection.RightToLeft;
-            Width = 1250;
-            Height = 760;
-            HostedContent = new DocumentExpiriesContent(documentId);
-            Content = HostedContent;
-            HostedContent.RegisterStandaloneLeaveGuard(this);
-            Closed += (_, _) => HostedContent.Cleanup();
-        }
-    }
 }

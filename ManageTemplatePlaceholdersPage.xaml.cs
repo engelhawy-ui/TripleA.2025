@@ -67,7 +67,7 @@ namespace SimpleAccountingAppNew
             _hosting = new ReportsAdminContentBehavior(
                 this, content => Content = content);
             InitializeComponent();
-            RegisterShellChrome(HomeButton, ExitButton, ShellSidebar);
+            RegisterShellChrome(HomeButton, ExitButton );
             // صفحة إعدادات فرعية: Admin/Manager فقط ولو فُتحت مباشرة
             GuardPagePermissionOnLoad(AppPermission.ManageSettings);
 
@@ -735,38 +735,16 @@ namespace SimpleAccountingAppNew
         private void BackToSettingsButton_Click(object sender, RoutedEventArgs e)
         {
             if (!ConfirmDiscardIfDirty()) return;
-            // مستضافًا مع مشترك: رجوع بطلب مسار الإعدادات؛ بلا
-            // مشترك يبقى إطار الإعدادات الكلاسيكي كما كان.
-            if (TryRequestRoute(
-                    SimpleAccountingAppNew.Services.Navigation.ShellRoutes.Settings))
-                return;
-            var settingsPage = FindVisualParent<SettingsPage>(this);
-            if (settingsPage != null)
-            {
-                settingsPage.SettingsTitleTextBlock.Visibility = Visibility.Visible;
-                settingsPage.SettingsScrollViewer.Visibility = Visibility.Visible;
-                settingsPage.SettingsActionButtonsPanel.Visibility = Visibility.Visible;
-                settingsPage.SettingsFrame.Visibility = Visibility.Collapsed;
-                settingsPage.SettingsFrame.Navigate(null);
-                settingsPage.BackToSettingsButton.Visibility = Visibility.Collapsed;
-            }
-            else
-            {
-                // بلا صفحة إعدادات أب (استضافة مباشرة داخل Shell):
-                // اطلب من المضيف الرجوع بدل NavigationService الذي
-                // لم يعد موجودًا بعد تحويل الصفحة إلى محتوى.
-                CloseHost();
-            }
+            TryRequestRoute(
+                SimpleAccountingAppNew.Services.Navigation.ShellRoutes.Settings);
         }
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
             if (!ConfirmDiscardIfDirty()) return;
-            // بعد حارس التغييرات القائم: طلب مسار الرئيسية
-            // مستضافًا، وكلاسيكيًا كزر الإعدادات نفسه.
-            NavigateToRouteOrClassicAction(
-                SimpleAccountingAppNew.Services.Navigation.ShellRoutes.Home,
-                null, () => SettingsHomeNavigation.GoHome(this));
+            // بعد حارس التغييرات القائم: مسار الرئيسية.
+            NavigateToRoute(
+                SimpleAccountingAppNew.Services.Navigation.ShellRoutes.Home);
         }
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)
@@ -778,12 +756,5 @@ namespace SimpleAccountingAppNew
             }
         }
 
-        private static T? FindVisualParent<T>(DependencyObject child) where T : DependencyObject
-        {
-            DependencyObject parentObject = System.Windows.Media.VisualTreeHelper.GetParent(child);
-            if (parentObject == null) return null;
-            if (parentObject is T parent) return parent;
-            return FindVisualParent<T>(parentObject);
-        }
     }
 }

@@ -24,7 +24,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         public event System.EventHandler<W4RouteRequestedEventArgs>?
             RouteRequested;
 
-        /// <summary>هل المحتوى معروض داخل Shell (لا نافذة كلاسيكية)؟</summary>
+        /// <summary>هل المحتوى معروض داخل Shell؟</summary>
         public bool IsHostedInShell { get; private set; }
 
         private Window? HostWindow => Window.GetWindow(this);

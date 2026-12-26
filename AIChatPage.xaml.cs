@@ -244,9 +244,7 @@ namespace SimpleAccountingAppNew
         // ================== التنقل ==================
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
-            NavigateToRoute(
-                SimpleAccountingAppNew.Services.Navigation.ShellRoutes.Home,
-                null, () => new HomePage());
+            NavigateToRoute(SimpleAccountingAppNew.Services.Navigation.ShellRoutes.Home);
         }
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)

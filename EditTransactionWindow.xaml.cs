@@ -77,7 +77,7 @@ namespace SimpleAccountingAppNew
                     break;
                 case TransactionType.SupervisionFeeAccrual:
                     // لا تُعرض «أخرى» فتتحول صامتًا عند الحفظ؛
-                    // AccountsForm يمنع فتحها أصلًا، وهذا دفاع ثانٍ.
+                    // AccountsContent يمنع فتحها أصلًا، وهذا دفاع ثانٍ.
                     typeString = "أتعاب إشراف مستحقة";
                     break;
                 default:

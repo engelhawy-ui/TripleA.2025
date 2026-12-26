@@ -182,11 +182,11 @@ namespace SimpleAccountingAppNew.Tests
             Assert.True(MonthlyDraftService.IsSalaryCategory("راتب"));
             Assert.True(MonthlyDraftService.IsSalaryCategory("مرتبات"));
             Assert.False(MonthlyDraftService.IsSalaryCategory("إيجار"));
-            Assert.True(OfficeAccountsForm.CanSeeSalaryExpenses(UserRole.Admin));
-            Assert.True(OfficeAccountsForm.CanSeeSalaryExpenses(UserRole.Accountant));
-            Assert.False(OfficeAccountsForm.CanSeeSalaryExpenses(UserRole.Employee));
-            Assert.False(OfficeAccountsForm.CanSeeSalaryExpenses(UserRole.Viewer));
-            Assert.False(OfficeAccountsForm.CanSeeSalaryExpenses(null));
+            Assert.True(OfficeAccountsContent.CanSeeSalaryExpenses(UserRole.Admin));
+            Assert.True(OfficeAccountsContent.CanSeeSalaryExpenses(UserRole.Accountant));
+            Assert.False(OfficeAccountsContent.CanSeeSalaryExpenses(UserRole.Employee));
+            Assert.False(OfficeAccountsContent.CanSeeSalaryExpenses(UserRole.Viewer));
+            Assert.False(OfficeAccountsContent.CanSeeSalaryExpenses(null));
 
             var rows = new[]
             {

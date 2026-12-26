@@ -18,8 +18,7 @@ namespace SimpleAccountingAppNew
     /// وintent add/add-payment بفتح نموذج دفعة جديدة
     /// محروسًا بصلاحية الإضافة؛ تغيير المعامل على نسخة
     /// مفتوحة يحدّثها. زر الرئيسية يطلب مسار home عبر
-    /// RouteRequested إن اشترك W1 بدل فتح HomePage موازية،
-    /// وبلا مشترك يبقى الكلاسيكي.
+    /// RouteRequested، وعند غياب مشترك ينتقل مركزيًا في Shell.
     /// العقد: docs/shell-w5-wire-contract.md.
     /// </summary>
     public partial class SupplierPaymentsContent
@@ -44,7 +43,7 @@ namespace SimpleAccountingAppNew
             {
                 _isHostedInShell = value;
                 AccountsShellHosting.ApplyChrome(
-                    this, value, "ShellSidebar", "HomeButton", "ExitButton");
+                    this, value, "HomeButton", "ExitButton");
             }
         }
 

@@ -18,8 +18,7 @@ namespace SimpleAccountingAppNew.Services
     /// reports-center, workflowId, intent=add/add-payment...)،
     /// والهيكل يترجم RouteRequested إلى
     /// ShellWindow.NavigateRouteAsync بها. الرئيسية لا تفتح نوافذ
-    /// بنفسها ولا تبني تنقلًا موازيًا؛ حتى يدمج W1، الغلاف
-    /// الكلاسيكي وحده يقدّم ترجمة احتياطية (HomePage.OpenHomeRoute).
+    /// بنفسها ولا تبني تنقلًا موازيًا؛ كل انتقال يمر بمسار Shell.
     /// </summary>
     public static class HomeRouteKeys
     {

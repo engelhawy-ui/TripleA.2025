@@ -820,7 +820,7 @@ namespace SimpleAccountingAppNew.Services
         {
             // فقط المعاملات غير المدفوعة صراحةً (PaymentStatus == "Unpaid") الأقدم من ٧ أيام.
             // كتّاب PaymentStatus في البرنامج يستخدمون "Paid"/"Unpaid" حرفيًا
-            // (AccountsForm يسجل "Paid"، وPurchaseInvoicesPage يسجل "Paid"/"Unpaid"،
+            // (AccountsContent يسجل "Paid"، وPurchaseInvoicesContent يسجل "Paid"/"Unpaid"،
             // وDashboardPage يستعلم عن "Unpaid") — لذا القيم الفارغة (بيانات قديمة بلا حالة)
             // لا تُحتسب متأخرة حتى لا يُغرق الفحص الجدول بسجل تاريخي كامل.
             var delayedThreshold = DateTime.Now.AddDays(-7);

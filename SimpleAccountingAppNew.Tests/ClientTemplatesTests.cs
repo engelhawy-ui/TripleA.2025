@@ -546,7 +546,7 @@ namespace SimpleAccountingAppNew.Tests
             var dir = new DirectoryInfo(AppContext.BaseDirectory);
             for (int i = 0; i < 10 && dir != null; i++, dir = dir.Parent)
             {
-                if (File.Exists(Path.Combine(dir.FullName, "ExcelFilesPage.xaml")) &&
+                if (File.Exists(Path.Combine(dir.FullName, "ExcelFilesPageContent.xaml")) &&
                     File.Exists(Path.Combine(dir.FullName, "SimpleAccountingAppNew.csproj")))
                     return dir.FullName;
             }

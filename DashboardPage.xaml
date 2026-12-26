@@ -1,8 +1,0 @@
-﻿<Window x:Class="SimpleAccountingAppNew.DashboardPage"
-        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="لوحة صباح المكتب" Height="950" Width="1600"
-        FlowDirection="RightToLeft"
-        WindowStartupLocation="CenterScreen"
-        Background="#F5F5F5">
-</Window>

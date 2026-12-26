@@ -95,8 +95,8 @@ namespace SimpleAccountingAppNew
             }
             SetInputFieldsReadOnly(true);
             ApplyPermissionGates();
-            // كلاسيكيًا التتبع/الحارس على نافذة الـwrapper كما
-            // كان؛ مستضافًا التتبع محصور في المحتوى نفسه حتى
+            // غير مستضاف التتبع/الحارس على النافذة الحاملة؛
+            // مستضافًا التتبع محصور في المحتوى نفسه حتى
             // لا تعلّمه كتابة في صفحة Shell أخرى، ويُفك عند
             // الإزالة النهائية، والحارس يقرأ المحتوى مباشرة
             AccountsShellHosting.OnHostWindowLoaded(this, () => IsHostedInShell,
@@ -379,21 +379,14 @@ namespace SimpleAccountingAppNew
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
-            // مستضافًا يطلب مسار الرئيسية من Shell بدل فتح
-            // HomePage موازية؛ بلا مشترك يبقى الكلاسيكي
-            if (RequestRoute("home"))
-                return;
-            WindowStateService.Navigate(Window.GetWindow(this), new HomePage());
+            RequestRoute("home");
         }
 
         private void SupplierQuotes_Click(object sender, RoutedEventArgs e)
         {
-            // عروض الموردين (بند 13): مستضافًا بمسار Shell،
-            // وكلاسيكيًا بنافذتها — بصلاحية السجلات المالية
-            if (RequestRoute("supplier-quotes"))
-                return;
-            WindowStateService.Navigate(Window.GetWindow(this),
-                new SimpleAccountingAppNew.Views.SupplierQuotesWindow());
+            // عروض الموردين (بند 13) بمسار Shell مستضافًا —
+            // بصلاحية السجلات المالية في السجل.
+            RequestRoute("supplier-quotes");
         }
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)

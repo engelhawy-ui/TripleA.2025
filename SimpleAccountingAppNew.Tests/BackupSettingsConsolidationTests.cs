@@ -13,7 +13,7 @@ namespace SimpleAccountingAppNew.Tests
     /// </summary>
     public class BackupSettingsConsolidationTests
     {
-        private static string Read(params string[] parts)
+        private static string RepoRoot()
         {
             string root = AppContext.BaseDirectory;
             while (!File.Exists(Path.Combine(root,
@@ -23,9 +23,12 @@ namespace SimpleAccountingAppNew.Tests
                 Assert.NotNull(parent);
                 root = parent!.FullName;
             }
-            return File.ReadAllText(Path.Combine(
-                new[] { root }.Concat(parts).ToArray()));
+            return root;
         }
+
+        private static string Read(params string[] parts) =>
+            File.ReadAllText(Path.Combine(
+                new[] { RepoRoot() }.Concat(parts).ToArray()));
 
         [Fact]
         public void SettingsPage_HasNoBackupOrEncryptionControls()
@@ -100,7 +103,7 @@ namespace SimpleAccountingAppNew.Tests
         {
             // تعديل التشفير/الجدولة في صفحة النسخ لا يضيع
             // صامتًا عند المغادرة: تتبع اتساخ مقيد بعناصرها،
-            // وحفظ/تجاهل بمسار زر الحفظ، وحارس إغلاق كلاسيكي
+            // وحفظ/تجاهل بمسار زر الحفظ وحارس مغادرة Shell
             string code = Read("Views", "BackupRestoreWindow.xaml.cs");
             Assert.Contains("EnableDirtyTracking(source =>", code);
             Assert.Contains("MovedBackupSettingsControls", code);
@@ -110,9 +113,8 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Contains(
                 "public override void DiscardUnsavedChanges()", code);
             Assert.Contains("ResetTrackedDirty();", code);
-            string wrapper = Read(
-                "Views", "BackupRestoreWindow.Wrapper.cs");
-            Assert.Contains("RegisterStandaloneLeaveGuard(this)", wrapper);
+            Assert.False(File.Exists(Path.Combine(
+                RepoRoot(), "Views", "BackupRestoreWindow.Wrapper.cs")));
         }
 
         [Fact]

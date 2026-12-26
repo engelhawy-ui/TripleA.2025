@@ -352,12 +352,12 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void AuditWindow_IsAdminAndManagerOnly()
         {
-            Assert.True(ExportAuditWindow.CanViewAuditLog(UserRole.Admin));
-            Assert.True(ExportAuditWindow.CanViewAuditLog(UserRole.Manager));
-            Assert.False(ExportAuditWindow.CanViewAuditLog(UserRole.Accountant));
-            Assert.False(ExportAuditWindow.CanViewAuditLog(UserRole.Employee));
-            Assert.False(ExportAuditWindow.CanViewAuditLog(UserRole.Viewer));
-            Assert.False(ExportAuditWindow.CanViewAuditLog(null));
+            Assert.True(ExportAuditWindowContent.CanViewAuditLog(UserRole.Admin));
+            Assert.True(ExportAuditWindowContent.CanViewAuditLog(UserRole.Manager));
+            Assert.False(ExportAuditWindowContent.CanViewAuditLog(UserRole.Accountant));
+            Assert.False(ExportAuditWindowContent.CanViewAuditLog(UserRole.Employee));
+            Assert.False(ExportAuditWindowContent.CanViewAuditLog(UserRole.Viewer));
+            Assert.False(ExportAuditWindowContent.CanViewAuditLog(null));
         }
     }
 }

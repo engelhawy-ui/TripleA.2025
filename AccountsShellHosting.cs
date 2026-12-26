@@ -12,8 +12,8 @@ using SimpleAccountingAppNew.Services;
 namespace SimpleAccountingAppNew
 {
     /// <summary>
-    /// استضافة محتوى صفحات الحسابات (W5) داخل Shell أو داخل
-    /// الـwrapper الكلاسيكي، دون عقد مشترك جديد: إخفاء chrome
+    /// استضافة محتوى صفحات الحسابات (W5) داخل Shell،
+    /// دون عقد مشترك جديد: إخفاء chrome
     /// المكرر (قائمة جانبية/رئيسية/خروج) في وضع الاستضافة فقط،
     /// وربط أحداث نافذة الاستضافة مرة واحدة عند التحميل، وحارس
     /// مغادرة بالحوار المركزي نفسه، وتتبع اتساخ محصور في
@@ -21,8 +21,8 @@ namespace SimpleAccountingAppNew
     /// الإزالة النهائية، وبوابات صلاحية على أزرار التحرير،
     /// وطلب مسار RouteRequested بنفس نوع الرئيسية/البحث
     /// الشامل (HomeRouteRequest: routeKey + معاملات) حتى
-    /// يترجمه W1 إلى تنقل Shell؛ بلا مشترك يبقى الانتقال
-    /// الكلاسيكي كما هو. العقد موثق في
+    /// يترجمه W1 إلى تنقل Shell؛ وبلا مشترك ينتقل مركزيًا
+    /// في Shell. العقد موثق في
     /// docs/shell-w5-wire-contract.md.
     /// </summary>
     internal static class AccountsShellHosting
@@ -107,19 +107,27 @@ namespace SimpleAccountingAppNew
             });
 
         /// <summary>
-        /// طلب انتقال لمسار Shell من داخل محتوى حسابات: true
-        /// إن وُجد مشترك (W1) تولّى التنقل، وfalse تعني نفّذ
-        /// الانتقال الكلاسيكي القائم كما هو (لا مشترك).
+        /// طلب انتقال لمسار Shell من داخل محتوى حسابات:
+        /// بمشترك الهيكل إن وُجد، وإلا تنقل مركزي لنفس
+        /// الوجهة المستضافة — دائمًا معالَج، فلا نافذة موازية.
         /// </summary>
         public static bool TryRequestRoute(
             EventHandler<HomeRouteRequest>? handler, object sender,
             string routeKey,
             IReadOnlyDictionary<string, string>? parameters = null)
         {
-            if (handler == null)
-                return false;
-            handler.Invoke(sender,
-                new HomeRouteRequest(routeKey, parameters));
+            if (handler != null)
+            {
+                handler.Invoke(sender,
+                    new HomeRouteRequest(routeKey, parameters));
+                return true;
+            }
+            Views.Shell.ShellWindow.GoToRoute(
+                routeKey,
+                parameters == null
+                    ? null
+                    : new Services.Navigation.NavigationParameters(
+                        new Dictionary<string, string>(parameters)));
             return true;
         }
 
@@ -231,9 +239,9 @@ namespace SimpleAccountingAppNew
 
         /// <summary>
         /// تنفيذ ربط نافذة الاستضافة مرة واحدة عند أول Loaded
-        /// يجد نافذة حاملة فعلًا: في الوضع الكلاسيكي تُسجَّل
-        /// أحداث الإغلاق/الحارس على نافذة الـwrapper كما كانت
-        /// على نافذة الصفحة، وفي وضع Shell يُربط تتبع الاتساخ
+        /// يجد نافذة حاملة فعلًا: غير مستضاف تُسجَّل أحداث
+        /// الإغلاق/الحارس على النافذة الحاملة، ومستضافًا في
+        /// Shell يُربط تتبع الاتساخ
         /// المحصور بالمحتوى فقط (حتى لا يستولي محتوى واحد على
         /// حارس إغلاق Shell كلها، وحارس المغادرة يقرأ
         /// IUnsavedChangesSource من المحتوى نفسه). Loaded بلا
@@ -243,7 +251,7 @@ namespace SimpleAccountingAppNew
         public static void OnHostWindowLoaded(
             FrameworkElement element,
             Func<bool> isHostedInShell,
-            Action<Window> classic,
+            Action<Window> standalone,
             Action<Window>? hosted = null)
         {
             bool done = false;
@@ -261,16 +269,16 @@ namespace SimpleAccountingAppNew
                 if (isHostedInShell())
                     hosted?.Invoke(host);
                 else
-                    classic(host);
+                    standalone(host);
             };
         }
 
         /// <summary>
-        /// حارس مغادرة محتوى حسابات: كلاسيكيًا الحارس المركزي
-        /// المسجل على نافذة الـwrapper، ومستضافًا حوار الحارس
+        /// حارس مغادرة محتوى حسابات: غير مستضاف الحارس المركزي
+        /// المسجل على النافذة الحاملة، ومستضافًا حوار الحارس
         /// المركزي نفسه (حفظ/تجاهل/بقاء) بمالك هو نافذة
         /// الاستضافة وبمسارات حفظ/تجاهل المحتوى نفسه — نفس
-        /// ما يفعله LegacyWindowAdapter مع المحتوى المستضاف،
+        /// ما يفعله ShellLeaveGuard مع المحتوى المستضاف،
         /// فلا حواران مختلفان لنفس السؤال.
         /// </summary>
         public static async Task<bool> ConfirmLeaveAsync(

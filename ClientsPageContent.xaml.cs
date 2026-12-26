@@ -68,7 +68,7 @@ namespace SimpleAccountingAppNew
             {
                 // مستضافًا لا تسجيل على نافذة الـShell (حتى لا
                 // يستولي المحتوى على حارسها) فالحسم محلي بالحوار
-                // المركزي نفسه؛ كلاسيكيًا حارس الـwrapper المسجل
+                // المركزي نفسه؛ وغير مستضاف حارس النافذة الحاملة
                 if (_shellHosted)
                     _ = ConfirmHostedLeaveAsync();
                 else
@@ -216,8 +216,8 @@ namespace SimpleAccountingAppNew
             DataContext = this; // تعيين DataContext لربط البيانات
 
             // لا عمل قاعدة متزامن في المنشئ: التحميل async عند
-            // Loaded (ClientsPageContent.Shell.cs) كلاسيكيًا
-            // ومستضافًا معًا، والبارامترات تُنفَّذ بعد اكتماله
+            // Loaded (ClientsPageContent.Shell.cs)،
+            // والبارامترات تُنفَّذ بعد اكتماله
             // على البيانات الفعلية — تحديد العميل وintent=add.
             _pendingClientId = preselectedClientId;
             _pendingAddIntent = startAddIntent;
@@ -1537,7 +1537,11 @@ namespace SimpleAccountingAppNew
                 return;
             }
 
-            WindowStateService.Navigate(Window.GetWindow(this), new ExcelFilesPage(CurrentClient.ID));
+            Views.Shell.ShellWindow.GoToRoute(
+                Services.Navigation.ShellRoutes.ClientExcelFiles,
+                Services.Navigation.NavigationParameters.Of(
+                    Services.Navigation.ShellParameterKeys.ClientId,
+                    CurrentClient.ID));
         }
 
         private static string SanitizeFolderName(string folderName)

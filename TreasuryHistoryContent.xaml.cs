@@ -19,18 +19,12 @@ namespace SimpleAccountingAppNew.Views
     {
         private void BackToReportsCenter_Click(object sender, System.Windows.RoutedEventArgs e)
         {
-            // مستضافًا يطلب مسار مركز التقارير من Shell بدل
-            // نافذة موازية؛ بلا مشترك يبقى الكلاسيكي
-            if (RequestRoute("reports-center"))
-                return;
-            SimpleAccountingAppNew.Views.ReportNavigation.GoReportsCenter(Window.GetWindow(this)!);
+            RequestRoute("reports-center");
         }
 
         private void HomeButton_Click(object sender, System.Windows.RoutedEventArgs e)
         {
-            if (RequestRoute("home"))
-                return;
-            SimpleAccountingAppNew.Views.ReportNavigation.GoHome(Window.GetWindow(this)!);
+            RequestRoute("home");
         }
 
         private void ExitButton_Click(object sender, System.Windows.RoutedEventArgs e) =>
@@ -400,12 +394,7 @@ namespace SimpleAccountingAppNew.Views
 
         private void BackToTreasuryButton_Click(object sender, RoutedEventArgs e)
         {
-            // مستضافًا يطلب مسار الخزينة من Shell؛ إغلاق
-            // الحامل كان سيغلق Shell نفسها. بلا مشترك
-            // (كلاسيكي/حوار) يبقى الإغلاق كما كان
-            if (RequestRoute("treasury"))
-                return;
-            Window.GetWindow(this)?.Close();
+            RequestRoute("treasury");
         }
 
         // زر «تصدير التقرير»: المعروض بعد الفلاتر المطبقة فعلًا

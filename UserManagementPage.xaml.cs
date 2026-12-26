@@ -70,7 +70,7 @@ namespace SimpleAccountingAppNew
         public UserManagementPageContent()
         {
             InitializeComponent();
-            RegisterShellChrome(HomeButton, ExitButton, ShellSidebar);
+            RegisterShellChrome(HomeButton, ExitButton );
             SetUnsavedChangesTitle("بيانات المستخدم");
             DataContext = this;
 
@@ -102,7 +102,7 @@ namespace SimpleAccountingAppNew
         }
 
         // لا تصريف للسياق المشترك هنا: إغلاق هذه الشاشة مستضافةً
-        // أو كلاسيكيةً لا يجب أن يصرّف سياقًا تعمل عليه شاشة تالية
+        // أو غير مستضافة لا يجب أن يصرّف سياقًا تعمل عليه شاشة تالية
         // بُنيت أصلًا؛ GetSharedContext يعيد إنشاءه عند الحاجة.
         public override void OnHostClosing() => Cleanup();
 
@@ -526,9 +526,7 @@ namespace SimpleAccountingAppNew
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
-            NavigateToRoute(
-                SimpleAccountingAppNew.Services.Navigation.ShellRoutes.Home,
-                null, () => new HomePage());
+            NavigateToRoute(SimpleAccountingAppNew.Services.Navigation.ShellRoutes.Home);
         }
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)

@@ -18,7 +18,7 @@ namespace SimpleAccountingAppNew.Views
     {
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
-            NavigateToRoute(ShellRoutes.Home, null, () => new HomePage());
+            NavigateToRoute(ShellRoutes.Home);
         }
 
         private void ExitButton_Click(object sender, RoutedEventArgs e) =>
@@ -127,8 +127,7 @@ namespace SimpleAccountingAppNew.Views
 
         private void ExportAuditButton_Click(object sender, RoutedEventArgs e)
         {
-            NavigateToRoute(ShellRoutes.ExportAudit, null,
-                () => new ExportAuditWindow());
+            NavigateToRoute(ShellRoutes.ExportAudit);
         }
 
         private void ClearPeriodButton_Click(

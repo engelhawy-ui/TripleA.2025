@@ -31,7 +31,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
 
         /// <summary>
         /// طلب مسار (تفاصيل معاملة/رئيسية/خروج): مضيف Shell
-        /// يعالجه ويضبط Handled، وغيابه يبقي النافذة الكلاسيكية.
+        /// يعالجه ويضبط Handled، وعند غياب مشترك ينتقل مركزيًا.
         /// </summary>
         public event EventHandler<W4RouteRequestedEventArgs>?
             RouteRequested;
@@ -39,17 +39,21 @@ namespace SimpleAccountingAppNew.Views.Workflow
         private bool RequestRoute(W4RouteRequestedEventArgs args)
         {
             RouteRequested?.Invoke(this, args);
-            return args.Handled;
+            if (!args.Handled)
+                Views.Shell.ShellWindow.GoToRoute(
+                    args.RouteKey,
+                    new Services.Navigation.NavigationParameters(
+                        new Dictionary<string, string>(args.Parameters)));
+            return true;
         }
 
-        /// <summary>هل المحتوى معروض داخل Shell (لا نافذة كلاسيكية)؟</summary>
+        /// <summary>هل المحتوى معروض داخل Shell؟</summary>
         public bool IsHostedInShell { get; private set; }
 
         private Window? HostWindow => Window.GetWindow(this);
 
         /// <summary>
-        /// استضافة Shell: إخفاء السايدبار الداخلي وأزرار
-        /// الرئيسية/الخروج المكررة وتحرير عرض عمودها للمحتوى؛
+        /// استضافة Shell: إخفاء أزرار الرئيسية/الخروج المكررة؛
         /// البحث والفلاتر والجدول وكل الإجراءات تبقى كما هي.
         /// </summary>
         public void SetHostedInShell(bool hosted)
@@ -58,9 +62,6 @@ namespace SimpleAccountingAppNew.Views.Workflow
             var visibility = hosted
                 ? Visibility.Collapsed : Visibility.Visible;
             NavigationChrome.Visibility = visibility;
-            SidebarChrome.Visibility = visibility;
-            SidebarColumn.Width = hosted
-                ? new GridLength(0) : new GridLength(200);
         }
 
         /// <summary>تحديث صريح عند تفعيل المسار مع حفظ الفلاتر الحالية.</summary>
@@ -281,7 +282,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
             {
                 _isLoading = false;
                 if (_closed)
-                    App.LogException(ex, "WorkflowDashboard.Load");
+                    App.LogException(ex, "WorkflowDashboardContent.Load");
                 else
                     ArabicError.Show(HostWindow, "تحميل بيانات المعاملات", ex);
             }
@@ -382,12 +383,8 @@ namespace SimpleAccountingAppNew.Views.Workflow
         {
             if (sender is Button btn && btn.DataContext is WorkflowEntity workflow)
             {
-                if (RequestRoute(W4RouteRequestedEventArgs.ForWorkflow(
-                        W4RouteKeys.WorkflowDetails, workflow.Id)))
-                    return;
-                var detailsWindow = new WorkflowDetailsWindow(workflow.Id);
-                detailsWindow.ShowDialog();
-                await LoadDataAsync();
+                RequestRoute(W4RouteRequestedEventArgs.ForWorkflow(
+                        W4RouteKeys.WorkflowDetails, workflow.Id));
             }
         }
 
@@ -560,21 +557,16 @@ namespace SimpleAccountingAppNew.Views.Workflow
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
-            if (RequestRoute(new W4RouteRequestedEventArgs(
-                    W4RouteKeys.Home)))
-                return;
-            WindowStateService.Navigate(HostWindow, new HomePage());
+            RequestRoute(new W4RouteRequestedEventArgs(
+                    W4RouteKeys.Home));
         }
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)
         {
             if (SimpleAccountingAppNew.Services.SafeConfirm.Ask("هل أنت متأكد أنك تريد الخروج من البرنامج؟", "تأكيد الخروج", yesText: "نعم، الخروج"))
             {
-                if (RequestRoute(new W4RouteRequestedEventArgs(
-                        W4RouteKeys.Exit)))
-                    return;
-                // Logout logic - clear the logged in user
-                Application.Current.Shutdown();
+                RequestRoute(new W4RouteRequestedEventArgs(
+                        W4RouteKeys.Exit));
             }
         }
     }
