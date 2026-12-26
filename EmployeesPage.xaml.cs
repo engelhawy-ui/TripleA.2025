@@ -149,7 +149,16 @@ namespace SimpleAccountingAppNew
                 PermissionService.CanCurrentUser(AppPermission.Create)
                     ? Visibility.Visible : Visibility.Collapsed;
             if (attachmentsOnly)
-                Title = "مرفقات الموظفين";
+            {
+                // العنوان على نافذة الـwrapper المستقلة فقط؛ المحتوى
+                // يُنشأ قبل الاستضافة فلا HostWindow بعد، وداخل Shell
+                // لا يُمس عنوان الـShell.
+                Loaded += (_, _) =>
+                {
+                    if (!IsShellHosted && HostWindow != null)
+                        HostWindow.Title = "مرفقات الموظفين";
+                };
+            }
         }
 
         private bool RequireManageEmployees() =>
@@ -200,7 +209,7 @@ namespace SimpleAccountingAppNew
                     rows, existingThisMonth, MonthlyDraftKind.Salary,
                     r => MonthlyDraftService.ComputeBalanceWarnings(_dbContext, r))
                 {
-                    Owner = this
+                    Owner = HostWindow
                 };
                 if (preview.ShowDialog() != true)
                     return;
@@ -732,7 +741,7 @@ namespace SimpleAccountingAppNew
                 Title = $"إنهاء خدمة: {selected.Name}",
                 Width = 420, Height = 340,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                Owner = this,
+                Owner = HostWindow,
                 FlowDirection = FlowDirection.RightToLeft,
                 ResizeMode = ResizeMode.NoResize,
                 Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x2C, 0x3E, 0x50))
@@ -1022,7 +1031,7 @@ namespace SimpleAccountingAppNew
         private void UploadFile(EmployeeAttachmentType type)
         {
             if (!PermissionService.RequireOrWarn(
-                    AppPermission.ManageEmployeeAttachments, this))
+                    AppPermission.ManageEmployeeAttachments, HostWindow))
                 return;
             if (_currentEmployee == null || _currentEmployee.Id == 0)
             {
@@ -1069,7 +1078,7 @@ namespace SimpleAccountingAppNew
         private void ViewFile_Click(object sender, RoutedEventArgs e)
         {
             if (!PermissionService.RequireOrWarn(
-                    AppPermission.ManageEmployeeAttachments, this))
+                    AppPermission.ManageEmployeeAttachments, HostWindow))
                 return;
             var info = AttachmentFromTag(sender);
             if (info is null) return;
@@ -1111,7 +1120,7 @@ namespace SimpleAccountingAppNew
         private void DownloadFile_Click(object sender, RoutedEventArgs e)
         {
             if (!PermissionService.RequireOrWarn(
-                    AppPermission.ManageEmployeeAttachments, this))
+                    AppPermission.ManageEmployeeAttachments, HostWindow))
                 return;
             var info = AttachmentFromTag(sender);
             if (info is null) return;

@@ -1459,7 +1459,15 @@ namespace SimpleAccountingAppNew
                     .FirstOrDefault();
                 if (!string.IsNullOrWhiteSpace(ownerName))
                 {
-                    Title = $"إدارة الملفات — {ownerName}";
+                    // العنوان على نافذة الـwrapper المستقلة فقط؛
+                    // المحتوى يُنشأ قبل الاستضافة فلا HostWindow بعد،
+                    // وداخل Shell لا يُمس عنوان الـShell.
+                    string windowTitle = $"إدارة الملفات — {ownerName}";
+                    Loaded += (_, _) =>
+                    {
+                        if (!IsShellHosted && HostWindow != null)
+                            HostWindow.Title = windowTitle;
+                    };
                     PageTitleTextBlock.Text = $"اختيار ملف للعمل — {ownerName}";
                 }
             }
