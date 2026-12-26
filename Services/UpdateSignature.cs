@@ -13,65 +13,177 @@ using Org.BouncyCastle.Crypto.Signers;
 namespace SimpleAccountingAppNew.Services
 {
     /// <summary>
-    /// تأمين التحديثات — مرحلة أ (انظر docs/UPDATE-SECURITY-PHASE-A.md).
+    /// تأمين التحديثات: سلسلة ثقة من مستويين على نمط TUF
+    /// (The Update Framework) مصغّرة لحجم مكتب واحد، انظر
+    /// docs/UPDATE-SIGNING-KEYS.md للمراسم والتشغيل والاسترداد.
     ///
-    /// المشكلة الحالية: بصمة .sha256 المرافقة تأتي من نفس الإصدار
-    /// العام الذي يأتي منه المثبّت، فمن يقدر على نشر أصل مبدَّل
-    /// يقدر على نشر بصمته المطابقة. البصمة تثبت السلامة من التلف،
-    /// لا تثبت المصدر.
+    /// لماذا مستويان لا مفتاح واحد؟ مفتاح توقيع وحيد مضمّن في
+    /// البرنامج يعني: فقدانه = موت قناة التحديث، واختراقه =
+    /// تحديثات مزورة بلا سبيل إلغاء إلا ببناء جديد لا يصل
+    /// لأحد بأمان. الفصل يحل الاثنين:
     ///
-    /// الحل: بيان إصدار (release-descriptor.json) فيه نسخة الإصدار
-    /// وبصمة وحجم كل أصل (المثبّت + manifest.json + الحزمة
-    /// الجزئية) وتاريخا الإصدار والانتهاء وحد أدنى للنسخة، موقّع
-    /// Ed25519 بمفتاح خاص خارج خادم التنزيل وخارج الريبو، ومفتاحه
-    /// العام مضمّن في البرنامج. التوقيع على بايتات ملف البيان
-    /// الخام كما هي (لا إعادة تسلسل، فلا اختلاف ترتيب/تنسيق)،
-    /// ويُنشر في أصل مرافق release-descriptor.json.sig.
+    /// 1) مفاتيح جذر (root): عامة مضمّنة في البرنامج، خاصة
+    ///    **غير متصلة** في أماكن منفصلة، لا توقّع إصدارات
+    ///    أبدًا؛ وظيفتها الوحيدة توقيع «سجل المفاتيح»
+    ///    (update-keyring.json) الذي يأذن بمفاتيح الإصدار
+    ///    ويلغيها. السجل لا يُقبل إلا بتوقيع عتبة (threshold)
+    ///    من مفاتيح جذر متميزة (التصميم: 2 من 3) — اختراق
+    ///    أو فقدان مفتاح جذر واحد لا يكسر الثقة ولا يوقفها.
+    /// 2) مفتاح إصدار (release): يوقّع بيان كل إصدار
+    ///    (release-descriptor.json) ببصمات أصوله. يعيش مشفرًا
+    ///    بكلمة سر على جهاز الإصدار، عمره قصير (تدوير سنوي)،
+    ///    وإلغاؤه فوري بسجل مفاتيح جديد برقم أعلى — بلا بناء
+    ///    جديد وبلا انتظار وصول تحديث لأحد.
     ///
-    /// التفعيل (arming): ما دامت قائمة المفاتيح الموثوقة الإنتاجية
-    /// فارغة — وهي فارغة الآن عمدًا، لا تُخترع مفاتيح إنتاج في
-    /// الكود — يبقى المسار الحالي كما هو حتى لا ينكسر تحديث أي
-    /// نسخة قائمة (الإصدار الانتقالي). أول بناء تُضمَّن فيه
-    /// المفاتيح العامة بعد مراسم المفاتيح يصبح «مسلّحًا»: عندها
-    /// أي إصدار بلا بيان موقّع، أو بتوقيع خاطئ/مفتاح مجهول أو
-    /// ملغي، أو بيان منتهٍ/مرجوع/لنسخة أخرى، أو أصل بصمته لا
-    /// تطابق البيان = رفض صريح كامل، بلا رجوع للمسار الكامل ولا
-    /// للجزئي (الرجوع عند فشل التوقيع يهزم التوقيع كله).
+    /// ضد التجميد/الرجوع: رقم سجل المفاتيح ونسخة الإصدار
+    /// كلاهما لا ينقص على الجهاز (حدان محليان)، ولكل من
+    /// السجل والبيان تاريخ انتهاء، وبيان الإصدار مربوط برقم
+    /// سجل المفاتيح الذي أُذن لمفتاحه فيه فلا يُخلط بيان
+    /// قديم بسجل جديد أو العكس. التوقيعات على البايتات الخام
+    /// مسبوقة بوسم مجال (domain separation) واسم المنتج داخل
+    /// المحتوى الموقّع، فلا يُعاد استخدام توقيع لغرض آخر.
     ///
-    /// ضد الرجوع لإصدار قديم موقّع: حد أدنى محلي (floor) لا ينقص
-    /// أبدًا يُسجَّل عند قبول بيان موقّع، وبيان نسخته دون الحد
-    /// مرفوض، مع انتهاء صلاحية البيان نفسه.
+    /// التفعيل (arming): ما دامت مفاتيح الجذر الإنتاجية فارغة
+    /// — وهي فارغة الآن عمدًا، لا تُخترع مفاتيح إنتاج في
+    /// الكود ولا تُولَّد إلا بمراسم الباشمهندس — يبقى المسار
+    /// الانتقالي الحالي كما هو حتى لا ينكسر تحديث أي نسخة
+    /// قائمة. أول بناء تُضمَّن فيه مفاتيح الجذر يصبح مسلّحًا:
+    /// أي إصدار بلا سجل/بيان موقّعين، أو بعتبة ناقصة، أو
+    /// بمفتاح مجهول/ملغي/منتهٍ، أو منتهي الصلاحية/مرجوع،
+    /// أو أصل بصمته لا تطابق البيان = رفض كامل بلا رجوع
+    /// للمسار الجزئي أو الكامل (الرجوع عند فشل التوقيع يهزم
+    /// التوقيع كله). مجموعة جذر مضمّنة ناقصة/مكررة/غير
+    /// متسقة ليست «غير مفعّلة» بل خطأ تهيئة يُرفض به كل
+    /// تحديث (fail-closed) حتى لا يمر تفعيل نصف مكتمل صامتًا.
     /// </summary>
     internal static class UpdateSignature
     {
         public const string DescriptorAssetName = "release-descriptor.json";
         public const string SignatureAssetName = DescriptorAssetName + ".sig";
+        public const string KeyringAssetName = "update-keyring.json";
+        public const string KeyringSignatureAssetName = KeyringAssetName + ".sig";
         public const string AlgorithmName = "Ed25519";
-        public const int SupportedSchemaVersion = 1;
+        public const string ProductName = "TRIPLE.A";
+        public const string RootRole = "root";
+        public const string ReleaseRole = "release";
+        public const int SupportedDescriptorSchemaVersion = 2;
+        public const int SupportedKeyringSchemaVersion = 1;
 
-        /// <summary>مفتاح عام موثوق مضمّن في البرنامج.</summary>
+        /// <summary>وسما المجال: توقيع سجل لا يصلح بيانًا والعكس.</summary>
+        internal static readonly byte[] KeyringSigningPrefix =
+            Encoding.ASCII.GetBytes("TRIPLEA-UPDATE-KEYRING-V1\n");
+        internal static readonly byte[] DescriptorSigningPrefix =
+            Encoding.ASCII.GetBytes("TRIPLEA-RELEASE-DESCRIPTOR-V2\n");
+
+        internal static byte[] SigningPayload(byte[] prefix, byte[] bytes)
+        {
+            var payload = new byte[prefix.Length + bytes.Length];
+            Buffer.BlockCopy(prefix, 0, payload, 0, prefix.Length);
+            Buffer.BlockCopy(bytes, 0, payload, prefix.Length, bytes.Length);
+            return payload;
+        }
+
+        /// <summary>مفتاح عام مضمّن في البرنامج (جذر فقط).</summary>
         internal sealed record TrustedKey(
             string KeyId, string PublicKeyBase64, string Role);
 
         /// <summary>
-        /// المفاتيح العامة الإنتاجية: فارغة عمدًا حتى مراسم
-        /// المفاتيح (docs/UPDATE-SECURITY-PHASE-A.md §2). عند
-        /// المراسم تُملأ بمفتاح إصدار أساسي (primary) ومفتاح
-        /// طوارئ/تدوير (rotation) من أول بناء مسلّح، ولا يوضع
-        /// هنا أي مفتاح خاص أبدًا. ملء هذه القائمة هو لحظة
-        /// التفعيل: بعدها يُرفض غير الموقّع رفضًا كاملًا.
+        /// مفاتيح الجذر العامة الإنتاجية: فارغة عمدًا حتى مراسم
+        /// المفاتيح (docs/UPDATE-SIGNING-KEYS.md). عند المراسم
+        /// تُملأ بثلاثة مفاتيح جذر (عتبة 2) تولّد وتُحفظ خاصةً
+        /// في ثلاثة أماكن منفصلة، ولا يوضع هنا أي مفتاح خاص
+        /// أبدًا. ملء هذه القائمة هو لحظة التفعيل.
         /// </summary>
-        internal static readonly TrustedKey[] ProductionTrustedKeys =
+        internal static readonly TrustedKey[] ProductionRootKeys =
             Array.Empty<TrustedKey>();
 
-        /// <summary>معرّفات مفاتيح ملغية (تُملأ عند إلغاء مفتاح).</summary>
-        internal static readonly string[] ProductionRevokedKeyIds =
+        /// <summary>عتبة توقيعات الجذر لقبول سجل مفاتيح (2 من 3).</summary>
+        internal const int ProductionRootThreshold = 2;
+
+        /// <summary>مفاتيح جذر ملغية (اختراق جذر = بناء جديد يلغيها).</summary>
+        internal static readonly string[] ProductionRevokedRootKeyIds =
             Array.Empty<string>();
 
-        internal static bool IsArmed(IReadOnlyList<TrustedKey> trustedKeys)
-            => trustedKeys.Count > 0;
+        internal static bool IsArmed(IReadOnlyList<TrustedKey> rootKeys)
+            => rootKeys.Count > 0;
 
-        // ---------- نموذج البيان والتوقيع ----------
+        /// <summary>
+        /// سلامة مجموعة الجذر المضمّنة: 3 مفاتيح على الأقل،
+        /// عتبة بين 2 و(العدد-1) حتى ينجو النظام من فقدان
+        /// مفتاح واحد ولا يكفي اختراق واحد، أدوار جذر فقط،
+        /// معرّفات وبصمات متميزة ومتسقة مع المفاتيح نفسها
+        /// (معرّف لا يشتق من مفتاحه = خطأ لصق في المراسم).
+        /// </summary>
+        internal static bool ValidateRootSet(
+            IReadOnlyList<TrustedKey> rootKeys, int threshold,
+            out string error)
+        {
+            error = string.Empty;
+            if (rootKeys.Count < 3)
+            {
+                error = "تهيئة مفاتيح جذر التوقيع ناقصة (يلزم 3 مفاتيح جذر على الأقل بعتبة 2)، فرفض البرنامج التحديث حتى تُصحَّح التهيئة.";
+                return false;
+            }
+            if (threshold < 2 || threshold >= rootKeys.Count)
+            {
+                error = "عتبة توقيع مفاتيح الجذر غير آمنة (يلزم أن تكون 2 على الأقل وأقل من عدد مفاتيح الجذر)، فرفض البرنامج التحديث.";
+                return false;
+            }
+            var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var pubs = new HashSet<string>(StringComparer.Ordinal);
+            foreach (TrustedKey key in rootKeys)
+            {
+                if (!string.Equals(key.Role, RootRole, StringComparison.Ordinal)
+                    || !TryDecodePublicKey(key.PublicKeyBase64, out byte[] pub)
+                    || !string.Equals(key.KeyId, KeyIdForPublicKey(pub),
+                        StringComparison.OrdinalIgnoreCase)
+                    || !ids.Add(key.KeyId) || !pubs.Add(key.PublicKeyBase64))
+                {
+                    error = "تهيئة مفاتيح جذر التوقيع غير متسقة (دور/معرّف/تكرار)، فرفض البرنامج التحديث حتى تُصحَّح التهيئة.";
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private static bool TryDecodePublicKey(string? base64, out byte[] key)
+        {
+            key = Array.Empty<byte>();
+            if (string.IsNullOrWhiteSpace(base64)) return false;
+            try { key = Convert.FromBase64String(base64.Trim()); }
+            catch { return false; }
+            return key.Length == 32;
+        }
+
+        // ---------- نماذج السجل والبيان والتوقيع ----------
+
+        internal sealed class ReleaseKeyAuthorization
+        {
+            [JsonPropertyName("keyId")] public string KeyId { get; set; } = "";
+            [JsonPropertyName("publicKeyBase64")]
+            public string PublicKeyBase64 { get; set; } = "";
+            [JsonPropertyName("role")] public string Role { get; set; } = "";
+            [JsonPropertyName("notBeforeUtc")]
+            public DateTime NotBeforeUtc { get; set; }
+            [JsonPropertyName("notAfterUtc")]
+            public DateTime NotAfterUtc { get; set; }
+        }
+
+        internal sealed class UpdateKeyring
+        {
+            [JsonPropertyName("schemaVersion")]
+            public int SchemaVersion { get; set; }
+            [JsonPropertyName("product")] public string Product { get; set; } = "";
+            /// <summary>رقم متزايد لا ينقص أبدًا على أي جهاز قبله.</summary>
+            [JsonPropertyName("keyringVersion")]
+            public int KeyringVersion { get; set; }
+            [JsonPropertyName("issuedUtc")] public DateTime IssuedUtc { get; set; }
+            [JsonPropertyName("expiresUtc")] public DateTime ExpiresUtc { get; set; }
+            [JsonPropertyName("releaseKeys")]
+            public List<ReleaseKeyAuthorization> ReleaseKeys { get; set; } = new();
+            [JsonPropertyName("revokedKeyIds")]
+            public List<string> RevokedKeyIds { get; set; } = new();
+        }
 
         internal sealed class DescriptorAsset
         {
@@ -84,21 +196,31 @@ namespace SimpleAccountingAppNew.Services
         {
             [JsonPropertyName("schemaVersion")]
             public int SchemaVersion { get; set; }
+            [JsonPropertyName("product")] public string Product { get; set; } = "";
             [JsonPropertyName("version")] public string Version { get; set; } = "";
             [JsonPropertyName("channel")] public string Channel { get; set; } = "";
             [JsonPropertyName("issuedUtc")] public DateTime IssuedUtc { get; set; }
             [JsonPropertyName("expiresUtc")] public DateTime ExpiresUtc { get; set; }
             /// <summary>أدنى نسخة حالية يجوز لها أخذ هذا الإصدار.</summary>
             [JsonPropertyName("minVersion")] public string MinVersion { get; set; } = "";
+            /// <summary>رقم سجل المفاتيح الذي أُذن لمفتاح التوقيع فيه.</summary>
+            [JsonPropertyName("keyringVersion")]
+            public int KeyringVersion { get; set; }
             [JsonPropertyName("assets")]
             public List<DescriptorAsset> Assets { get; set; } = new();
         }
 
-        internal sealed class SignatureEnvelope
+        internal sealed class SignatureEntry
         {
             [JsonPropertyName("keyId")] public string KeyId { get; set; } = "";
             [JsonPropertyName("algorithm")] public string Algorithm { get; set; } = "";
             [JsonPropertyName("signature")] public string Signature { get; set; } = "";
+        }
+
+        internal sealed class SignatureEnvelope
+        {
+            [JsonPropertyName("signatures")]
+            public List<SignatureEntry> Signatures { get; set; } = new();
         }
 
         internal enum DescriptorOutcome { Verified, NotArmed, Refused }
@@ -107,7 +229,8 @@ namespace SimpleAccountingAppNew.Services
             DescriptorOutcome Outcome,
             ReleaseDescriptor? Descriptor,
             string? KeyId,
-            string Error)
+            string Error,
+            int KeyringVersion = 0)
         {
             internal bool IsVerified => Outcome == DescriptorOutcome.Verified;
             internal bool IsRefused => Outcome == DescriptorOutcome.Refused;
@@ -138,6 +261,10 @@ namespace SimpleAccountingAppNew.Services
             => "ed25519-" + Convert.ToHexString(
                 SHA256.HashData(publicKey)).ToLowerInvariant()[..16];
 
+        /// <summary>بصمة كاملة للمقارنة البشرية في المراسم.</summary>
+        internal static string FingerprintForPublicKey(byte[] publicKey)
+            => Convert.ToHexString(SHA256.HashData(publicKey)).ToLowerInvariant();
+
         internal static bool TryParseVersion(string? text, out Version version)
         {
             version = new Version(0, 0);
@@ -147,77 +274,117 @@ namespace SimpleAccountingAppNew.Services
         }
 
         /// <summary>
-        /// الحكم الكامل على بيان إصدار قبل الوثوق بأي أصل منه.
-        /// ترتيب الفحص مقصود: التوقيع أولًا على البايتات الخام،
-        /// ثم محتوى البيان — لا يُفسَّر محتوى غير موقّع ولا يُبنى
-        /// عليه قرار. كل رفض سببه عربي صريح للمستخدم والسجل.
+        /// الحكم الكامل على سلسلة الثقة قبل الوثوق بأي أصل:
+        /// عتبة الجذر على سجل المفاتيح أولًا، ثم محتوى السجل،
+        /// ثم توقيع مفتاح إصدار مأذون في ذلك السجل على بيان
+        /// الإصدار، ثم محتوى البيان. لا يُفسَّر محتوى غير
+        /// موقّع ولا يُبنى عليه قرار. كل رفض سببه عربي صريح.
         /// </summary>
         internal static DescriptorVerdict Verify(
             byte[]? descriptorBytes,
-            string? signatureJson,
+            string? descriptorSignatureJson,
+            byte[]? keyringBytes,
+            string? keyringSignatureJson,
             string expectedTag,
             string currentVersion,
             Version? rollbackFloor,
+            int? keyringFloorVersion,
             DateTime nowUtc,
-            IReadOnlyList<TrustedKey> trustedKeys,
-            IReadOnlyList<string> revokedKeyIds)
+            IReadOnlyList<TrustedKey> rootKeys,
+            int rootThreshold,
+            IReadOnlyList<string> revokedRootKeyIds)
         {
-            if (!IsArmed(trustedKeys))
+            if (!IsArmed(rootKeys))
                 return new DescriptorVerdict(
                     DescriptorOutcome.NotArmed, null, null, string.Empty);
+            if (!ValidateRootSet(rootKeys, rootThreshold, out string rootError))
+                return Refuse(rootError);
 
-            if (descriptorBytes == null || descriptorBytes.Length == 0)
+            // --- 1) سجل المفاتيح: وجوده وعتبة توقيع الجذر ---
+            if (keyringBytes == null || keyringBytes.Length == 0)
                 return Refuse(
-                    "الإصدار المنشور بلا بيان موقّع (release-descriptor.json)، " +
+                    "الإصدار المنشور بلا سجل مفاتيح موقّع (update-keyring.json)، " +
                     "فرفض البرنامج تثبيته. التحديثات غير الموقّعة لا تُقبل بعد تفعيل التوقيع.");
-            if (descriptorBytes.Length > 1024 * 1024)
-                return Refuse("بيان الإصدار الموقّع أكبر من الحد المسموح، فرفض البرنامج تثبيته.");
-            if (string.IsNullOrWhiteSpace(signatureJson))
+            if (keyringBytes.Length > 1024 * 1024)
+                return Refuse("سجل مفاتيح التحديث أكبر من الحد المسموح، فرفض البرنامج تثبيته.");
+            if (!TryParseEnvelope(keyringSignatureJson, out SignatureEnvelope keyringEnvelope))
                 return Refuse(
-                    "بيان الإصدار منشور بلا توقيع مرافق (release-descriptor.json.sig)، " +
-                    "فرفض البرنامج تثبيته.");
+                    "سجل مفاتيح التحديث منشور بلا توقيعات جذر صالحة مرافقة (update-keyring.json.sig)، فرفض البرنامج تثبيته.");
 
-            SignatureEnvelope? envelope;
+            var countedRoots = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (SignatureEntry entry in keyringEnvelope.Signatures)
+            {
+                if (!string.Equals(entry.Algorithm, AlgorithmName, StringComparison.Ordinal))
+                    continue;
+                if (revokedRootKeyIds.Any(id => string.Equals(
+                        id, entry.KeyId, StringComparison.OrdinalIgnoreCase)))
+                    continue;
+                TrustedKey? root = rootKeys.FirstOrDefault(k => string.Equals(
+                    k.KeyId, entry.KeyId, StringComparison.OrdinalIgnoreCase));
+                if (root == null || countedRoots.Contains(root.KeyId))
+                    continue;
+                if (!TryDecodePublicKey(root.PublicKeyBase64, out byte[] rootPub)
+                    || !TryDecodeSignature(entry.Signature, out byte[] rootSig))
+                    continue;
+                if (VerifyEd25519(rootPub,
+                        SigningPayload(KeyringSigningPrefix, keyringBytes), rootSig))
+                    countedRoots.Add(root.KeyId);
+            }
+            if (countedRoots.Count < rootThreshold)
+                return Refuse(
+                    $"سجل مفاتيح التحديث يحمل {countedRoots.Count} توقيع جذر صالحًا ويلزم {rootThreshold} على الأقل، فرفض البرنامج تثبيته.");
+
+            // --- 2) محتوى سجل المفاتيح ---
+            UpdateKeyring? keyring;
             try
             {
-                envelope = JsonSerializer.Deserialize<SignatureEnvelope>(
-                    signatureJson,
+                keyring = JsonSerializer.Deserialize<UpdateKeyring>(
+                    Encoding.UTF8.GetString(keyringBytes),
                     new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
             }
             catch (Exception ex)
             {
-                return Refuse("ملف توقيع بيان الإصدار غير مقروء: " + ex.Message);
+                return Refuse("سجل مفاتيح التحديث الموقّع غير مقروء: " + ex.Message);
             }
-            if (envelope == null
-                || !string.Equals(envelope.Algorithm, AlgorithmName,
+            string? keyringError = ValidateKeyring(
+                keyring, keyringFloorVersion, nowUtc);
+            if (keyringError != null) return Refuse(keyringError);
+            UpdateKeyring acceptedKeyring = keyring!;
+
+            // --- 3) بيان الإصدار: وجوده وتوقيع مفتاح مأذون ---
+            if (descriptorBytes == null || descriptorBytes.Length == 0)
+                return Refuse(
+                    "الإصدار المنشور بلا بيان موقّع (release-descriptor.json)، فرفض البرنامج تثبيته.");
+            if (descriptorBytes.Length > 1024 * 1024)
+                return Refuse("بيان الإصدار الموقّع أكبر من الحد المسموح، فرفض البرنامج تثبيته.");
+            if (!TryParseEnvelope(descriptorSignatureJson,
+                    out SignatureEnvelope descriptorEnvelope)
+                || descriptorEnvelope.Signatures.Count != 1)
+                return Refuse(
+                    "بيان الإصدار منشور بلا توقيع واحد صالح مرافق (release-descriptor.json.sig)، فرفض البرنامج تثبيته.");
+            SignatureEntry signerEntry = descriptorEnvelope.Signatures[0];
+            if (!string.Equals(signerEntry.Algorithm, AlgorithmName,
                     StringComparison.Ordinal))
                 return Refuse("توقيع بيان الإصدار بخوارزمية غير مدعومة، فرفض البرنامج تثبيته.");
-            if (revokedKeyIds.Any(id => string.Equals(
-                    id, envelope.KeyId, StringComparison.OrdinalIgnoreCase)))
+            if (acceptedKeyring.RevokedKeyIds.Any(id => string.Equals(
+                    id, signerEntry.KeyId, StringComparison.OrdinalIgnoreCase)))
                 return Refuse(
-                    $"بيان الإصدار موقّع بمفتاح ملغي ({envelope.KeyId})، فرفض البرنامج تثبيته.");
-            TrustedKey? key = trustedKeys.FirstOrDefault(k => string.Equals(
-                k.KeyId, envelope.KeyId, StringComparison.OrdinalIgnoreCase));
-            if (key == null)
+                    $"بيان الإصدار موقّع بمفتاح إصدار ملغي ({signerEntry.KeyId})، فرفض البرنامج تثبيته.");
+            ReleaseKeyAuthorization? releaseKey =
+                acceptedKeyring.ReleaseKeys.FirstOrDefault(k => string.Equals(
+                    k.KeyId, signerEntry.KeyId, StringComparison.OrdinalIgnoreCase));
+            if (releaseKey == null)
                 return Refuse(
-                    $"بيان الإصدار موقّع بمفتاح غير معروف للبرنامج ({envelope.KeyId})، " +
-                    "فرفض البرنامج تثبيته.");
-
-            byte[] publicKey, signature;
-            try
-            {
-                publicKey = Convert.FromBase64String(key.PublicKeyBase64);
-                signature = Convert.FromBase64String(envelope.Signature);
-            }
-            catch
-            {
-                return Refuse("توقيع بيان الإصدار أو مفتاحه بصيغة غير صالحة، فرفض البرنامج تثبيته.");
-            }
-            if (publicKey.Length != 32 || signature.Length != 64
-                || !VerifyEd25519(publicKey, descriptorBytes, signature))
+                    $"بيان الإصدار موقّع بمفتاح غير مأذون في سجل المفاتيح ({signerEntry.KeyId})، فرفض البرنامج تثبيته.");
+            if (!TryDecodePublicKey(releaseKey.PublicKeyBase64, out byte[] releasePub)
+                || !TryDecodeSignature(signerEntry.Signature, out byte[] releaseSig)
+                || !VerifyEd25519(releasePub,
+                    SigningPayload(DescriptorSigningPrefix, descriptorBytes),
+                    releaseSig))
                 return Refuse(
                     "توقيع بيان الإصدار لا يطابق محتواه (عبث أو تلف)، فرفض البرنامج تثبيته كله.");
 
+            // --- 4) محتوى بيان الإصدار وربطه بالسجل والمفتاح ---
             ReleaseDescriptor? descriptor;
             try
             {
@@ -231,9 +398,13 @@ namespace SimpleAccountingAppNew.Services
             }
             if (descriptor == null)
                 return Refuse("بيان الإصدار الموقّع غير مقروء، فرفض البرنامج تثبيته.");
-            if (descriptor.SchemaVersion != SupportedSchemaVersion)
+            if (descriptor.SchemaVersion != SupportedDescriptorSchemaVersion
+                || !string.Equals(descriptor.Product, ProductName,
+                    StringComparison.Ordinal))
+                return Refuse("بيان الإصدار ليس بيان TRIPLE.A بصيغة مدعومة في هذه النسخة، فرفض البرنامج تثبيته.");
+            if (descriptor.KeyringVersion != acceptedKeyring.KeyringVersion)
                 return Refuse(
-                    $"صيغة بيان الإصدار ({descriptor.SchemaVersion}) غير مدعومة في هذه النسخة، فرفض البرنامج تثبيته.");
+                    $"بيان الإصدار مربوط بسجل مفاتيح رقم {descriptor.KeyringVersion} والمنشور معه رقم {acceptedKeyring.KeyringVersion}، فرفض البرنامج تثبيته (خلط سجلات).");
             if (!string.Equals(descriptor.Channel, "stable",
                     StringComparison.OrdinalIgnoreCase))
                 return Refuse("بيان الإصدار لقناة غير قناة الإصدارات المستقرة، فرفض البرنامج تثبيته.");
@@ -258,8 +429,7 @@ namespace SimpleAccountingAppNew.Services
 
             DateTime issued = AsUtc(descriptor.IssuedUtc);
             DateTime expires = AsUtc(descriptor.ExpiresUtc);
-            // سماحية ساعة جهاز منحرفة يومًا واحدًا في الاتجاهين،
-            // لا أكثر: بيان منتهٍ فعلًا أو مؤرخ مستقبلًا بعيدًا مرفوض
+            // سماحية ساعة جهاز منحرفة يومًا واحدًا، لا أكثر
             if (issued > nowUtc.AddDays(1))
                 return Refuse("بيان الإصدار الموقّع مؤرخ في المستقبل، فرفض البرنامج تثبيته.");
             if (expires <= nowUtc.AddDays(-1))
@@ -267,12 +437,106 @@ namespace SimpleAccountingAppNew.Services
                     "صلاحية بيان الإصدار الموقّع منتهية، فرفض البرنامج تثبيته. يلزم إصدار جديد ببيان ساري.");
             if (expires <= issued || expires - issued > TimeSpan.FromDays(366))
                 return Refuse("مدة صلاحية بيان الإصدار غير معقولة، فرفض البرنامج تثبيته.");
+            // البيان يجب أن يقع كله داخل عمر مفتاح الإصدار المأذون
+            if (issued < AsUtc(releaseKey.NotBeforeUtc).AddDays(-1)
+                || expires > AsUtc(releaseKey.NotAfterUtc))
+                return Refuse(
+                    "بيان الإصدار خارج مدة صلاحية مفتاح الإصدار المأذون له، فرفض البرنامج تثبيته.");
 
             string? assetError = ValidateDescriptorAssets(descriptor);
             if (assetError != null) return Refuse(assetError);
 
             return new DescriptorVerdict(
-                DescriptorOutcome.Verified, descriptor, key.KeyId, string.Empty);
+                DescriptorOutcome.Verified, descriptor, releaseKey.KeyId,
+                string.Empty, acceptedKeyring.KeyringVersion);
+        }
+
+        private static bool TryParseEnvelope(
+            string? json, out SignatureEnvelope envelope)
+        {
+            envelope = new SignatureEnvelope();
+            if (string.IsNullOrWhiteSpace(json)) return false;
+            try
+            {
+                SignatureEnvelope? parsed =
+                    JsonSerializer.Deserialize<SignatureEnvelope>(json,
+                        new JsonSerializerOptions
+                        { PropertyNameCaseInsensitive = true });
+                if (parsed?.Signatures == null
+                    || parsed.Signatures.Count == 0
+                    || parsed.Signatures.Count > 16)
+                    return false;
+                envelope = parsed;
+                return true;
+            }
+            catch { return false; }
+        }
+
+        private static bool TryDecodeSignature(string? base64, out byte[] sig)
+        {
+            sig = Array.Empty<byte>();
+            if (string.IsNullOrWhiteSpace(base64)) return false;
+            try { sig = Convert.FromBase64String(base64.Trim()); }
+            catch { return false; }
+            return sig.Length == 64;
+        }
+
+        /// <summary>
+        /// محتوى سجل مفاتيح وقّعته عتبة الجذر: منتج وصيغة، رقم
+        /// لا يرجع عن المقبول على الجهاز، صلاحية معقولة،
+        /// مفاتيح إصدار متميزة متسقة المعرّفات بأعمار معقولة
+        /// لا تتجاوز صلاحية السجل، ولا مفتاح مأذون وملغي معًا
+        /// (تناقض في سجل موقّع = رفض، لا تأويل).
+        /// </summary>
+        private static string? ValidateKeyring(
+            UpdateKeyring? keyring, int? keyringFloorVersion, DateTime nowUtc)
+        {
+            if (keyring == null)
+                return "سجل مفاتيح التحديث الموقّع غير مقروء، فرفض البرنامج تثبيته.";
+            if (keyring.SchemaVersion != SupportedKeyringSchemaVersion
+                || !string.Equals(keyring.Product, ProductName,
+                    StringComparison.Ordinal))
+                return "سجل مفاتيح التحديث ليس سجل TRIPLE.A بصيغة مدعومة، فرفض البرنامج تثبيته.";
+            if (keyring.KeyringVersion < 1)
+                return "رقم سجل مفاتيح التحديث غير صالح، فرفض البرنامج تثبيته.";
+            if (keyringFloorVersion != null
+                && keyring.KeyringVersion < keyringFloorVersion.Value)
+                return $"سجل مفاتيح التحديث رقم {keyring.KeyringVersion} أقدم من آخر سجل مقبول على هذا الجهاز ({keyringFloorVersion})، فرفض البرنامج تثبيته (منع رجوع لسجل قديم).";
+            DateTime issued = AsUtc(keyring.IssuedUtc);
+            DateTime expires = AsUtc(keyring.ExpiresUtc);
+            if (issued > nowUtc.AddDays(1))
+                return "سجل مفاتيح التحديث مؤرخ في المستقبل، فرفض البرنامج تثبيته.";
+            if (expires <= nowUtc.AddDays(-1))
+                return "صلاحية سجل مفاتيح التحديث منتهية، فرفض البرنامج تثبيته. يلزم سجل جديد موقّع بعتبة الجذر.";
+            if (expires <= issued || expires - issued > TimeSpan.FromDays(366))
+                return "مدة صلاحية سجل مفاتيح التحديث غير معقولة، فرفض البرنامج تثبيته.";
+            if (keyring.ReleaseKeys == null
+                || keyring.ReleaseKeys.Count == 0
+                || keyring.ReleaseKeys.Count > 4)
+                return "سجل مفاتيح التحديث بلا مفاتيح إصدار مأذونة معقولة، فرفض البرنامج تثبيته.";
+            keyring.RevokedKeyIds ??= new List<string>();
+            if (keyring.RevokedKeyIds.Count > 64)
+                return "قائمة المفاتيح الملغية في سجل التحديث غير معقولة، فرفض البرنامج تثبيته.";
+            var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (ReleaseKeyAuthorization key in keyring.ReleaseKeys)
+            {
+                if (!string.Equals(key.Role, ReleaseRole, StringComparison.Ordinal)
+                    || !TryDecodePublicKey(key.PublicKeyBase64, out byte[] pub)
+                    || !string.Equals(key.KeyId, KeyIdForPublicKey(pub),
+                        StringComparison.OrdinalIgnoreCase)
+                    || !ids.Add(key.KeyId))
+                    return "مفتاح إصدار غير متسق في سجل مفاتيح التحديث، فرفض البرنامج تثبيته.";
+                if (keyring.RevokedKeyIds.Any(id => string.Equals(
+                        id, key.KeyId, StringComparison.OrdinalIgnoreCase)))
+                    return "سجل مفاتيح التحديث يأذن بمفتاح ويلغيه معًا، فرفض البرنامج تثبيته.";
+                DateTime notBefore = AsUtc(key.NotBeforeUtc);
+                DateTime notAfter = AsUtc(key.NotAfterUtc);
+                if (notAfter <= notBefore
+                    || notAfter - notBefore > TimeSpan.FromDays(400)
+                    || notAfter > expires)
+                    return "مدة صلاحية مفتاح إصدار في سجل التحديث غير معقولة أو تتجاوز صلاحية السجل، فرفض البرنامج تثبيته.";
+            }
+            return null;
         }
 
         private static DateTime AsUtc(DateTime value)
@@ -376,29 +640,37 @@ namespace SimpleAccountingAppNew.Services
         }
 
         /// <summary>
-        /// إعادة تحقق البيان المرحلي لحظة التطبيق/الإطلاق: عملية
-        /// التطبيق المنفصلة لا تثق بأن التحقق حدث قبل إغلاق
-        /// البرنامج؛ البيان وتوقيعه في المجلد المرحلي يُعاد
-        /// فحصهما، وبصمة الأصل المقصود يجب أن تكون في البيان.
-        /// غير مسلّح = لا شيء يُفحص (مسار انتقالي كما كان).
+        /// إعادة تحقق سلسلة الثقة المرحلية لحظة التطبيق/الإطلاق:
+        /// عملية التطبيق المنفصلة لا تثق بأن التحقق حدث قبل
+        /// إغلاق البرنامج؛ سجل المفاتيح وتوقيعاته وبيان الإصدار
+        /// وتوقيعه في المجلد المرحلي يُعاد فحصهم كلهم، وبصمة
+        /// الأصل المقصود يجب أن تكون في البيان. غير مسلّح =
+        /// لا شيء يُفحص (مسار انتقالي كما كان).
         /// </summary>
         internal static bool VerifyStagedDescriptor(
             string stagingDir, string expectedTag, string assetName,
             string expectedAssetSha256, out string error)
         {
             error = string.Empty;
-            if (!IsArmed(ProductionTrustedKeys)) return true;
-            string descriptorPath = Path.Combine(stagingDir, DescriptorAssetName);
-            string signaturePath = Path.Combine(stagingDir, SignatureAssetName);
-            byte[]? descriptorBytes = File.Exists(descriptorPath)
-                ? File.ReadAllBytes(descriptorPath) : null;
-            string? signatureJson = File.Exists(signaturePath)
-                ? File.ReadAllText(signaturePath) : null;
+            if (!IsArmed(ProductionRootKeys)) return true;
+            byte[]? ReadBytes(string name)
+            {
+                string path = Path.Combine(stagingDir, name);
+                return File.Exists(path) ? File.ReadAllBytes(path) : null;
+            }
+            string? ReadText(string name)
+            {
+                string path = Path.Combine(stagingDir, name);
+                return File.Exists(path) ? File.ReadAllText(path) : null;
+            }
             DescriptorVerdict verdict = Verify(
-                descriptorBytes, signatureJson, expectedTag,
-                CurrentInstalledVersion(),
-                UpdateRollbackFloor.Default.Read(), DateTime.UtcNow,
-                ProductionTrustedKeys, ProductionRevokedKeyIds);
+                ReadBytes(DescriptorAssetName), ReadText(SignatureAssetName),
+                ReadBytes(KeyringAssetName), ReadText(KeyringSignatureAssetName),
+                expectedTag, CurrentInstalledVersion(),
+                UpdateRollbackFloor.Default.Read(),
+                UpdateKeyringFloor.Default.Read(), DateTime.UtcNow,
+                ProductionRootKeys, ProductionRootThreshold,
+                ProductionRevokedRootKeyIds);
             if (!verdict.IsVerified)
             {
                 error = verdict.Error;
@@ -460,6 +732,62 @@ namespace SimpleAccountingAppNew.Services
                 string temp = _path + ".tmp-" + Guid.NewGuid().ToString("N");
                 File.WriteAllText(temp,
                     "floorVersion=" + acceptedVersion + Environment.NewLine
+                    + "recordedUtc=" + DateTime.UtcNow.ToString("o")
+                    + Environment.NewLine);
+                File.Move(temp, _path, overwrite: true);
+            }
+            catch { /* فشل تسجيل الحد لا يلغي تحديثًا موقّعًا صحيحًا */ }
+        }
+    }
+
+    /// <summary>
+    /// حد سجل المفاتيح: أعلى رقم سجل قُبل على هذا الجهاز.
+    /// سجل أقدم منه مرفوض حتى لو وقّعته عتبة الجذر، فلا يُعاد
+    /// إحياء مفتاح إصدار أُلغي في سجل أحدث بتقديم السجل
+    /// القديم. لا ينقص أبدًا، كتابة ذرية، وملف تالف/غائب =
+    /// لا حد بعد (انتهاء السجل يبقى حارس التجميد).
+    /// </summary>
+    internal sealed class UpdateKeyringFloor
+    {
+        private readonly string _path;
+
+        internal UpdateKeyringFloor(string path) => _path = path;
+
+        internal static UpdateKeyringFloor Default => new(Path.Combine(
+            AppProfile.LocalRoot, "update-keyring-floor.txt"));
+
+        internal int? Read()
+        {
+            try
+            {
+                if (!File.Exists(_path)) return null;
+                foreach (string line in File.ReadAllLines(_path))
+                {
+                    string trimmed = line.Trim();
+                    if (trimmed.StartsWith("keyringVersion=",
+                            StringComparison.OrdinalIgnoreCase)
+                        && int.TryParse(
+                            trimmed["keyringVersion=".Length..],
+                            out int floor) && floor >= 1)
+                        return floor;
+                }
+            }
+            catch { /* حد غير مقروء لا يوقف البرنامج */ }
+            return null;
+        }
+
+        internal void Record(int acceptedKeyringVersion)
+        {
+            try
+            {
+                int? existing = Read();
+                if (existing != null && existing.Value >= acceptedKeyringVersion)
+                    return;
+                Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
+                string temp = _path + ".tmp-" + Guid.NewGuid().ToString("N");
+                File.WriteAllText(temp,
+                    "keyringVersion=" + acceptedKeyringVersion
+                    + Environment.NewLine
                     + "recordedUtc=" + DateTime.UtcNow.ToString("o")
                     + Environment.NewLine);
                 File.Move(temp, _path, overwrite: true);

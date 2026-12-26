@@ -299,3 +299,8 @@ credentials*.json
 token.json
 sync-state.json
 settings.json
+
+# مفاتيح توقيع التحديثات: الخاص والنسخ الاحتياطية لا تدخل المستودع أبدًا
+*.private.json
+*signing-key*.json
+signing-keys/

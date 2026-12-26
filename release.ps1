@@ -1,4 +1,4 @@
-﻿# TRIPLE.A Release Script — طريقة الإصدار الحالية (من v02.18.00)
+# TRIPLE.A Release Script — طريقة الإصدار الحالية (من v02.18.00)
 #
 # خطوات الإصدار كاملة كما ينفذها هذا السكربت:
 #   1. فحوص مسبقة: أدوات (git/dotnet/gh)، فرع main، تسجيل دخول gh،
@@ -113,7 +113,7 @@ if (-not $SkipPublish) {
         -Hint "نفّذ gh auth login أولًا ثم أعد السكربت؛ لم يُعدَّل أي ملف إصدار بعد."
 }
 
-$sensitivePattern = '(?i)(\.(abk|pfx|p12|pem|key|snk|db|sqlite|sqlite3|bak)$|(^|/)\.env|client_secret[^/]*\.json$|credentials[^/]*\.json$|(^|/)token\.json$|(^|/)sync-state\.json(\.bak)?$|(^|/)restore-reconciliation\.json$|(^|/)google-token/)'
+$sensitivePattern = '(?i)(\.(abk|pfx|p12|pem|key|snk|db|sqlite|sqlite3|bak)$|\.private\.json$|signing-key[^/]*\.json$|(^|/)\.env|client_secret[^/]*\.json$|credentials[^/]*\.json$|(^|/)token\.json$|(^|/)sync-state\.json(\.bak)?$|(^|/)restore-reconciliation\.json$|(^|/)google-token/)'
 $trackedFiles = @(git ls-files)
 Assert-StepSucceeded "فحص الملفات الحساسة المتتبعة (git ls-files)"
 $untrackedFiles = @(git ls-files --others --exclude-standard)
@@ -370,35 +370,74 @@ Write-ColorOutput Green "✓ بصمات SHA-256: المثبّت $installerHash"
 Write-ColorOutput Green "✓                 البيان $manifestHash"
 Write-ColorOutput Green "✓                 الجزئية $deltaHash"
 
-# ---------- 6ب. بيان الإصدار الموقّع (مرحلة أ، اختياري) ----------
-# إن ضُبط TRIPLEA_UPDATE_SIGNING_KEY على مسار ملف المفتاح الخاص
-# (خارج الريبو حتمًا) يُبنى release-descriptor.json ببصمات الأصول
-# الثلاثة ويُوقَّع Ed25519 بأداة tools/UpdateSigner، ويُنشر مع
-# توقيعه أصلين إضافيين. بلا المتغير: إصدار انتقالي غير موقّع
-# كاليوم تمامًا مع تحذير صريح — العميل المسلّح بالمفاتيح العامة
-# سيرفضه، فلا يُنشر غير موقّع بعد الإصدار الانتقالي المسلّح.
-# التفاصيل والمراسم: docs/UPDATE-SECURITY-PHASE-A.md
+# ---------- 6ب. سجل المفاتيح وبيان الإصدار الموقّعان ----------
+# سلسلة ثقة من مستويين (docs/UPDATE-SIGNING-KEYS.md): سجل
+# مفاتيح وقّعته عتبة مفاتيح جذر غير متصلة يأذن بمفتاح إصدار
+# يوقّع بيان الإصدار. المتغيرات (مسارات خارج المستودع حتمًا):
+#   TRIPLEA_UPDATE_SIGNING_KEY  مفتاح الإصدار الخاص المشفر
+#   TRIPLEA_UPDATE_KEYRING      سجل المفاتيح الساري
+#   TRIPLEA_UPDATE_KEYRING_SIG  توقيعات عتبة الجذر على السجل
+#   TRIPLEA_UPDATE_ROOT_PUBLICS ملفات الجذر العامة (؛-مفصولة)
+#                               للتحقق من السلسلة قبل النشر
+# قبل مراسم المفاتيح (مفاتيح الجذر فارغة في الكود) غيابها =
+# إصدار انتقالي غير موقّع كاليوم مع تحذير صريح. بعد التفعيل
+# (مفاتيح جذر مضمّنة) غياب أي منها = توقف صلب قبل النشر:
+# إصدار غير موقّع بعد التفعيل لا يخرج بالخطأ أبدًا.
 $descriptorPath = Join-Path $releasesDir "release-descriptor.json"
 $descriptorSignaturePath = "$descriptorPath.sig"
+$keyringPath = Join-Path $releasesDir "update-keyring.json"
+$keyringSignaturePath = "$keyringPath.sig"
 $signedRelease = $false
-if (-not [string]::IsNullOrWhiteSpace($env:TRIPLEA_UPDATE_SIGNING_KEY)) {
-    if (-not (Test-Path $env:TRIPLEA_UPDATE_SIGNING_KEY)) {
-        Write-ColorOutput Red "✗ توقف: TRIPLEA_UPDATE_SIGNING_KEY يشير لملف غير موجود."
+$signingVarsSet = -not [string]::IsNullOrWhiteSpace($env:TRIPLEA_UPDATE_SIGNING_KEY) `
+    -and -not [string]::IsNullOrWhiteSpace($env:TRIPLEA_UPDATE_KEYRING) `
+    -and -not [string]::IsNullOrWhiteSpace($env:TRIPLEA_UPDATE_KEYRING_SIG)
+$updateSignatureSource = Get-Content -Raw -Encoding UTF8 `
+    (Join-Path $projectPath "Services\UpdateSignature.cs")
+$signingArmed = $updateSignatureSource -notmatch `
+    'ProductionRootKeys\s*=\s*Array\.Empty'
+if ($signingVarsSet) {
+    foreach ($requiredFile in @($env:TRIPLEA_UPDATE_SIGNING_KEY,
+            $env:TRIPLEA_UPDATE_KEYRING, $env:TRIPLEA_UPDATE_KEYRING_SIG)) {
+        if (-not (Test-Path $requiredFile)) {
+            Write-ColorOutput Red "✗ توقف: ملف توقيع/سجل غير موجود: $requiredFile"
+            exit 1
+        }
+    }
+    Copy-Item $env:TRIPLEA_UPDATE_KEYRING $keyringPath -Force
+    Copy-Item $env:TRIPLEA_UPDATE_KEYRING_SIG $keyringSignaturePath -Force
+    $keyringVersion = (Get-Content -Raw -Encoding UTF8 $keyringPath |
+        ConvertFrom-Json).keyringVersion
+    if ($null -eq $keyringVersion -or $keyringVersion -lt 1) {
+        Write-ColorOutput Red "✗ توقف: رقم سجل مفاتيح التحديث غير صالح."
         exit 1
     }
     $descriptorMinVersion = if ([string]::IsNullOrWhiteSpace($env:TRIPLEA_UPDATE_MIN_VERSION)) { "v02.18.00" } else { $env:TRIPLEA_UPDATE_MIN_VERSION }
-    $descriptorDays = if ([string]::IsNullOrWhiteSpace($env:TRIPLEA_UPDATE_DESCRIPTOR_DAYS)) { "180" } else { $env:TRIPLEA_UPDATE_DESCRIPTOR_DAYS }
+    $descriptorDays = if ([string]::IsNullOrWhiteSpace($env:TRIPLEA_UPDATE_DESCRIPTOR_DAYS)) { "90" } else { $env:TRIPLEA_UPDATE_DESCRIPTOR_DAYS }
     dotnet run --project (Join-Path $projectPath "tools\UpdateSigner") -- `
         descriptor $DisplayVersion $descriptorMinVersion $descriptorDays `
-        $descriptorPath $installerPath $manifestPath $deltaZipPath
+        $keyringVersion $descriptorPath $installerPath $manifestPath $deltaZipPath
     Assert-StepSucceeded "بناء بيان الإصدار (UpdateSigner descriptor)"
     dotnet run --project (Join-Path $projectPath "tools\UpdateSigner") -- `
         sign $env:TRIPLEA_UPDATE_SIGNING_KEY $descriptorPath $descriptorSignaturePath
     Assert-StepSucceeded "توقيع بيان الإصدار (UpdateSigner sign)"
+    if (-not [string]::IsNullOrWhiteSpace($env:TRIPLEA_UPDATE_ROOT_PUBLICS)) {
+        $rootPublics = @($env:TRIPLEA_UPDATE_ROOT_PUBLICS -split ';' |
+            Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+        dotnet run --project (Join-Path $projectPath "tools\UpdateSigner") -- `
+            verify $keyringPath $keyringSignaturePath `
+            $descriptorPath $descriptorSignaturePath @rootPublics
+        Assert-StepSucceeded "التحقق من سلسلة ثقة التحديث (UpdateSigner verify)"
+    } elseif ($signingArmed) {
+        Write-ColorOutput Red "✗ توقف: التوقيع مفعّل وTRIPLEA_UPDATE_ROOT_PUBLICS غير مضبوط؛ لا نشر بلا تحقق سلسلة."
+        exit 1
+    }
     $signedRelease = $true
-    Write-ColorOutput Green "✓ بيان الإصدار موقّع: $descriptorPath + توقيعه"
+    Write-ColorOutput Green "✓ بيان الإصدار موقّع بسجل مفاتيح رقم ${keyringVersion}: $descriptorPath + توقيعه + السجل وتوقيعاته"
+} elseif ($signingArmed) {
+    Write-ColorOutput Red "✗ توقف: مفاتيح جذر التوقيع مضمّنة (التفعيل تم) ومتغيرات التوقيع/السجل ناقصة؛ إصدار غير موقّع ممنوع بعد التفعيل. انظر docs/UPDATE-SIGNING-KEYS.md §5."
+    exit 1
 } else {
-    Write-ColorOutput Yellow "⚠ TRIPLEA_UPDATE_SIGNING_KEY غير مضبوط: إصدار انتقالي غير موقّع (الأصول الستة كالمعتاد)."
+    Write-ColorOutput Yellow "⚠ متغيرات توقيع التحديث غير مضبوطة: إصدار انتقالي غير موقّع (الأصول الستة كالمعتاد، قبل مراسم المفاتيح)."
 }
 
 if ($SkipPublish) {
@@ -440,7 +479,8 @@ $releaseNotes = "الإصدار $DisplayVersion`n" +
 $releaseAssets = @($installerPath, "$installerPath.sha256",
     $manifestPath, "$manifestPath.sha256", $deltaZipPath, "$deltaZipPath.sha256")
 if ($signedRelease) {
-    $releaseAssets += @($descriptorPath, $descriptorSignaturePath)
+    $releaseAssets += @($descriptorPath, $descriptorSignaturePath,
+        $keyringPath, $keyringSignaturePath)
 }
 gh release create $DisplayVersion @releaseAssets `
     --repo ahmedalhawy3/TripleA-Releases `

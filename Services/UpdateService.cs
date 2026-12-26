@@ -76,6 +76,8 @@ namespace SimpleAccountingAppNew.Services
         private UpdateSignature.DescriptorVerdict? _descriptorVerdict;
         private byte[]? _descriptorBytes;
         private string? _descriptorSignatureJson;
+        private byte[]? _keyringBytes;
+        private string? _keyringSignatureJson;
 
         /// <summary>آخر سبب فشل/رفض بصيغة عربية جاهزة للعرض (null عند النجاح).</summary>
         public string? LastError { get; private set; }
@@ -564,7 +566,11 @@ namespace SimpleAccountingAppNew.Services
             if (_descriptorVerdict.IsVerified
                 && UpdateSignature.TryParseVersion(
                     _descriptorVerdict.Descriptor!.Version, out Version accepted))
+            {
                 UpdateRollbackFloor.Default.Record(accepted);
+                UpdateKeyringFloor.Default.Record(
+                    _descriptorVerdict.KeyringVersion);
+            }
             (DeltaOutcome outcome, string fallbackReason) =
                 await TryDeltaUpdateAsync(release, progressCallback);
             if (outcome == DeltaOutcome.AppliedPendingRestart)
@@ -595,39 +601,51 @@ namespace SimpleAccountingAppNew.Services
             FetchDescriptorVerdictAsync(GitHubRelease release)
         {
             if (!UpdateSignature.IsArmed(
-                    UpdateSignature.ProductionTrustedKeys))
+                    UpdateSignature.ProductionRootKeys))
                 return new UpdateSignature.DescriptorVerdict(
                     UpdateSignature.DescriptorOutcome.NotArmed,
                     null, null, string.Empty);
+            UpdateSignature.DescriptorVerdict VerifyFetched(
+                byte[]? descriptor, string? descriptorSig,
+                byte[]? keyring, string? keyringSig)
+                => UpdateSignature.Verify(
+                    descriptor, descriptorSig, keyring, keyringSig,
+                    release.TagName, _currentVersion,
+                    UpdateRollbackFloor.Default.Read(),
+                    UpdateKeyringFloor.Default.Read(), DateTime.UtcNow,
+                    UpdateSignature.ProductionRootKeys,
+                    UpdateSignature.ProductionRootThreshold,
+                    UpdateSignature.ProductionRevokedRootKeyIds);
             try
             {
-                GitHubAsset? descriptorAsset = release.Assets?.FirstOrDefault(a =>
-                    string.Equals(a.Name, UpdateSignature.DescriptorAssetName,
+                GitHubAsset? Find(string name) => release.Assets?
+                    .FirstOrDefault(a => string.Equals(a.Name, name,
                         StringComparison.OrdinalIgnoreCase));
-                GitHubAsset? signatureAsset = release.Assets?.FirstOrDefault(a =>
-                    string.Equals(a.Name, UpdateSignature.SignatureAssetName,
-                        StringComparison.OrdinalIgnoreCase));
-                if (descriptorAsset == null || signatureAsset == null)
-                    return UpdateSignature.Verify(
-                        null, null, release.TagName, _currentVersion,
-                        UpdateRollbackFloor.Default.Read(), DateTime.UtcNow,
-                        UpdateSignature.ProductionTrustedKeys,
-                        UpdateSignature.ProductionRevokedKeyIds);
+                GitHubAsset? descriptorAsset =
+                    Find(UpdateSignature.DescriptorAssetName);
+                GitHubAsset? signatureAsset =
+                    Find(UpdateSignature.SignatureAssetName);
+                GitHubAsset? keyringAsset =
+                    Find(UpdateSignature.KeyringAssetName);
+                GitHubAsset? keyringSignatureAsset =
+                    Find(UpdateSignature.KeyringSignatureAssetName);
+                if (descriptorAsset == null || signatureAsset == null
+                    || keyringAsset == null || keyringSignatureAsset == null)
+                    return VerifyFetched(null, null, null, null);
 
-                // بايتات خام كما نُشرت: التوقيع عليها حرفيًا،
+                // بايتات خام كما نُشرت: التوقيعات عليها حرفيًا،
                 // فلا فك ترميز/إعادة ترميز قد يغيّر بايتًا
+                _keyringBytes = await DownloadBytesCappedAsync(
+                    keyringAsset.BrowserDownloadUrl, 1024 * 1024);
+                _keyringSignatureJson = await DownloadTextAsync(
+                    keyringSignatureAsset.BrowserDownloadUrl);
                 _descriptorBytes = await DownloadBytesCappedAsync(
                     descriptorAsset.BrowserDownloadUrl, 1024 * 1024);
-                string signatureJson =
-                    await DownloadTextAsync(signatureAsset.BrowserDownloadUrl);
-                _descriptorSignatureJson = signatureJson;
-                UpdateSignature.DescriptorVerdict verdict =
-                    UpdateSignature.Verify(
-                        _descriptorBytes, signatureJson, release.TagName,
-                        _currentVersion, UpdateRollbackFloor.Default.Read(),
-                        DateTime.UtcNow,
-                        UpdateSignature.ProductionTrustedKeys,
-                        UpdateSignature.ProductionRevokedKeyIds);
+                _descriptorSignatureJson = await DownloadTextAsync(
+                    signatureAsset.BrowserDownloadUrl);
+                UpdateSignature.DescriptorVerdict verdict = VerifyFetched(
+                    _descriptorBytes, _descriptorSignatureJson,
+                    _keyringBytes, _keyringSignatureJson);
                 if (verdict.IsVerified)
                 {
                     string? mismatch = UpdateSignature
@@ -637,7 +655,7 @@ namespace SimpleAccountingAppNew.Services
                         return new UpdateSignature.DescriptorVerdict(
                             UpdateSignature.DescriptorOutcome.Refused,
                             null, null, mismatch);
-                    Log($"Signed release descriptor verified: {release.TagName}, key {verdict.KeyId}.");
+                    Log($"Signed release descriptor verified: {release.TagName}, release key {verdict.KeyId}, keyring v{verdict.KeyringVersion}.");
                 }
                 return verdict;
             }
@@ -646,7 +664,7 @@ namespace SimpleAccountingAppNew.Services
                 Log("Signed descriptor fetch failed: " + ex.Message);
                 return new UpdateSignature.DescriptorVerdict(
                     UpdateSignature.DescriptorOutcome.Refused, null, null,
-                    "تعذر جلب بيان الإصدار الموقّع أو توقيعه: " + ex.Message
+                    "تعذر جلب سجل مفاتيح التحديث أو بيان الإصدار الموقّع أو توقيعاتهما: " + ex.Message
                     + " فرفض البرنامج تثبيت تحديث بلا تحقق توقيع؛ أعد المحاولة.");
             }
         }
@@ -656,8 +674,16 @@ namespace SimpleAccountingAppNew.Services
         {
             if (_descriptorVerdict?.IsVerified != true
                 || _descriptorBytes == null
-                || _descriptorSignatureJson == null)
+                || _descriptorSignatureJson == null
+                || _keyringBytes == null
+                || _keyringSignatureJson == null)
                 return;
+            File.WriteAllBytes(Path.Combine(
+                stagingDir, UpdateSignature.KeyringAssetName),
+                _keyringBytes);
+            File.WriteAllText(Path.Combine(
+                stagingDir, UpdateSignature.KeyringSignatureAssetName),
+                _keyringSignatureJson);
             File.WriteAllBytes(Path.Combine(
                 stagingDir, UpdateSignature.DescriptorAssetName),
                 _descriptorBytes);
