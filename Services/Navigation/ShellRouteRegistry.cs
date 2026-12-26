@@ -55,6 +55,8 @@ namespace SimpleAccountingAppNew.Services.Navigation
         public const string ExportAudit = "export-audit";
         public const string AuditTrail = "audit-trail";
         public const string Employees = "employees";
+        public const string DocumentExpiries = "document-expiries";
+        public const string SupplierQuotes = "supplier-quotes";
         public const string Partners = "partners";
         public const string Users = "users";
         public const string Backup = "backup";
@@ -264,6 +266,15 @@ namespace SimpleAccountingAppNew.Services.Navigation
                 sidebarButton: "OfficeExpensesSidebarButton",
                 homeKey: "OfficeExpensesButton",
                 windowType: "SimpleAccountingAppNew.OfficeAccountsForm"),
+            // عروض الموردين (بند 13): مسجلة للبحث والرابط
+            // العميق وزر صفحة الموردين، بلا ظهور في الشريط
+            // حتى تبقى بنود الحسابات الأربعة كما في الصورة
+            // المعتمدة؛ أسعارها بصلاحية السجلات المالية.
+            Route(ShellRoutes.SupplierQuotes, "عروض الموردين", ShellGroups.Accounts, "⚖",
+                AppPermission.ViewFinancialRecords, ShellRouteKind.Hosted,
+                "عروض موردين مقارنة أسعار عرض مورد اعتماد", 6,
+                sidebar: false,
+                windowType: "SimpleAccountingAppNew.Views.SupplierQuotesWindow"),
 
             // ---------- التقارير ----------
             Route(ShellRoutes.ReportsCenter, "مركز التقارير", ShellGroups.Reports, "📈",
@@ -343,6 +354,12 @@ namespace SimpleAccountingAppNew.Services.Navigation
                 "ذكاء سؤال مساعد", 4,
                 sidebarButton: "AiSidebarButton",
                 homeKey: "AIChatButton"),
+            // مستندات الانتهاء (بند 11): بصلاحية العرض،
+            // ومستندات الموظفين داخلها بصلاحية مرفقاتهم.
+            Route(ShellRoutes.DocumentExpiries, "المستندات والانتهاءات", ShellGroups.Admin, "🪪",
+                AppPermission.View, ShellRouteKind.Hosted,
+                "مستندات انتهاء رخصة مكتب بطاقة ضريبية سجل تجاري نقابة سجل هندسي بطاقة موظف تجديد", 5,
+                windowType: "SimpleAccountingAppNew.Views.DocumentExpiriesWindow"),
 
             // ---------- الإعدادات ----------
             Route(ShellRoutes.Settings, "الإعدادات", ShellGroups.Settings, "⚙",

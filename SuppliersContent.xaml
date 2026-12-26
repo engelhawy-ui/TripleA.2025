@@ -89,6 +89,10 @@
                                     Click="DeleteSupplier_Click"
                                     Style="{StaticResource DangerButtonStyle}" Height="36" Width="100"/>
                         </StackPanel>
+                        <Button x:Name="SupplierQuotesButton" Content="عروض الموردين — مقارنة واعتماد"
+                                Click="SupplierQuotes_Click"
+                                Margin="0,8,0,0"
+                                Style="{StaticResource SecondaryButtonStyle}" Height="36"/>
                     </StackPanel>
 
                     <!-- DataGrid عرض الموردين -->

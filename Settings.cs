@@ -120,6 +120,14 @@ namespace SimpleAccountingAppNew
         // أقصى عمر مسموح لعهدة مفتوحة بالأيام قبل تنبيه التجاوز
         // (بند 19): الافتراضي 30 يومًا، قابل للتغيير من الإعدادات.
         public int CustodyMaxAgeDays { get; set; } = 30;
+
+        // مدد تنبيه انتهاء المستندات بالأيام (بند 11): افتراضي
+        // عام 30، وبطيئة الإجراءات (رخص مكتب/بطاقة ضريبية/
+        // سجل تجاري/نقابة/سجل هندسي) 60؛ قابلة للضبط من صفحة
+        // المستندات، ومدة كل سجل تتجاوزهما. غيابهما من ملف
+        // إعدادات قديم = الافتراضي دون كسر.
+        public int DocumentExpiryDefaultLeadDays { get; set; } = 30;
+        public int DocumentExpirySlowLeadDays { get; set; } = 60;
         public string CompanyLogo { get; set; } = string.Empty;
 
         // آخر حالة نافذة رئيسية (توريث عبر التنقل واستعادة عند بدء

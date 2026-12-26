@@ -103,6 +103,12 @@ namespace SimpleAccountingAppNew.Services.Navigation
                 ShellRoutes.Dashboard =>
                     ReportsAdmin(new DashboardPageContent()),
                 ShellRoutes.Employees => Employees(parameters),
+                ShellRoutes.DocumentExpiries => ReportsAdmin(
+                    new DocumentExpiriesContent(
+                        parameters.GetInt(ShellParameterKeys.DocumentId))),
+                ShellRoutes.SupplierQuotes => ReportsAdmin(
+                    new SupplierQuotesContent(
+                        parameters.GetInt(ShellParameterKeys.QuoteRequestId))),
                 ShellRoutes.Users =>
                     ReportsAdmin(new UserManagementPageContent()),
                 ShellRoutes.Backup =>
@@ -180,6 +186,8 @@ namespace SimpleAccountingAppNew.Services.Navigation
             MergeConflictsWindowContent conflicts =>
                 ReportsAdmin(conflicts),
             EmployeesPageContent employees => Employees(employees),
+            DocumentExpiriesContent documents => ReportsAdmin(documents),
+            SupplierQuotesContent quotes => ReportsAdmin(quotes),
             UserManagementPageContent users => ReportsAdmin(users),
             BackupRestoreWindowContent backup => ReportsAdmin(backup),
             SettingsPage settings => Settings(settings),
@@ -238,6 +246,8 @@ namespace SimpleAccountingAppNew.Services.Navigation
                 MergeConflictsWindowContent =>
                     ShellRoutes.MergeConflicts,
                 EmployeesPageContent => ShellRoutes.Employees,
+                DocumentExpiriesContent => ShellRoutes.DocumentExpiries,
+                SupplierQuotesContent => ShellRoutes.SupplierQuotes,
                 UserManagementPageContent => ShellRoutes.Users,
                 BackupRestoreWindowContent => ShellRoutes.Backup,
                 SettingsPage => ShellRoutes.Settings,

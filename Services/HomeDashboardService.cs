@@ -41,6 +41,8 @@ namespace SimpleAccountingAppNew.Services
         public const string GlobalSearch = "global-search";
         public const string Employees = "employees";
         public const string OfficeExpenses = "office-expenses";
+        public const string DocumentExpiries = "document-expiries";
+        public const string SupplierQuotes = "supplier-quotes";
 
         /// <summary>معاملات الربط العميق الموحدة (قيم نصية قابلة للتسلسل).</summary>
         public const string ParamClientId = "clientId";
@@ -52,6 +54,8 @@ namespace SimpleAccountingAppNew.Services
         public const string ParamInvoiceId = "invoiceId";
         public const string ParamEmployeeId = "employeeId";
         public const string ParamExpenseId = "expenseId";
+        public const string ParamDocumentId = "documentId";
+        public const string ParamQuoteRequestId = "quoteRequestId";
         public const string ParamIntent = "intent";
     }
 
@@ -479,6 +483,15 @@ namespace SimpleAccountingAppNew.Services
                 NotificationTargetKind.Employee => new(
                     HomeRouteKeys.Treasury, Param(HomeRouteKeys.ParamEmployeeId)),
                 NotificationTargetKind.Treasury => new(HomeRouteKeys.Treasury),
+                NotificationTargetKind.DocumentExpiry => new(
+                    HomeRouteKeys.DocumentExpiries,
+                    Param(HomeRouteKeys.ParamDocumentId)),
+                NotificationTargetKind.EmployeeDocumentExpiry => new(
+                    HomeRouteKeys.DocumentExpiries,
+                    Param(HomeRouteKeys.ParamDocumentId)),
+                NotificationTargetKind.SupplierQuoteRequest => new(
+                    HomeRouteKeys.SupplierQuotes,
+                    Param(HomeRouteKeys.ParamQuoteRequestId)),
                 NotificationTargetKind.WorkflowDashboard => new(
                     HomeRouteKeys.LicensesWorkflow),
                 _ => new(HomeRouteKeys.Contracts, Param(HomeRouteKeys.ParamContractId))

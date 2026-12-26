@@ -30,7 +30,9 @@ namespace SimpleAccountingAppNew.Services
         /// <summary>بند تسليم مانع مفتوح أو متأخر (بند 10) — لوحة صباح فقط، بلا مهمة تلقائية.</summary>
         Snag = 8,
         /// <summary>مقترح أمر تغيير بانتظار اعتماد العميل أو قربت صلاحيته تنتهي (بند 7).</summary>
-        ChangeOrderPending = 9
+        ChangeOrderPending = 9,
+        /// <summary>مستند مكتب/مهندس/موظف قرب ينتهي أو انتهى (بند 11).</summary>
+        DocumentExpiring = 10
     }
 
     /// <summary>
@@ -74,6 +76,7 @@ namespace SimpleAccountingAppNew.Services
             SmartAlertKind.SupplierDebtAged => "مديونية قديمة",
             SmartAlertKind.Snag => "ملاحظة تسليم",
             SmartAlertKind.ChangeOrderPending => "أمر تغيير معلّق",
+            SmartAlertKind.DocumentExpiring => "مستند ينتهي",
             _ => "تنبيه"
         };
 
@@ -133,6 +136,14 @@ namespace SimpleAccountingAppNew.Services
         string State, decimal Net, DateTime? IssuedAtUtc,
         DateTime? ProposalExpiresAt, bool HasConflictingApprovals);
 
+    /// <summary>
+    /// سجل مستند بانتهائه (بند 11) — بلا رقم مستند أصلًا في
+    /// المدخل فلا يتسرب لتنبيه أو ملخص؛ ومستند الموظف
+    /// بوجهة صلاحيتها مرفقات الموظفين.
+    /// </summary>
+    public sealed record DocumentExpiryAlertInput(
+        DocumentExpiry Document);
+
     /// <summary>عهدة مفتوحة تجاوزت المدة (بند 19) — الاسم للعرض، والربط بالمعرف.</summary>
     public sealed record CustodyOverdueInput(
         int? EmployeeId, string HolderName, decimal Balance,
@@ -169,7 +180,8 @@ namespace SimpleAccountingAppNew.Services
             IEnumerable<CustodyOverdueInput>? overdueCustodies = null,
             DebtAgingResult? debtAging = null,
             IEnumerable<SnagAlertInput>? snags = null,
-            IEnumerable<ChangeOrderAlertInput>? changeOrders = null)
+            IEnumerable<ChangeOrderAlertInput>? changeOrders = null,
+            IEnumerable<DocumentExpiryAlertInput>? documents = null)
         {
             var alerts = new List<SmartAlert>();
             var day = today.Date;
@@ -487,6 +499,49 @@ namespace SimpleAccountingAppNew.Services
                 });
             }
 
+            // 11) مستندات قربت تنتهي أو انتهت (بند 11): بمدة
+            //     تنبيه كل سجل، والمؤجل ساري التأجيل صامت حتى
+            //     تاريخه ثم يعود وحده، والمنتهي يبقى حتى
+            //     يُجدَّد أو يُغلق صراحة. بلا رقم مستند هنا.
+            foreach (var input in documents
+                         ?? Enumerable.Empty<DocumentExpiryAlertInput>())
+            {
+                var document = input.Document;
+                var priority = DocumentExpiryLogic.AlertPriority(
+                    document, day);
+                if (priority == null)
+                    continue;
+                int days = DocumentExpiryLogic.DaysRemaining(
+                    document.ExpiryDate, day)!.Value;
+                string owner = string.IsNullOrWhiteSpace(document.OwnerLabel)
+                    ? document.Title
+                    : $"{document.Title} — {document.OwnerLabel}";
+                var (title, detail) = days < 0
+                    ? ($"مستند منتهي: {owner}",
+                       $"انتهى {document.Kind} منذ {-days} يوم؛ جدّده أو أغلقه بسبب صريح من سجل المستندات.")
+                    : days == 0
+                        ? ($"مستند ينتهي اليوم: {owner}",
+                           $"تاريخ انتهاء {document.Kind} هو اليوم.")
+                        : ($"مستند قرب ينتهي: {owner}",
+                           $"يتبقى {days} يوم على انتهاء {document.Kind}.");
+                if (!string.IsNullOrWhiteSpace(document.ResponsibleUsername))
+                    detail += $" المسؤول: {document.ResponsibleUsername}.";
+                bool employeeDocument =
+                    DocumentExpiryKinds.IsEmployeeDocument(document.Kind)
+                    || document.EmployeeId.HasValue;
+                alerts.Add(new SmartAlert(
+                    SmartAlertKind.DocumentExpiring, priority.Value,
+                    title, detail,
+                    null, document.ExpiryDate!.Value.Date, "انتهاء المستند")
+                {
+                    Target = new NotificationTarget(
+                        employeeDocument
+                            ? NotificationTargetKind.EmployeeDocumentExpiry
+                            : NotificationTargetKind.DocumentExpiry,
+                        document.Id, "فتح سجل المستندات")
+                });
+            }
+
             // ترتيب العرض: الأولوية أولًا، ثم الأقرب تاريخًا (بلا تاريخ أخيرًا)، ثم الأكبر مبلغًا.
             return alerts
                 .OrderByDescending(a => a.Priority)
@@ -545,6 +600,7 @@ namespace SimpleAccountingAppNew.Services
             AppendGroup(sb, alerts, SmartAlertKind.SupplierDebtAged, "مديونية موردين قديمة", today);
             AppendGroup(sb, alerts, SmartAlertKind.Snag, "ملاحظات تسليم مانعة/متأخرة", today);
             AppendGroup(sb, alerts, SmartAlertKind.ChangeOrderPending, "مقترحات أوامر تغيير بانتظار الاعتماد", today);
+            AppendGroup(sb, alerts, SmartAlertKind.DocumentExpiring, "مستندات قربت تنتهي أو انتهت", today);
             return sb.ToString().TrimEnd();
         }
 
@@ -572,7 +628,8 @@ namespace SimpleAccountingAppNew.Services
             if (dated.Count > 0)
             {
                 if (kind is SmartAlertKind.ContractExpiring
-                        or SmartAlertKind.LicenseExpiring)
+                        or SmartAlertKind.LicenseExpiring
+                        or SmartAlertKind.DocumentExpiring)
                 {
                     reference = dated
                         .Where(a => a.DueDate!.Value.Date >= today.Date)
@@ -637,7 +694,35 @@ namespace SimpleAccountingAppNew.Services
                 LoadOverdueCustodies(context, today, maxCustodyDays),
                 LoadDebtAging(context, today),
                 LoadSnags(context),
-                LoadChangeOrders(context));
+                LoadChangeOrders(context),
+                LoadDocuments(context));
+        }
+
+        // مستندات الانتهاء السارية (بند 11): الباني يحسم
+        // التنبيه بمدة كل سجل وتأجيله؛ رقم المستند لا يُجمع
+        // هنا أصلًا حتى لا يصل لتنبيه أو ملخص.
+        private static List<DocumentExpiryAlertInput> LoadDocuments(
+            AppDbContext context)
+        {
+            return context.DocumentExpiries.AsNoTracking()
+                .Where(d => d.State == DocumentExpiryStates.Active
+                            && d.ExpiryDate.HasValue)
+                .Select(d => new DocumentExpiry
+                {
+                    Id = d.Id,
+                    Title = d.Title,
+                    Kind = d.Kind,
+                    OwnerLabel = d.OwnerLabel,
+                    EmployeeId = d.EmployeeId,
+                    ExpiryDate = d.ExpiryDate,
+                    AlertLeadDays = d.AlertLeadDays,
+                    ResponsibleUsername = d.ResponsibleUsername,
+                    State = d.State,
+                    SnoozedUntil = d.SnoozedUntil
+                })
+                .ToList()
+                .Select(d => new DocumentExpiryAlertInput(d))
+                .ToList();
         }
 
         // رخص صادرة (بند 18): كل LicenseDetail له انتهاء مكتوب أو

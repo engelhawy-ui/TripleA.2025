@@ -17,7 +17,13 @@ namespace SimpleAccountingAppNew.Services
         Employee,
         Supplier,
         Treasury,
-        WorkflowDashboard
+        WorkflowDashboard,
+        /// <summary>سجل مستند مكتب/مهندس (بند 11) — بصلاحية العرض.</summary>
+        DocumentExpiry,
+        /// <summary>مستند موظف (بند 11) — بصلاحية مرفقات الموظفين (قرار 6).</summary>
+        EmployeeDocumentExpiry,
+        /// <summary>طلب عروض موردين (بند 13) — بصلاحية السجلات المالية.</summary>
+        SupplierQuoteRequest
     }
 
     /// <summary>
@@ -47,6 +53,9 @@ namespace SimpleAccountingAppNew.Services
             NotificationTargetKind.Employee =>
                 AppPermission.ManageEmployees,
             NotificationTargetKind.SiteProject => AppPermission.Create,
+            NotificationTargetKind.DocumentExpiry => AppPermission.View,
+            NotificationTargetKind.EmployeeDocumentExpiry =>
+                AppPermission.ViewEmployeeAttachments,
             _ => AppPermission.ViewFinancialRecords
         };
 
