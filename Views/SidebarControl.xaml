@@ -106,6 +106,8 @@
                             ToolTip="استيراد وحساب كميات من ملفات AutoCAD"/>
 
                     <Separator Background="#334155" Margin="5,5"/>
+                    <Button x:Name="ShellReturnSidebarButton" Content="🗔 الشكل الجديد" Style="{StaticResource SidebarButtonStyle}" Click="ShellReturn_Click"
+                            ToolTip="العودة إلى شكل Shell الجديد بنفس الجلسة والصلاحيات"/>
                     <Button x:Name="LogoutSidebarButton" Content="🚪 تسجيل الخروج" Style="{StaticResource SidebarButtonStyle}" Click="Logout_Click" Foreground="#F87171"/>
                 </StackPanel>
             </ScrollViewer>

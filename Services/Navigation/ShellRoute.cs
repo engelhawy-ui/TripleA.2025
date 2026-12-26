@@ -24,10 +24,11 @@ namespace SimpleAccountingAppNew.Services.Navigation
         Hosted,
 
         /// <summary>
-        /// نافذة رئيسية قديمة لم تُحوَّل بعد: تُفتح نافذة واحدة
-        /// متعقَّبة عبر LegacyWindowAdapter دون كسر سلوكها،
-        /// وتتحول إلى Hosted بتغيير التصنيف والمصنع فقط عند
-        /// تحويل صفحتها في موجتها.
+        /// نافذة رئيسية لم يسلّم كاتبها محتوى مستضافًا بعد:
+        /// تُفتح نافذة واحدة متعقَّبة عبر LegacyWindowAdapter،
+        /// وسبب بقائها مكتوب في LegacyReason إلزاميًا، وتتحول
+        /// إلى Hosted بتغيير التصنيف والمصنع فقط عند تسليم
+        /// محتواها. الحوارات المركزة ليست من هذا النوع.
         /// </summary>
         LegacyWindow,
 
@@ -205,7 +206,8 @@ namespace SimpleAccountingAppNew.Services.Navigation
         string? LegacySidebarButton = null,
         string? LegacyHomeKey = null,
         string? LegacyWindowTypeName = null,
-        string? HelpKey = null)
+        string? HelpKey = null,
+        string? LegacyReason = null)
     {
         /// <summary>مفتاح المساعدة الفعلي: الصريح أو مفتاح الرئيسية القديم.</summary>
         public string? EffectiveHelpKey => HelpKey ?? LegacyHomeKey;

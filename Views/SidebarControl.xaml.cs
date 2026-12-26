@@ -524,6 +524,18 @@ namespace SimpleAccountingAppNew.Views
             WindowStateService.Navigate(Window.GetWindow(this), new UserManagementPage());
         }
 
+        /// <summary>
+        /// عودة من الشكل الكلاسيكي إلى Shell بنفس الجلسة
+        /// والصلاحيات، بحارس تغييرات النافذة الحالية مرة
+        /// واحدة وبلا نافذتين رئيسيتين معًا.
+        /// </summary>
+        private void ShellReturn_Click(object sender, RoutedEventArgs e)
+        {
+            Window? host = Window.GetWindow(this);
+            if (host != null)
+                Shell.ShellWindow.ReturnFromClassic(host);
+        }
+
         private void Logout_Click(object sender, RoutedEventArgs e)
         {
             if (SafeConfirm.Ask(Window.GetWindow(this),
