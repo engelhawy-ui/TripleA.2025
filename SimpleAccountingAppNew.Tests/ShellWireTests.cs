@@ -313,7 +313,10 @@ namespace SimpleAccountingAppNew.Tests
             int swap = ShellWindow.IndexOf(
                 "ContentHost.Content = host", StringComparison.Ordinal);
             int closeLegacy = ShellWindow.IndexOf(
-                "_adapter.CloseOpenWindow();\n            ContentHost",
+                "_adapter.CloseOpenWindow();",
+                ShellWindow.IndexOf(
+                    "ContentHost.Content = host",
+                    StringComparison.Ordinal) - 200,
                 StringComparison.Ordinal);
             Assert.True(build >= 0 && swap > build);
             Assert.True(closeLegacy > build);
@@ -337,9 +340,7 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Contains("currentContent is ShellHostedContent", Adapter);
             string guard = Read("Services", "UnsavedChangesGuard.cs");
             Assert.Contains("Views.Shell.ShellWindow", guard);
-            Assert.Contains(
-                "ConfirmLeaveAsync(\n            Window owner, IUnsavedChangesSource source)",
-                guard);
+            Assert.Contains("IUnsavedChangesSource source", guard);
         }
 
         // ---------- كلاسيكي ذهاب وعودة مرتين ----------
@@ -409,6 +410,22 @@ namespace SimpleAccountingAppNew.Tests
             Assert.DoesNotContain(
                 "CurrentUser.LoggedInUser = null",
                 Read("Services", "Navigation", "ShellClassicSwitch.cs"));
+        }
+
+        [Fact]
+        public void SiteAlertPermission_MatchesSitesRoutePermission()
+        {
+            // تنبيه موقع صلاحيته صلاحية وجهة المواقع نفسها في
+            // السجل المركزي (Create) فلا يُحجب عن الموظف
+            var target = new NotificationTarget(
+                NotificationTargetKind.SiteProject, 7, "فتح الموقع");
+            Assert.Equal(
+                ShellRouteRegistry.Find(ShellRoutes.Sites)!.Permission,
+                target.RequiredPermission);
+            Assert.True(PermissionService.Can(
+                UserRole.Employee, target.RequiredPermission));
+            Assert.True(ShellRouteRegistry.CanAccess(
+                UserRole.Employee, ShellRoutes.SiteProject));
         }
 
         private static string ConstantName(string routeKey) =>

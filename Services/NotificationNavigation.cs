@@ -35,14 +35,18 @@ namespace SimpleAccountingAppNew.Services
             Kind != NotificationTargetKind.WorkflowDashboard;
 
         /// <summary>
-        /// الصلاحية اللازمة لفتح الوجهة بنفس توزيع الرئيسية:
-        /// السجلات المالية لمن يملك ViewFinancialRecords،
-        /// والموظف له فحصه الخاص في الواجهة (إدارة أو مرفقات)
-        /// فيعيد هنا ManageEmployees كحد أدنى اسمي.
+        /// الصلاحية اللازمة لفتح الوجهة بنفس صلاحية وجهتها في
+        /// سجل Shell المركزي: المواقع بـCreate (فلا تُحجب
+        /// تنبيهاتها عن الموظف الذي يفتح المواقع أصلًا)،
+        /// والسجلات المالية بـViewFinancialRecords، والموظف
+        /// له فحصه الخاص في الواجهة (إدارة أو مرفقات) فيعيد
+        /// هنا ManageEmployees كحد أدنى اسمي.
         /// </summary>
         public AppPermission RequiredPermission => Kind switch
         {
-            NotificationTargetKind.Employee => AppPermission.ManageEmployees,
+            NotificationTargetKind.Employee =>
+                AppPermission.ManageEmployees,
+            NotificationTargetKind.SiteProject => AppPermission.Create,
             _ => AppPermission.ViewFinancialRecords
         };
 
