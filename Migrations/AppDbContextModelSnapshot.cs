@@ -8272,6 +8272,8 @@ modelBuilder.Entity("SimpleAccountingAppNew.Models.SupervisionContract", b =>
                         .IsRequired();
 
                     b.Navigation("Association");
+                });
+
             modelBuilder.Entity("SimpleAccountingAppNew.Models.SiteManagement.BoqLine", b =>
                 {
                     b.HasOne("SimpleAccountingAppNew.Models.SiteManagement.ContractorAgreement", "Agreement")

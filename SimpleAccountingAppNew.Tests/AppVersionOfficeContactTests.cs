@@ -7,17 +7,17 @@ using Xunit;
 namespace SimpleAccountingAppNew.Tests
 {
     /// <summary>
-    /// إصدار Shell ‏3.0.0 من مصدره الواحد (csproj) ويُعرض منه
+    /// إصدار Shell ‏3.1.0 من مصدره الواحد (csproj) ويُعرض منه
     /// في كل مكان، وبيانات التواصل من الإعدادات بلا اختراع
     /// وبلا فتح برنامج بريد إلا عند ضغط زر الرابط.
     /// </summary>
     public class AppVersionOfficeContactTests
     {
         [Fact]
-        public void AppVersion_IsThreeZeroZero()
+        public void AppVersion_IsThreeOneZero()
         {
-            Assert.Equal("3.0.0", AppVersion.Numeric);
-            Assert.Equal("v3.0.0", AppVersion.Display);
+            Assert.Equal("3.1.0", AppVersion.Numeric);
+            Assert.Equal("v3.1.0", AppVersion.Display);
         }
 
         [Theory]
@@ -46,7 +46,7 @@ namespace SimpleAccountingAppNew.Tests
             Assert.False(UpdateService.IsNewerVersion(
                 "v02.18.61", AppVersion.Numeric));
             Assert.False(UpdateService.IsNewerVersion(
-                "v3.0.0", AppVersion.Numeric));
+                "v3.1.0", AppVersion.Numeric));
         }
 
         [Fact]
@@ -55,7 +55,7 @@ namespace SimpleAccountingAppNew.Tests
             string root = FindRepoRoot();
             string csproj = File.ReadAllText(
                 Path.Combine(root, "SimpleAccountingAppNew.csproj"));
-            Assert.Contains("<Version>3.0.0</Version>", csproj);
+            Assert.Contains("<Version>3.1.0</Version>", csproj);
             Assert.Contains(
                 "<AssemblyVersion>$(Version).0</AssemblyVersion>", csproj);
             Assert.Contains(
@@ -153,7 +153,7 @@ namespace SimpleAccountingAppNew.Tests
             Assert.StartsWith(
                 "mailto:" + OfficeContact.SupportEmail, mailto);
             Assert.Contains(
-                Uri.EscapeDataString("v3.0.0"), mailto);
+                Uri.EscapeDataString("v3.1.0"), mailto);
         }
 
         [Fact]

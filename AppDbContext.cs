@@ -767,6 +767,8 @@ namespace SimpleAccountingAppNew
             modelBuilder.Entity<SupplierQuoteEvent>()
                 .HasOne(e => e.Request).WithMany()
                 .HasForeignKey(e => e.RequestId)
+                .OnDelete(DeleteBehavior.Restrict);
+
             // اتحاد الملاك: كود وحدة فريد داخل اتحاده، وسطر
             // واحد لكل وحدة في المطالبة، وحذف مقيد في كل
             // الاتجاهات حتى لا يضيع تاريخ مطالبات/سداد تبعًا
@@ -802,6 +804,8 @@ namespace SimpleAccountingAppNew
             modelBuilder.Entity<OwnersPayment>()
                 .HasOne(p => p.ChargeLine).WithMany(l => l.Payments)
                 .HasForeignKey(p => p.ChargeLineId)
+                .OnDelete(DeleteBehavior.Restrict);
+
             // مستخلصات مقاولين BOQ (بند 8): لا قيد فريد على
             // رقم المستخلص داخل الاتفاق (جهازان رقّما معًا =
             // لاحقة عرض لا رفض مزامنة)، لكن فاتورة المستخلص
