@@ -370,6 +370,37 @@ Write-ColorOutput Green "✓ بصمات SHA-256: المثبّت $installerHash"
 Write-ColorOutput Green "✓                 البيان $manifestHash"
 Write-ColorOutput Green "✓                 الجزئية $deltaHash"
 
+# ---------- 6ب. بيان الإصدار الموقّع (مرحلة أ، اختياري) ----------
+# إن ضُبط TRIPLEA_UPDATE_SIGNING_KEY على مسار ملف المفتاح الخاص
+# (خارج الريبو حتمًا) يُبنى release-descriptor.json ببصمات الأصول
+# الثلاثة ويُوقَّع Ed25519 بأداة tools/UpdateSigner، ويُنشر مع
+# توقيعه أصلين إضافيين. بلا المتغير: إصدار انتقالي غير موقّع
+# كاليوم تمامًا مع تحذير صريح — العميل المسلّح بالمفاتيح العامة
+# سيرفضه، فلا يُنشر غير موقّع بعد الإصدار الانتقالي المسلّح.
+# التفاصيل والمراسم: docs/UPDATE-SECURITY-PHASE-A.md
+$descriptorPath = Join-Path $releasesDir "release-descriptor.json"
+$descriptorSignaturePath = "$descriptorPath.sig"
+$signedRelease = $false
+if (-not [string]::IsNullOrWhiteSpace($env:TRIPLEA_UPDATE_SIGNING_KEY)) {
+    if (-not (Test-Path $env:TRIPLEA_UPDATE_SIGNING_KEY)) {
+        Write-ColorOutput Red "✗ توقف: TRIPLEA_UPDATE_SIGNING_KEY يشير لملف غير موجود."
+        exit 1
+    }
+    $descriptorMinVersion = if ([string]::IsNullOrWhiteSpace($env:TRIPLEA_UPDATE_MIN_VERSION)) { "v02.18.00" } else { $env:TRIPLEA_UPDATE_MIN_VERSION }
+    $descriptorDays = if ([string]::IsNullOrWhiteSpace($env:TRIPLEA_UPDATE_DESCRIPTOR_DAYS)) { "180" } else { $env:TRIPLEA_UPDATE_DESCRIPTOR_DAYS }
+    dotnet run --project (Join-Path $projectPath "tools\UpdateSigner") -- `
+        descriptor $DisplayVersion $descriptorMinVersion $descriptorDays `
+        $descriptorPath $installerPath $manifestPath $deltaZipPath
+    Assert-StepSucceeded "بناء بيان الإصدار (UpdateSigner descriptor)"
+    dotnet run --project (Join-Path $projectPath "tools\UpdateSigner") -- `
+        sign $env:TRIPLEA_UPDATE_SIGNING_KEY $descriptorPath $descriptorSignaturePath
+    Assert-StepSucceeded "توقيع بيان الإصدار (UpdateSigner sign)"
+    $signedRelease = $true
+    Write-ColorOutput Green "✓ بيان الإصدار موقّع: $descriptorPath + توقيعه"
+} else {
+    Write-ColorOutput Yellow "⚠ TRIPLEA_UPDATE_SIGNING_KEY غير مضبوط: إصدار انتقالي غير موقّع (الأصول الستة كالمعتاد)."
+}
+
 if ($SkipPublish) {
     Write-ColorOutput Yellow "وضع -SkipPublish: بُنيت الأصول في Releases\ ولم يُحفظ أو يُنشر شيء."
     exit 0
@@ -406,12 +437,16 @@ $releaseNotes = "الإصدار $DisplayVersion`n" +
     "SHA-256 (المثبّت): $installerHash`n" +
     "SHA-256 (manifest.json): $manifestHash`n" +
     "SHA-256 (الحزمة الجزئية): $deltaHash"
-gh release create $DisplayVersion $installerPath "$installerPath.sha256" `
-    $manifestPath "$manifestPath.sha256" $deltaZipPath "$deltaZipPath.sha256" `
+$releaseAssets = @($installerPath, "$installerPath.sha256",
+    $manifestPath, "$manifestPath.sha256", $deltaZipPath, "$deltaZipPath.sha256")
+if ($signedRelease) {
+    $releaseAssets += @($descriptorPath, $descriptorSignaturePath)
+}
+gh release create $DisplayVersion @releaseAssets `
     --repo ahmedalhawy3/TripleA-Releases `
     --title "TRIPLE.A $DisplayVersion" --notes $releaseNotes
 Assert-StepSucceeded "نشر الإصدار على TripleA-Releases (gh release create)" `
-    -Hint "تنبيه: الكود حُفظ ودُفع والأصول في Releases\؛ انشر الإصدار يدويًا بنفس الأصول الستة بدل إعادة السكربت كاملاً."
+    -Hint "تنبيه: الكود حُفظ ودُفع والأصول في Releases\؛ انشر الإصدار يدويًا بنفس الأصول بدل إعادة السكربت كاملاً."
 $latestTag = @(gh release view --repo ahmedalhawy3/TripleA-Releases `
     --json tagName --jq .tagName)
 Assert-StepSucceeded "التحقق من أحدث إصدار (gh release view)"

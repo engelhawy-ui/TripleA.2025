@@ -34,6 +34,11 @@
     <EmbeddedResource Remove="SimpleAccountingAppNew.Tests\**" />
     <None Remove="SimpleAccountingAppNew.Tests\**" />
     <Page Remove="SimpleAccountingAppNew.Tests\**" />
+    <!-- أداة توقيع الإصدارات مشروع مستقل لا يدخل بناء البرنامج -->
+    <Compile Remove="tools\**" />
+    <EmbeddedResource Remove="tools\**" />
+    <None Remove="tools\**" />
+    <Page Remove="tools\**" />
   </ItemGroup>
 
   <ItemGroup>
@@ -83,6 +88,10 @@
     </PackageReference>
     <PackageReference Include="Microsoft.Windows.Compatibility" Version="9.0.7" />
     <PackageReference Include="System.Text.Json" Version="9.0.8" />
+    <!-- Ed25519 لبيان الإصدار الموقّع (مرحلة أ): MIT، وكانت
+         تصل متعدية عبر iTextSharp أصلًا؛ التثبيت المباشر لنسخة
+         معروفة حتى لا يتغير محقق التوقيع بتغير تبعية غيرها -->
+    <PackageReference Include="BouncyCastle.Cryptography" Version="2.6.2" />
     <PackageReference Include="Google.Apis.Auth" Version="1.78.0" />
     <PackageReference Include="Google.Apis.Drive.v3" Version="1.78.0.4327" />
   </ItemGroup>

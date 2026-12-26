@@ -697,6 +697,14 @@ namespace SimpleAccountingAppNew.Services
                     || manifest == null)
                     throw new InvalidOperationException(parseError);
 
+                // عند تفعيل التوقيع: إعادة فحص بيان الإصدار
+                // الموقّع المرحلي لحظة التطبيق، وبصمة بيان
+                // الجزئي يجب أن تكون فيه (مرحلة أ)
+                if (!UpdateSignature.VerifyStagedDescriptor(
+                        stagingDir, versionTag, ManifestAssetName,
+                        manifestSha, out string descriptorError))
+                    throw new InvalidOperationException(descriptorError);
+
                 // إعادة حساب اللازم لحظة التطبيق: ما تغيّر محليًا
                 // بين التنزيل الآن يظهر هنا ولا يُستبدل أعمى.
                 List<ManifestFile> needed = SelectNeededFiles(
