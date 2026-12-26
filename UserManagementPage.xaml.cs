@@ -257,11 +257,11 @@ namespace SimpleAccountingAppNew
             }
             catch (DbUpdateException ex)
             {
-                MessageBox.Show($"حدث خطأ أثناء حفظ المستخدم: {ex.InnerException?.Message ?? ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(HostWindow, "حفظ المستخدم", ex.InnerException ?? ex);
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ غير متوقع: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(HostWindow, "حفظ المستخدم", ex.InnerException ?? ex);
             }
         }
 
@@ -329,7 +329,7 @@ namespace SimpleAccountingAppNew
                     }
                     catch (Exception ex)
                     {
-                        MessageBox.Show($"حدث خطأ أثناء حذف المستخدم: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                        ArabicError.Show(HostWindow, "حذف المستخدم", ex.InnerException ?? ex);
                     }
                 }
             }

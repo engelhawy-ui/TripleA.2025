@@ -347,7 +347,7 @@ namespace SimpleAccountingAppNew
                     }
                     catch (Exception ex)
                     {
-                        MessageBox.Show($"حدث خطأ أثناء تحميل صورة الشعار: {ex.Message}", "خطأ في الصورة", MessageBoxButton.OK, MessageBoxImage.Error);
+                        ArabicError.Show(HostWindow, "تحميل صورة الشعار", ex.InnerException ?? ex, "خطأ في الصورة");
                     }
                 }
             }
@@ -788,7 +788,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(HostWindow, "تغيير حالة الموظف", ex.InnerException ?? ex);
                 return;
             }
             MessageBox.Show(newStatus == EmployeeStatus.OnLeave
@@ -823,7 +823,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(HostWindow, "إعادة تفعيل الموظف", ex.InnerException ?? ex);
                 return;
             }
             MessageBox.Show("تمت إعادة تفعيل الموظف.", "تم", MessageBoxButton.OK, MessageBoxImage.Information);

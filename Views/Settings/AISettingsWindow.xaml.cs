@@ -83,7 +83,7 @@ namespace SimpleAccountingAppNew.Views.Settings
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"فشل حفظ المفتاح: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                Services.ArabicError.Show(HostWindow, "حفظ مفتاح المساعد الذكي", ex.InnerException ?? ex);
             }
         }
 
@@ -212,7 +212,7 @@ namespace SimpleAccountingAppNew.Views.Settings
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"فشل الاتصال: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                Services.ArabicError.Show(HostWindow, "اختبار اتصال المساعد الذكي", ex.InnerException ?? ex);
             }
             }
             finally

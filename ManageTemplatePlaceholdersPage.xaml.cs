@@ -390,7 +390,7 @@ namespace SimpleAccountingAppNew
             catch (Exception ex)
             {
                 _context.ChangeTracker.Clear();
-                MessageBox.Show($"تعذّر حفظ العنصر:\n{ex.Message}",
+                MessageBox.Show(ArabicError.Format("حفظ العنصر", ex.InnerException ?? ex),
                     "عناصر القوالب", MessageBoxButton.OK, MessageBoxImage.Error);
                 return;
             }
@@ -436,7 +436,7 @@ namespace SimpleAccountingAppNew
             catch (Exception ex)
             {
                 _context.ChangeTracker.Clear();
-                MessageBox.Show($"تعذّر حذف العنصر:\n{ex.Message}",
+                MessageBox.Show(ArabicError.Format("حذف العنصر", ex.InnerException ?? ex),
                     "عناصر القوالب", MessageBoxButton.OK, MessageBoxImage.Error);
                 return;
             }
@@ -475,7 +475,7 @@ namespace SimpleAccountingAppNew
             catch (Exception ex)
             {
                 _context.ChangeTracker.Clear();
-                MessageBox.Show($"تعذّر تغيير حالة العنصر:\n{ex.Message}",
+                MessageBox.Show(ArabicError.Format("تغيير حالة العنصر", ex.InnerException ?? ex),
                     "عناصر القوالب", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
@@ -507,7 +507,7 @@ namespace SimpleAccountingAppNew
             catch (Exception ex)
             {
                 _context.ChangeTracker.Clear();
-                MessageBox.Show($"تعذّرت استعادة الافتراضية:\n{ex.Message}",
+                MessageBox.Show(ArabicError.Format("استعادة العناصر الافتراضية", ex.InnerException ?? ex),
                     "عناصر القوالب", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }

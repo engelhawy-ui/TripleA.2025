@@ -1,4 +1,5 @@
 using System;
+using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Views;
 using System.IO;
 using System.Text.Json;
@@ -58,7 +59,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ أثناء فتح البريد الإلكتروني: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(HostWindow, "فتح البريد الإلكتروني", ex.InnerException ?? ex);
             }
         }
 

@@ -178,7 +178,7 @@ namespace SimpleAccountingAppNew
                     }
                     catch (Exception ex)
                     {
-                        MessageBox.Show($"حدث خطأ أثناء تحميل صورة الشعار: {ex.Message}", "خطأ في الصورة", MessageBoxButton.OK, MessageBoxImage.Error);
+                        ArabicError.Show(HostWindow, "تحميل صورة الشعار", ex.InnerException ?? ex, "خطأ في الصورة");
                         CompanyLogoImage.Source = null; // مسح الصورة في حالة الخطأ
                     }
                 }
@@ -259,7 +259,7 @@ namespace SimpleAccountingAppNew
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show($"حدث خطأ أثناء نسخ ملف اللوجو: {ex.Message}", "خطأ في نسخ الملف", MessageBoxButton.OK, MessageBoxImage.Error);
+                    ArabicError.Show(HostWindow, "نسخ ملف اللوجو", ex.InnerException ?? ex, "خطأ في نسخ الملف");
                 }
             }
         }
@@ -1165,7 +1165,7 @@ namespace SimpleAccountingAppNew
             {
                 checkingWindow.Close();
                 MessageBox.Show(
-                    $"حدث خطأ أثناء التحقق من التحديثات: {ex.Message}",
+                    ArabicError.Format("التحقق من التحديثات", ex.InnerException ?? ex),
                     "خطأ",
                     MessageBoxButton.OK,
                     MessageBoxImage.Error);
@@ -1512,7 +1512,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"فشل قطع الاتصال: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(HostWindow, "قطع الاتصال بحساب جوجل", ex.InnerException ?? ex);
             }
             finally
             {
