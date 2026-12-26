@@ -589,10 +589,6 @@ namespace SimpleAccountingAppNew
             }
         }
 
-
-
-
-
         private static T? FindVisualParent<T>(DependencyObject child) where T : DependencyObject
         {
             DependencyObject? parent = System.Windows.Media.VisualTreeHelper.GetParent(child);

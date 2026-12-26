@@ -315,10 +315,6 @@ namespace SimpleAccountingAppNew
             }
         }
 
-
-
-
-
         // دالة مساعدة للبحث عن العنصر الأب في شجرة الواجهة (Visual Tree)
         private static T? FindVisualParent<T>(DependencyObject child) where T : DependencyObject
         {

@@ -1538,8 +1538,6 @@ namespace SimpleAccountingAppNew
             // يمكن إضافة منطق تحديث هنا إذا لزم
         }
 
-
-
         private void ImportFromExcelButton_Click(object sender, RoutedEventArgs e)
         {
             if (IsViewerBlocked("لاستيراد العملاء")) return;

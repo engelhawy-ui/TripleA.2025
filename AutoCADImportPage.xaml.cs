@@ -1472,7 +1472,6 @@ namespace SimpleAccountingAppNew
             }
         }
 
-
     }
     /// <summary>
     /// بناء مستند مقايسة/سلة الكميات لنواة التصدير الموحدة: قيم مكتوبة

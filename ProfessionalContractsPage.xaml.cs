@@ -1051,8 +1051,6 @@ namespace SimpleAccountingAppNew
             return cleaned.Length == 0 ? "عقد" : cleaned;
         }
 
-
-
         public sealed class ProfessionalContractRow
         {
             public int ID { get; init; }

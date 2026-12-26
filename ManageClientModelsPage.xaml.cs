@@ -398,8 +398,6 @@ namespace SimpleAccountingAppNew
             e.Handled = !e.Text.All(c => char.IsDigit(c) || (c == '.' && !((TextBox)sender).Text.Contains('.', StringComparison.Ordinal)));
         }
 
-
-
         private void BackToSettingsButton_Click(object sender, RoutedEventArgs e)
         {
             // حارس رجوع كحارس الرئيسية: لا فقد صامت لتعديل نموذج
@@ -438,8 +436,6 @@ namespace SimpleAccountingAppNew
                 && SameArea(WaterTankAreaTextBox.Text, model.DefaultWaterTankArea)
                 && SameArea(FenceLengthTextBox.Text, model.DefaultFenceLength);
         }
-
-
 
         // دالة مساعدة للبحث عن العنصر الأب في شجرة الواجهة (Visual Tree)
         private static T? FindVisualParent<T>(DependencyObject child) where T : DependencyObject

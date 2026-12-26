@@ -330,11 +330,32 @@ namespace SimpleAccountingAppNew.Tests
             Assert.DoesNotContain("UnsavedChangesGuard", helper);
         }
 
+        // عقد Shell (W3): صفحات Manage* الثلاث محتوى مستضاف بلا
+        // رئيسية/خروج/سايدبار؛ الرئيسية من ترويسة الإعدادات أو
+        // سايدبار Shell، والرجوع للإعدادات باقٍ في الصفحة.
+        [Theory]
+        [InlineData("ManageEngineersPage")]
+        [InlineData("ManageLicenseCostsPage")]
+        [InlineData("ManageClientModelsPage")]
+        public void ManageSubpages_NoHomeExitSidebar_BackToSettingsStays(
+            string page)
+        {
+            string code = File.ReadAllText(
+                Path.Combine(RepoRoot(), page + ".xaml.cs"));
+            string xaml = File.ReadAllText(
+                Path.Combine(RepoRoot(), page + ".xaml"));
+            Assert.DoesNotContain("HomeButton_Click", code);
+            Assert.DoesNotContain("ExitButton_Click", code);
+            Assert.DoesNotContain("SettingsHomeNavigation.GoHome", code);
+            Assert.DoesNotContain("SidebarControl", xaml);
+            Assert.DoesNotContain("HomeButton_Click", xaml);
+            Assert.DoesNotContain("ExitButton_Click", xaml);
+            Assert.Contains("BackToSettingsButton_Click", xaml);
+            Assert.Contains("BackToSettingsButton_Click", code);
+        }
+
         [Theory]
         [InlineData("SettingsPage.xaml.cs")]
-        [InlineData("ManageEngineersPage.xaml.cs")]
-        [InlineData("ManageLicenseCostsPage.xaml.cs")]
-        [InlineData("ManageClientModelsPage.xaml.cs")]
         [InlineData("ManageTemplatePlaceholdersPage.xaml.cs")]
         public void SettingsAndSubpages_HomeUsesHostingAwareNavigation(
             string file)
@@ -353,12 +374,15 @@ namespace SimpleAccountingAppNew.Tests
         {
             string root = RepoRoot();
 
-            // حارسا الفرعية القائمان يسبقان الانتقال كما كانا
+            // حارسا الفرعية القائمان يسبقان الانتقال كما كانا:
+            // النماذج بلا زر رئيسية بعد Shell، فحارسها يسبق
+            // الرجوع للإعدادات نفسه (لا فقد صامت لتعديل نموذج)
             string models = ExtractMethod(File.ReadAllText(Path.Combine(
-                root, "ManageClientModelsPage.xaml.cs")), "HomeButton_Click");
-            Assert.True(models.IndexOf("IsFormUnchanged()",
+                root, "ManageClientModelsPage.xaml.cs")),
+                "BackToSettingsButton_Click");
+            Assert.True(models.IndexOf("ConfirmDiscardModelChanges()",
                             StringComparison.Ordinal)
-                        < models.IndexOf("SettingsHomeNavigation.GoHome",
+                        < models.IndexOf("FindVisualParent<SettingsPage>",
                             StringComparison.Ordinal));
             string placeholders = ExtractMethod(File.ReadAllText(Path.Combine(
                 root, "ManageTemplatePlaceholdersPage.xaml.cs")),
@@ -368,18 +392,24 @@ namespace SimpleAccountingAppNew.Tests
                         < placeholders.IndexOf("SettingsHomeNavigation.GoHome",
                             StringComparison.Ordinal));
 
-            // بلا حارس قائم لا يُضاف حارس جديد
+            // بلا حارس قائم لا يُضاف حارس جديد: رئيسية الإعدادات،
+            // ورجوع المهندسين/تكاليف التراخيص للإعدادات
+            string settingsHome = ExtractMethod(File.ReadAllText(
+                Path.Combine(root, "SettingsPage.xaml.cs")),
+                "HomeButton_Click");
+            Assert.DoesNotContain("غير محفوظة", settingsHome);
+            Assert.DoesNotContain("ConfirmDiscard", settingsHome);
             foreach (string file in new[]
                      {
-                         "SettingsPage.xaml.cs",
                          "ManageEngineersPage.xaml.cs",
                          "ManageLicenseCostsPage.xaml.cs"
                      })
             {
-                string home = ExtractMethod(File.ReadAllText(
-                    Path.Combine(root, file)), "HomeButton_Click");
-                Assert.DoesNotContain("غير محفوظة", home);
-                Assert.DoesNotContain("ConfirmDiscard", home);
+                string back = ExtractMethod(File.ReadAllText(
+                    Path.Combine(root, file)),
+                    "BackToSettingsButton_Click");
+                Assert.DoesNotContain("غير محفوظة", back);
+                Assert.DoesNotContain("ConfirmDiscard", back);
             }
 
             // حالتا الاستضافة نفسهما كما هما: إطار الرئيسية
