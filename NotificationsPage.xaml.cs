@@ -13,6 +13,7 @@ using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.Export;
+using SimpleAccountingAppNew.Views;
 using SimpleAccountingAppNew.Views.SiteManagement;
 using SimpleAccountingAppNew.Views.Workflow;
 
@@ -593,6 +594,12 @@ namespace SimpleAccountingAppNew
                     NotificationTargetKind.Employee => new EmployeesPage(target.Id),
                     NotificationTargetKind.Supplier => new SuppliersPage(target.Id),
                     NotificationTargetKind.Treasury => new TreasuryWindow(),
+                    NotificationTargetKind.DocumentExpiry =>
+                        new DocumentExpiriesWindow(target.Id),
+                    NotificationTargetKind.EmployeeDocumentExpiry =>
+                        new DocumentExpiriesWindow(target.Id),
+                    NotificationTargetKind.SupplierQuoteRequest =>
+                        new SupplierQuotesWindow(target.Id),
                     NotificationTargetKind.WorkflowDashboard => new WorkflowDashboard(),
                     _ => new HomePage()
                 };

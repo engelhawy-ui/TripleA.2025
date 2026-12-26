@@ -94,7 +94,14 @@ namespace SimpleAccountingAppNew.Services
             // وأحداثه باعتمادها الاستثنائي وتأكيد أتعابها في
             // سجل بند 6 — الثنائيات بحجمها لا بمحتواها أصلًا
             typeof(ChangeOrder), typeof(ChangeOrderLine),
-            typeof(ChangeOrderEvent)
+            typeof(ChangeOrderEvent),
+            // انتهاء المستندات (بند 11) وعروض الموردين
+            // (بند 13): السجل والطلب والعرض وسطوره وأحداثهما
+            // باعتمادها الذاتي في سجل بند 6؛ رقم المستند
+            // يُقنَّع كرقم البطاقة
+            typeof(DocumentExpiry), typeof(DocumentExpiryEvent),
+            typeof(SupplierQuoteRequest), typeof(SupplierQuote),
+            typeof(SupplierQuoteLine), typeof(SupplierQuoteEvent)
         };
 
         private static readonly Dictionary<Type, string> EntityLabels = new()
@@ -143,7 +150,13 @@ namespace SimpleAccountingAppNew.Services
             [typeof(SnagReportSignature)] = "مسح توقيع تقرير تسليم",
             [typeof(ChangeOrder)] = "أمر تغيير",
             [typeof(ChangeOrderLine)] = "بند أمر تغيير",
-            [typeof(ChangeOrderEvent)] = "حدث أمر تغيير"
+            [typeof(ChangeOrderEvent)] = "حدث أمر تغيير",
+            [typeof(DocumentExpiry)] = "سجل مستند",
+            [typeof(DocumentExpiryEvent)] = "حدث سجل مستند",
+            [typeof(SupplierQuoteRequest)] = "طلب عروض موردين",
+            [typeof(SupplierQuote)] = "عرض مورد",
+            [typeof(SupplierQuoteLine)] = "سطر عرض مورد",
+            [typeof(SupplierQuoteEvent)] = "حدث طلب عروض موردين"
         };
 
         public static bool IsAudited(Type type) => AuditedTypes.Contains(type);
@@ -172,7 +185,8 @@ namespace SimpleAccountingAppNew.Services
         private static bool IsMaskedField(string name) =>
             name.Contains("Phone", StringComparison.OrdinalIgnoreCase)
             || name.Contains("IDCard", StringComparison.OrdinalIgnoreCase)
-            || name.Contains("NationalId", StringComparison.OrdinalIgnoreCase);
+            || name.Contains("NationalId", StringComparison.OrdinalIgnoreCase)
+            || name.Equals("DocumentNumber", StringComparison.OrdinalIgnoreCase);
 
         private static bool IsMoneyField(string name, Type clrType)
         {

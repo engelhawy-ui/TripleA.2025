@@ -386,6 +386,16 @@ namespace SimpleAccountingAppNew
             WindowStateService.Navigate(Window.GetWindow(this), new HomePage());
         }
 
+        private void SupplierQuotes_Click(object sender, RoutedEventArgs e)
+        {
+            // عروض الموردين (بند 13): مستضافًا بمسار Shell،
+            // وكلاسيكيًا بنافذتها — بصلاحية السجلات المالية
+            if (RequestRoute("supplier-quotes"))
+                return;
+            WindowStateService.Navigate(Window.GetWindow(this),
+                new SimpleAccountingAppNew.Views.SupplierQuotesWindow());
+        }
+
         private void ExitButton_Click(object sender, RoutedEventArgs e)
         {
             if (SimpleAccountingAppNew.Services.SafeConfirm.Ask("هل أنت متأكد أنك تريد الخروج من التطبيق؟", "تأكيد الخروج", yesText: "نعم، الخروج"))

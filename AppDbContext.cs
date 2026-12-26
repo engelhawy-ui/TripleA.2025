@@ -179,6 +179,8 @@ namespace SimpleAccountingAppNew
                     SnagReport => "تقرير تسليم مولّد",
                     SnagReportSignature => "مسح توقيع تقرير تسليم",
                     ChangeOrderEvent => "حدث أمر تغيير",
+                    DocumentExpiryEvent => "حدث سجل مستند",
+                    SupplierQuoteEvent => "حدث طلب عروض موردين",
                     _ => null
                 };
                 if (what != null)
@@ -503,6 +505,18 @@ namespace SimpleAccountingAppNew
         public DbSet<ChangeOrderEvent> ChangeOrderEvents { get; set; }
         public DbSet<SiteAuditLog> SiteAuditLogs { get; set; }
 
+        // تنبيه انتهاء المستندات (بند 11): سجل مستندات المكتب/
+        // المهندس/الموظفين وأحداث GUID إلحاقية
+        public DbSet<DocumentExpiry> DocumentExpiries { get; set; }
+        public DbSet<DocumentExpiryEvent> DocumentExpiryEvents { get; set; }
+
+        // مقارنة عروض الموردين (بند 13): طلب وعروض وسطور
+        // وأحداث GUID إلحاقية — بلا أي أثر مالي
+        public DbSet<SupplierQuoteRequest> SupplierQuoteRequests { get; set; }
+        public DbSet<SupplierQuote> SupplierQuotes { get; set; }
+        public DbSet<SupplierQuoteLine> SupplierQuoteLines { get; set; }
+        public DbSet<SupplierQuoteEvent> SupplierQuoteEvents { get; set; }
+
         // سجل تدقيق تغييرات البيانات العام (بند 6)
         public DbSet<AuditEntry> AuditEntries { get; set; }
 
@@ -659,6 +673,76 @@ namespace SimpleAccountingAppNew
             modelBuilder.Entity<ChangeOrderEvent>()
                 .HasOne(e => e.ChangeOrder).WithMany()
                 .HasForeignKey(e => e.ChangeOrderId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // انتهاء المستندات (بند 11): حذف موظف/مهندس/سجل
+            // سابق مقيد حتى لا تضيع سلسلة تجديد أو بطاقة
+            // موظف تبعًا لحذف صف؛ والحدث لا يُحذف تبعًا لسجله.
+            modelBuilder.Entity<DocumentExpiry>()
+                .HasIndex(d => new { d.State, d.ExpiryDate });
+            modelBuilder.Entity<DocumentExpiry>()
+                .HasIndex(d => d.EmployeeId);
+            modelBuilder.Entity<DocumentExpiry>()
+                .HasOne(d => d.Employee).WithMany()
+                .HasForeignKey(d => d.EmployeeId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<DocumentExpiry>()
+                .HasOne(d => d.Engineer).WithMany()
+                .HasForeignKey(d => d.EngineerId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<DocumentExpiry>()
+                .HasOne(d => d.RenewedFrom).WithMany()
+                .HasForeignKey(d => d.RenewedFromId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<DocumentExpiryEvent>()
+                .HasIndex(e => new { e.DocumentExpiryId, e.OccurredAtUtc });
+            modelBuilder.Entity<DocumentExpiryEvent>()
+                .HasOne(e => e.DocumentExpiry).WithMany()
+                .HasForeignKey(e => e.DocumentExpiryId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // عروض الموردين (بند 13): حذف طلب/عرض/مورد مرتبط
+            // مقيد حتى لا يضيع قرار معتمد؛ والعرض المختار
+            // رابط مقيد لا يختفي تبعًا لحذف.
+            modelBuilder.Entity<SupplierQuoteRequest>()
+                .HasIndex(r => new { r.State, r.CreatedAtUtc });
+            modelBuilder.Entity<SupplierQuoteRequest>()
+                .HasOne(r => r.SiteProject).WithMany()
+                .HasForeignKey(r => r.SiteProjectId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<SupplierQuoteRequest>()
+                .HasOne(r => r.Client).WithMany()
+                .HasForeignKey(r => r.ClientId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<SupplierQuoteRequest>()
+                .HasOne(r => r.SelectedQuote).WithMany()
+                .HasForeignKey(r => r.SelectedQuoteId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<SupplierQuote>()
+                .HasIndex(q => new { q.RequestId, q.SupplierId });
+            modelBuilder.Entity<SupplierQuote>()
+                .HasOne(q => q.Request).WithMany(r => r.Quotes)
+                .HasForeignKey(q => q.RequestId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<SupplierQuote>()
+                .HasOne(q => q.Supplier).WithMany()
+                .HasForeignKey(q => q.SupplierId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<SupplierQuote>()
+                .HasOne(q => q.SupersedesQuote).WithMany()
+                .HasForeignKey(q => q.SupersedesQuoteId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<SupplierQuoteLine>()
+                .HasIndex(l => new { l.QuoteId, l.SortOrder });
+            modelBuilder.Entity<SupplierQuoteLine>()
+                .HasOne(l => l.Quote).WithMany(q => q.Lines)
+                .HasForeignKey(l => l.QuoteId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<SupplierQuoteEvent>()
+                .HasIndex(e => new { e.RequestId, e.OccurredAtUtc });
+            modelBuilder.Entity<SupplierQuoteEvent>()
+                .HasOne(e => e.Request).WithMany()
+                .HasForeignKey(e => e.RequestId)
                 .OnDelete(DeleteBehavior.Restrict);
 
             modelBuilder.Entity<User>()

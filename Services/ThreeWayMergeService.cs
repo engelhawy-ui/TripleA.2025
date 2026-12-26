@@ -135,7 +135,11 @@ namespace SimpleAccountingAppNew.Services
             {
                 AuditEntriesTable, "SiteNoteEvents",
                 "SnagReports", "SnagReportSignatures",
-                "ChangeOrderEvents"
+                "ChangeOrderEvents",
+                // بندا 11 و13: أحداث سجل المستندات وطلبات
+                // عروض الموردين إلحاقية كذلك — اعتمادان
+                // متزامنان يبقيان ظاهرين لا يُحسمان صامتًا
+                "DocumentExpiryEvents", "SupplierQuoteEvents"
             };
         private const string MigrationsHistoryTable = "__EFMigrationsHistory";
         private const string MigrationsLockTable = "__EFMigrationsLock";
@@ -188,6 +192,25 @@ namespace SimpleAccountingAppNew.Services
                 ["SiteNotes.ChangeOrderId"] = "ChangeOrders",
                 ["Transactions.ChangeOrderId"] = "ChangeOrders",
                 ["WorkflowSteps.AssignedTo"] = "Engineers",
+                // انتهاء المستندات (11): روابط معلنة FK أصلًا،
+                // وتُسجَّل هنا أيضًا حتى تُصلَح إعادة الترقيم
+                // في نسخ بلا قيد (قاعدة أقدم/مستعادة)
+                ["DocumentExpiries.EmployeeId"] = "Employees",
+                ["DocumentExpiries.EngineerId"] = "Engineers",
+                ["DocumentExpiries.RenewedFromId"] = "DocumentExpiries",
+                ["DocumentExpiryEvents.DocumentExpiryId"] = "DocumentExpiries",
+                // عروض الموردين (13): طلب وعرض وسطور وعرض
+                // مختار وإصدار سابق وحدث — كلها تُصلَح بعد
+                // إعادة ترقيم أي هدف
+                ["SupplierQuoteRequests.SiteProjectId"] = "SiteProjects",
+                ["SupplierQuoteRequests.ClientId"] = "Clients",
+                ["SupplierQuoteRequests.SelectedQuoteId"] = "SupplierQuotes",
+                ["SupplierQuotes.RequestId"] = "SupplierQuoteRequests",
+                ["SupplierQuotes.SupplierId"] = "SuppliersOrContractors",
+                ["SupplierQuotes.SupersedesQuoteId"] = "SupplierQuotes",
+                ["SupplierQuoteLines.QuoteId"] = "SupplierQuotes",
+                ["SupplierQuoteEvents.RequestId"] = "SupplierQuoteRequests",
+                ["SupplierQuoteEvents.QuoteId"] = "SupplierQuotes",
             };
 
         /// <summary>
@@ -263,7 +286,9 @@ namespace SimpleAccountingAppNew.Services
                 "UploadedByUserKey",
                 // مفاتيح مستخدمين لقطات تاريخية في بند 7
                 "IssuedByUserKey", "ApprovalRecordedByUserKey",
-                "FeeConfirmedByUserKey"
+                "FeeConfirmedByUserKey",
+                // مفاتيح مستخدمين لقطات تاريخية في بند 13
+                "DecidedByUserKey"
             };
 
         private sealed class ColumnMeta

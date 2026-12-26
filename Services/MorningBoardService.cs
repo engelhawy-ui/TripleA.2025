@@ -75,6 +75,10 @@ namespace SimpleAccountingAppNew.Services
         /// <summary>عقود انتهت حديثًا أو تنتهي خلال نافذة التنبيهات (30 يومًا).</summary>
         public int ExpiringContractsCount { get; init; }
         public int ExpiredContractsCount { get; init; }
+
+        /// <summary>مستندات قربت تنتهي/منتهية بتنبيه حي (بند 11).</summary>
+        public int ExpiringDocumentsCount { get; init; }
+        public int ExpiredDocumentsCount { get; init; }
         public int UpcomingContractsCount => ExpiringContractsCount - ExpiredContractsCount;
 
         /// <summary>أعمار مديونية الموردين 0-30/31-60/+60 (بند 19) —
@@ -189,6 +193,9 @@ namespace SimpleAccountingAppNew.Services
                 .Where(a => a.Kind == SmartAlertKind.LicenseStalled).ToList();
             var expiring = alerts
                 .Where(a => a.Kind == SmartAlertKind.ContractExpiring).ToList();
+            var expiringDocuments = alerts
+                .Where(a => a.Kind == SmartAlertKind.DocumentExpiring)
+                .ToList();
 
             return new MorningBoardSnapshot
             {
@@ -206,6 +213,9 @@ namespace SimpleAccountingAppNew.Services
                     a.Priority >= NotificationPriority.High),
                 ExpiringContractsCount = expiring.Count,
                 ExpiredContractsCount = expiring.Count(a =>
+                    a.DueDate.HasValue && a.DueDate.Value.Date < today.Date),
+                ExpiringDocumentsCount = expiringDocuments.Count,
+                ExpiredDocumentsCount = expiringDocuments.Count(a =>
                     a.DueDate.HasValue && a.DueDate.Value.Date < today.Date),
                 DebtAging = debtAging ?? new DebtAgingResult(
                     new AgingBucket(0, 0), new AgingBucket(0, 0),
