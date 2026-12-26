@@ -216,7 +216,7 @@ namespace SimpleAccountingAppNew
 
                 AttachPartnerFormDirtyTracking();
                 if (!IsHostedInShell && Window.GetWindow(this) is Window hostWindow)
-                    UnsavedChangesGuard.Register(hostWindow, Window.GetWindow(this));
+                    UnsavedChangesGuard.Register(hostWindow, this);
                 await LoadAllAsync();
                 _dirty.Arm();
                 if (_projectFilterId.HasValue)
