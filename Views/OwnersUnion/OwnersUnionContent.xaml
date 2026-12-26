@@ -5,7 +5,7 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="20">
             <TextBlock Text="اتحاد الملاك" FontSize="24" FontWeight="Bold" Foreground="#2C3E50"/>
-            <TextBlock Text="وحدات وأقساط ومسدد لكل وحدة وبيان فترة — وحدة مستقلة لا تغيّر حسابات العملاء ولا الخزينة."
+            <TextBlock Text="إدارة الاتحاد كخدمة مستمرة: وحدات وملاك، رسوم دورية وأقساط بمواعيد، مسدد ومتأخرات لكل وحدة، مصروفات الاتحاد ورصيد صندوقه، تنبيهات استحقاق وبيان فترة مطبوع — وحدة مستقلة لا تغيّر حسابات العملاء ولا الخزينة."
                        FontSize="13" Foreground="#5D6D7E" Margin="0,4,0,14" TextWrapping="Wrap"/>
 
             <!-- الاتحاد -->
@@ -35,6 +35,49 @@
                                 Background="#2471A3" Foreground="White" FontWeight="Bold"
                                 Click="SaveAssociation_Click"/>
                     </WrapPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- ملخص الإدارة المستمرة وتنبيهات الاستحقاق -->
+            <Border Background="White" CornerRadius="10" Padding="16" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="ملخص الاتحاد وتنبيهات الاستحقاق" FontSize="16" FontWeight="Bold" Foreground="#2C3E50" Margin="0,0,0,8"/>
+                    <TextBlock x:Name="SummaryText" FontSize="14" Foreground="#2C3E50"
+                               Margin="0,0,0,10" TextWrapping="Wrap"
+                               Text="اختر اتحادًا لعرض ملخصه."/>
+                    <TextBlock Text="أقساط متأخرة أو تستحق خلال 7 أيام (مشتقة حية — تختفي عند السداد)"
+                               FontSize="13" FontWeight="Bold" Foreground="#922B21" Margin="0,0,0,6"/>
+                    <DataGrid x:Name="DueAlertsGrid" AutoGenerateColumns="False" IsReadOnly="True" Height="170">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="الوحدة" Binding="{Binding UnitCode}" Width="90"/>
+                            <DataGridTextColumn Header="المالك" Binding="{Binding OwnerName}" Width="*"/>
+                            <DataGridTextColumn Header="المطالبة" Binding="{Binding ChargeTitle}" Width="180"/>
+                            <DataGridTextColumn Header="الفترة" Binding="{Binding PeriodLabel}" Width="110"/>
+                            <DataGridTextColumn Header="الاستحقاق" Binding="{Binding DueDate, StringFormat=yyyy-MM-dd}" Width="110"/>
+                            <DataGridTextColumn Header="المتبقي" Binding="{Binding Remaining, StringFormat=N2}" Width="120"/>
+                            <DataGridTextColumn Header="الحالة" Binding="{Binding StatusText}" Width="150"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </StackPanel>
+            </Border>
+
+            <!-- مواقف الوحدات: مسدد ومتأخرات -->
+            <Border Background="White" CornerRadius="10" Padding="16" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="موقف كل وحدة (مسدد ومتأخرات)" FontSize="16" FontWeight="Bold" Foreground="#2C3E50" Margin="0,0,0,8"/>
+                    <DataGrid x:Name="UnitBalancesGrid" AutoGenerateColumns="False" IsReadOnly="True" Height="200">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="الوحدة" Binding="{Binding UnitCode}" Width="80"/>
+                            <DataGridTextColumn Header="المالك" Binding="{Binding OwnerName}" Width="*"/>
+                            <DataGridTextColumn Header="إجمالي المطالبات" Binding="{Binding TotalCharged, StringFormat=N2}" Width="130"/>
+                            <DataGridTextColumn Header="المسدد" Binding="{Binding TotalPaid, StringFormat=N2}" Width="120"/>
+                            <DataGridTextColumn Header="المتبقي" Binding="{Binding Remaining, StringFormat=N2}" Width="120"/>
+                            <DataGridTextColumn Header="المتأخر" Binding="{Binding OverdueAmount, StringFormat=N2}" Width="120"/>
+                            <DataGridTextColumn Header="أقساط متأخرة" Binding="{Binding OverdueCount}" Width="100"/>
+                            <DataGridTextColumn Header="أقرب استحقاق" Binding="{Binding NextDueDate, StringFormat=yyyy-MM-dd}" Width="110"/>
+                            <DataGridTextColumn Header="مبلغه المتبقي" Binding="{Binding NextDueAmount, StringFormat=N2}" Width="120"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
                 </StackPanel>
             </Border>
 
@@ -70,6 +113,44 @@
                         <Button Content="وحدة جديدة" Height="32" Width="110" Margin="0,18,8,8" Click="NewUnit_Click"/>
                         <Button Content="حذف الوحدة" Height="32" Width="110" Margin="0,18,0,8"
                                 Background="#C0392B" Foreground="White" FontWeight="Bold" Click="DeleteUnit_Click"/>
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- خطط الرسوم الدورية -->
+            <Border Background="White" CornerRadius="10" Padding="16" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="خطط الرسوم الدورية (خدمة مستمرة)" FontSize="16" FontWeight="Bold" Foreground="#2C3E50" Margin="0,0,0,8"/>
+                    <TextBlock Text="كل خطة تولّد مطالبة كل فترة بمبلغها موزعًا على الوحدات المشاركة بأساسها. التوليد بضغطة صريحة وكل فترة مرة واحدة فقط."
+                               FontSize="12" Foreground="#5D6D7E" Margin="0,0,0,8" TextWrapping="Wrap"/>
+                    <DataGrid x:Name="FeePlansGrid" AutoGenerateColumns="False" IsReadOnly="True"
+                              Height="170" SelectionChanged="FeePlansGrid_SelectionChanged">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="الخطة" Binding="{Binding Title}" Width="*"/>
+                            <DataGridTextColumn Header="مبلغ الفترة" Binding="{Binding AmountPerPeriod, StringFormat=N2}" Width="120"/>
+                            <DataGridTextColumn Header="الدورية" Binding="{Binding Frequency}" Width="100"/>
+                            <DataGridTextColumn Header="أساس التوزيع" Binding="{Binding Basis}" Width="140"/>
+                            <DataGridTextColumn Header="أول استحقاق" Binding="{Binding FirstDueDate, StringFormat=yyyy-MM-dd}" Width="110"/>
+                            <DataGridTextColumn Header="الاستحقاق التالي" Binding="{Binding NextDueDate, StringFormat=yyyy-MM-dd}" Width="120"/>
+                            <DataGridTextColumn Header="فترات مولَّدة" Binding="{Binding GeneratedCount}" Width="100"/>
+                            <DataGridTextColumn Header="مستحق الآن" Binding="{Binding DueNowCount}" Width="90"/>
+                            <DataGridTextColumn Header="الحالة" Binding="{Binding ActiveText}" Width="80"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <WrapPanel Margin="0,12,0,0">
+                        <StackPanel Margin="0,0,10,8"><TextBlock Text="عنوان الخطة *"/><TextBox x:Name="PlanTitleBox" Width="220" Height="32" Padding="5"/></StackPanel>
+                        <StackPanel Margin="0,0,10,8"><TextBlock Text="مبلغ الفترة (جنيه) *"/><TextBox x:Name="PlanAmountBox" Width="140" Height="32" Padding="5"/></StackPanel>
+                        <StackPanel Margin="0,0,10,8"><TextBlock Text="الدورية"/><ComboBox x:Name="PlanFrequencyCombo" Width="130" Height="32"/></StackPanel>
+                        <StackPanel Margin="0,0,10,8"><TextBlock Text="أساس التوزيع"/><ComboBox x:Name="PlanBasisCombo" Width="170" Height="32"/></StackPanel>
+                        <StackPanel Margin="0,0,10,8"><TextBlock Text="أول استحقاق"/><DatePicker x:Name="PlanFirstDuePicker" Width="150" Height="32"/></StackPanel>
+                        <CheckBox x:Name="PlanActiveCheck" Content="نشطة" IsChecked="True" Margin="0,22,12,8"/>
+                        <Button Content="حفظ الخطة" Height="32" Width="120" Margin="0,18,8,8"
+                                Background="#27AE60" Foreground="White" FontWeight="Bold" Click="SaveFeePlan_Click"/>
+                        <Button Content="خطة جديدة" Height="32" Width="110" Margin="0,18,8,8" Click="NewFeePlan_Click"/>
+                        <Button Content="إصدار مستحق الخطة" Height="32" Width="160" Margin="0,18,8,8"
+                                Background="#2471A3" Foreground="White" FontWeight="Bold" Click="GeneratePlan_Click"/>
+                        <Button Content="إصدار كل المستحق" Height="32" Width="160" Margin="0,18,0,8"
+                                Background="#7D3C98" Foreground="White" FontWeight="Bold" Click="GenerateAll_Click"/>
                     </WrapPanel>
                 </StackPanel>
             </Border>
@@ -112,6 +193,38 @@
                                 Background="#27AE60" Foreground="White" FontWeight="Bold" Click="RecordPayment_Click"/>
                         <Button Content="إلغاء المطالبة" Height="32" Width="140" Margin="0,18,0,8"
                                 Background="#C0392B" Foreground="White" FontWeight="Bold" Click="CancelCharge_Click"/>
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- مصروفات الاتحاد -->
+            <Border Background="White" CornerRadius="10" Padding="16" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="مصروفات صندوق الاتحاد" FontSize="16" FontWeight="Bold" Foreground="#2C3E50" Margin="0,0,0,8"/>
+                    <TextBlock Text="مصروفات الاتحاد نفسه (صيانة/أسانسير/نظافة...) — رصيد الصندوق = محصّل الوحدات المسجل ناقص هذه المصروفات المسجلة. الإلغاء بسبب مكتوب والصف يبقى ظاهرًا."
+                               FontSize="12" Foreground="#5D6D7E" Margin="0,0,0,8" TextWrapping="Wrap"/>
+                    <DataGrid x:Name="ExpensesGrid" AutoGenerateColumns="False" IsReadOnly="True" Height="190">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="التاريخ" Binding="{Binding ExpenseDate, StringFormat=yyyy-MM-dd}" Width="110"/>
+                            <DataGridTextColumn Header="البند" Binding="{Binding Category}" Width="130"/>
+                            <DataGridTextColumn Header="المصروف" Binding="{Binding Title}" Width="*"/>
+                            <DataGridTextColumn Header="المبلغ" Binding="{Binding Amount, StringFormat=N2}" Width="120"/>
+                            <DataGridTextColumn Header="الطريقة" Binding="{Binding Method}" Width="110"/>
+                            <DataGridTextColumn Header="مرجع" Binding="{Binding Reference}" Width="120"/>
+                            <DataGridTextColumn Header="الحالة" Binding="{Binding Status}" Width="90"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <WrapPanel Margin="0,12,0,0">
+                        <StackPanel Margin="0,0,10,8"><TextBlock Text="البند *"/><ComboBox x:Name="ExpenseCategoryCombo" Width="160" Height="32" IsEditable="True"/></StackPanel>
+                        <StackPanel Margin="0,0,10,8"><TextBlock Text="عنوان/سبب المصروف *"/><TextBox x:Name="ExpenseTitleBox" Width="240" Height="32" Padding="5"/></StackPanel>
+                        <StackPanel Margin="0,0,10,8"><TextBlock Text="المبلغ (جنيه) *"/><TextBox x:Name="ExpenseAmountBox" Width="140" Height="32" Padding="5"/></StackPanel>
+                        <StackPanel Margin="0,0,10,8"><TextBlock Text="تاريخ الصرف"/><DatePicker x:Name="ExpenseDatePicker" Width="150" Height="32"/></StackPanel>
+                        <StackPanel Margin="0,0,10,8"><TextBlock Text="الطريقة"/><TextBox x:Name="ExpenseMethodBox" Width="130" Height="32" Padding="5"/></StackPanel>
+                        <StackPanel Margin="0,0,10,8"><TextBlock Text="مرجع فاتورة/إيصال"/><TextBox x:Name="ExpenseReferenceBox" Width="150" Height="32" Padding="5"/></StackPanel>
+                        <Button Content="تسجيل المصروف" Height="32" Width="150" Margin="0,18,8,8"
+                                Background="#B7950B" Foreground="White" FontWeight="Bold" Click="RecordExpense_Click"/>
+                        <Button Content="إلغاء المصروف المختار" Height="32" Width="180" Margin="0,18,0,8"
+                                Background="#C0392B" Foreground="White" FontWeight="Bold" Click="CancelExpense_Click"/>
                     </WrapPanel>
                 </StackPanel>
             </Border>

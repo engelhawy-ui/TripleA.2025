@@ -155,6 +155,7 @@ namespace SimpleAccountingAppNew.Services.Navigation
         public const string WorkflowId = "workflowId";
         public const string DocumentId = "documentId";
         public const string QuoteRequestId = "quoteRequestId";
+        public const string AssociationId = "associationId";
 
         /// <summary>نية إجراء عند الفتح (add مثلًا) تنفذها الصفحة المحوَّلة.</summary>
         public const string Intent = "intent";

@@ -11,6 +11,7 @@ using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using SimpleAccountingAppNew.Models;
+using SimpleAccountingAppNew.Models.OwnersUnion;
 using SimpleAccountingAppNew.Models.SiteManagement;
 
 namespace SimpleAccountingAppNew.Services
@@ -111,7 +112,15 @@ namespace SimpleAccountingAppNew.Services
             typeof(CertificateDeduction),
             typeof(ContractorCertificateInvoice),
             typeof(RetentionEvent), typeof(CertificateEvent),
-            typeof(CertificatePaymentAllocation)
+            typeof(CertificatePaymentAllocation),
+            // اتحاد الملاك إدارة مستمرة (ci/owners-service):
+            // اتحاد ووحدات وخطط رسوم ومطالبات وأسطرها وسدادات
+            // ومصروفات صندوق — مال ملاك يديره المكتب فكل تغيير
+            // فيه بسجل بند 6، وهاتف المالك يُقنَّع كغيره
+            typeof(OwnersAssociation), typeof(OwnersUnit),
+            typeof(OwnersFeePlan), typeof(OwnersCharge),
+            typeof(OwnersChargeLine), typeof(OwnersPayment),
+            typeof(OwnersExpense)
         };
 
         private static readonly Dictionary<Type, string> EntityLabels = new()
@@ -176,7 +185,14 @@ namespace SimpleAccountingAppNew.Services
             [typeof(RetentionEvent)] = "حدث سجل احتجاز",
             [typeof(CertificateEvent)] = "حدث مستخلص",
             [typeof(CertificatePaymentAllocation)] =
-                "تخصيص دفعة مستخلص"
+                "تخصيص دفعة مستخلص",
+            [typeof(OwnersAssociation)] = "اتحاد ملاك",
+            [typeof(OwnersUnit)] = "وحدة اتحاد ملاك",
+            [typeof(OwnersFeePlan)] = "خطة رسوم اتحاد ملاك",
+            [typeof(OwnersCharge)] = "مطالبة اتحاد ملاك",
+            [typeof(OwnersChargeLine)] = "نصيب وحدة في مطالبة اتحاد",
+            [typeof(OwnersPayment)] = "سداد وحدة اتحاد ملاك",
+            [typeof(OwnersExpense)] = "مصروف صندوق اتحاد ملاك"
         };
 
         public static bool IsAudited(Type type) => AuditedTypes.Contains(type);

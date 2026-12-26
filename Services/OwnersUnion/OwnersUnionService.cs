@@ -7,6 +7,38 @@ using SimpleAccountingAppNew.Models.OwnersUnion;
 
 namespace SimpleAccountingAppNew.Services.OwnersUnion
 {
+    /// <summary>نتيجة توليد فترات خطة رسوم: ما تولّد والاستحقاق التالي.</summary>
+    public sealed record OwnersGenerationResult(
+        int FeePlanId, string PlanTitle,
+        IReadOnlyList<OwnersCharge> CreatedCharges,
+        DateTime NextDueDate, bool HasMoreDue);
+
+    /// <summary>
+    /// نتيجة «إصدار المستحق» لاتحاد كله: خطط ولّدت وخطط تعذّر
+    /// توليدها برسالتها العربية — خطة معطوبة لا توقف الباقي
+    /// ولا تُبتلع صامتًا.
+    /// </summary>
+    public sealed record OwnersGenerateAllResult(
+        IReadOnlyList<OwnersGenerationResult> Generated,
+        IReadOnlyList<string> Errors)
+    {
+        public int CreatedCount =>
+            Generated.Sum(g => g.CreatedCharges.Count);
+    }
+
+    /// <summary>
+    /// خطة رسوم معروضة باستحقاقها التالي المشتق وعدد فتراتها
+    /// المستحقة الآن ولم تُولَّد — الشاشة لا تحسب مواعيد بنفسها.
+    /// </summary>
+    public sealed record OwnersFeePlanView(
+        int Id, string Title, decimal AmountPerPeriod, string Basis,
+        string Frequency, DateTime FirstDueDate, DateTime NextDueDate,
+        int GeneratedCount, int DueNowCount, bool IsActive,
+        string? Notes)
+    {
+        public string ActiveText => IsActive ? "نشطة" : "موقوفة";
+    }
+
     /// <summary>سطر مطالبة معروض: نصيب الوحدة ومسددها ومتبقيها وحالته.</summary>
     public sealed record OwnersLineView(
         int LineId, int ChargeId, string ChargeTitle, string? PeriodLabel,
@@ -161,12 +193,29 @@ namespace SimpleAccountingAppNew.Services.OwnersUnion
                 throw new OwnersUnionException(
                     "الاتحاد غير نشط — فعّله قبل إصدار مطالبات جديدة.");
             var units = await ListUnitsAsync(associationId);
+            var charge = BuildCharge(associationId, null, title,
+                periodLabel, totalAmount, basis, dueDate, units);
+            _context.OwnersCharges.Add(charge);
+            await _context.SaveChangesAsync();
+            return charge;
+        }
+
+        /// <summary>
+        /// بناء مطالبة موزعة مجمدة الأسطر دون حفظ — مسار واحد
+        /// للمطالبة اليدوية وفترة خطة الرسوم حتى لا ينحرف
+        /// التوزيع أو اللقطة بينهما.
+        /// </summary>
+        private static OwnersCharge BuildCharge(
+            int associationId, int? feePlanId, string title,
+            string? periodLabel, decimal totalAmount, string basis,
+            DateTime dueDate, IReadOnlyList<OwnersUnit> units)
+        {
             var shares = OwnersUnionLogic.Distribute(
                 totalAmount, basis, units);
-
-            var charge = new OwnersCharge
+            return new OwnersCharge
             {
                 AssociationId = associationId,
+                FeePlanId = feePlanId,
                 Title = title.Trim(),
                 PeriodLabel = string.IsNullOrWhiteSpace(periodLabel)
                     ? null : periodLabel.Trim(),
@@ -185,9 +234,6 @@ namespace SimpleAccountingAppNew.Services.OwnersUnion
                     Amount = s.Amount
                 }).ToList()
             };
-            _context.OwnersCharges.Add(charge);
-            await _context.SaveChangesAsync();
-            return charge;
         }
 
         /// <summary>
@@ -337,8 +383,335 @@ namespace SimpleAccountingAppNew.Services.OwnersUnion
                 ?? throw new OwnersUnionException("الاتحاد غير موجود.");
             var units = await ListUnitsAsync(associationId);
             var charges = await ListChargesAsync(associationId);
+            var expenses = await ListExpensesAsync(associationId);
             return OwnersUnionLogic.BuildStatement(
                 association, units, charges, from, to,
+                today ?? DateTime.Today, expenses);
+        }
+
+        // ---------- خطط الرسوم الدورية (خدمة مستمرة) ----------
+        public Task<List<OwnersFeePlan>> ListFeePlansAsync(
+            int associationId) =>
+            _context.OwnersFeePlans
+                .Where(f => f.AssociationId == associationId)
+                .OrderByDescending(f => f.IsActive)
+                .ThenBy(f => f.Title)
+                .ToListAsync();
+
+        /// <summary>خطط الاتحاد للعرض بمواعيدها المشتقة.</summary>
+        public async Task<List<OwnersFeePlanView>>
+            ListFeePlanViewsAsync(int associationId,
+                DateTime? today = null)
+        {
+            var day = today ?? DateTime.Today;
+            var plans = await ListFeePlansAsync(associationId);
+            return plans.Select(f => new OwnersFeePlanView(
+                f.Id, f.Title, f.AmountPerPeriod, f.Basis,
+                f.Frequency, f.FirstDueDate.Date,
+                OwnersUnionLogic.NextDueDate(f),
+                f.GeneratedCount,
+                f.IsActive
+                    ? OwnersUnionLogic.DueOccurrences(f, day).Count
+                    : 0,
+                f.IsActive, f.Notes)).ToList();
+        }
+
+        /// <summary>
+        /// حفظ خطة رسوم دورية. مبلغ/أساس/عنوان/تفعيل قابل
+        /// للتعديل ويسري على الفترات القادمة فقط؛ الدورية وأول
+        /// استحقاق بعد توليد فترات لا يتغيران (تغييرهما يعيد
+        /// ترقيم الماضي ويولّد فترات مكررة أو يقفز فترات) —
+        /// أوقف الخطة وافتح خطة جديدة بدلًا من ذلك. عدد
+        /// الفترات المولَّدة لا يُكتب من خارج التوليد أبدًا.
+        /// </summary>
+        public async Task<OwnersFeePlan> SaveFeePlanAsync(
+            OwnersFeePlan plan)
+        {
+            if (string.IsNullOrWhiteSpace(plan.Title))
+                throw new OwnersUnionException(
+                    "عنوان خطة الرسوم مطلوب (صيانة شهرية مثلًا).");
+            if (plan.AmountPerPeriod <= 0)
+                throw new OwnersUnionException(
+                    "مبلغ رسوم الفترة يجب أن يكون أكبر من صفر.");
+            if (!OwnersUnionConstants.Bases.Contains(plan.Basis))
+                throw new OwnersUnionException(
+                    "أساس توزيع الخطة يجب أن يكون «مساحة×معامل» أو «ثابت لكل وحدة».");
+            // يرمي برسالة عربية عند دورية غير معروفة
+            OwnersUnionLogic.FrequencyMonths(plan.Frequency);
+            var association = await _context.OwnersAssociations
+                .FindAsync(plan.AssociationId)
+                ?? throw new OwnersUnionException("الاتحاد غير موجود.");
+            plan.Title = plan.Title.Trim();
+            plan.AmountPerPeriod =
+                OwnersUnionLogic.RoundMoney(plan.AmountPerPeriod);
+            plan.FirstDueDate = plan.FirstDueDate.Date;
+
+            if (plan.Id == 0)
+            {
+                if (!association.IsActive)
+                    throw new OwnersUnionException(
+                        "الاتحاد غير نشط — فعّله قبل فتح خطط رسوم جديدة.");
+                plan.GeneratedCount = 0;
+                plan.SyncId ??= Guid.NewGuid().ToString();
+                plan.CreatedAtUtc = DateTime.UtcNow;
+                _context.OwnersFeePlans.Add(plan);
+            }
+            else
+            {
+                var existing = await _context.OwnersFeePlans
+                    .FindAsync(plan.Id)
+                    ?? throw new OwnersUnionException(
+                        "خطة الرسوم غير موجودة.");
+                if (existing.AssociationId != plan.AssociationId)
+                    throw new OwnersUnionException(
+                        "خطة الرسوم لا تُنقل بين الاتحادات.");
+                if (existing.GeneratedCount > 0
+                    && (existing.Frequency != plan.Frequency
+                        || existing.FirstDueDate.Date
+                            != plan.FirstDueDate))
+                    throw new OwnersUnionException(
+                        "الخطة ولّدت فترات فعلًا فلا تتغير دوريتها أو " +
+                        "أول استحقاقها حتى لا تتكرر فترة أو تُقفز؛ " +
+                        "أوقفها وافتح خطة جديدة بالمواعيد الصحيحة.");
+                existing.Title = plan.Title;
+                existing.AmountPerPeriod = plan.AmountPerPeriod;
+                existing.Basis = plan.Basis;
+                existing.Frequency = plan.Frequency;
+                existing.FirstDueDate = plan.FirstDueDate;
+                existing.IsActive = plan.IsActive;
+                existing.Notes = plan.Notes;
+                existing.UpdatedAtUtc = DateTime.UtcNow;
+                plan = existing;
+            }
+            await _context.SaveChangesAsync();
+            return plan;
+        }
+
+        /// <summary>
+        /// توليد فترات خطة مستحقة حتى تاريخ (اليوم افتراضيًا)
+        /// في حفظ واحد: كل فترة مطالبة موزعة على الوحدات
+        /// المشاركة وقت التوليد بأساس الخطة الحالي. فترة سبق
+        /// توليدها (حتى لو أُلغيت مطالبتها) لا تتولد ثانية —
+        /// الإلغاء قرار لا يُنقض صامتًا بإعادة إصدار، والقيد
+        /// الفريد (خطة+استحقاق) حارس أخير. خطة موقوفة أو
+        /// اتحاد غير نشط لا يولّد شيئًا.
+        /// </summary>
+        public async Task<OwnersGenerationResult>
+            GenerateDueChargesAsync(int feePlanId,
+                DateTime? upTo = null)
+        {
+            var plan = await _context.OwnersFeePlans
+                .FindAsync(feePlanId)
+                ?? throw new OwnersUnionException(
+                    "خطة الرسوم غير موجودة.");
+            var created = await BuildDueChargesAsync(
+                plan, upTo ?? DateTime.Today);
+            await _context.SaveChangesAsync();
+            return new OwnersGenerationResult(plan.Id, plan.Title,
+                created, OwnersUnionLogic.NextDueDate(plan),
+                OwnersUnionLogic.NextDueDate(plan)
+                    <= (upTo ?? DateTime.Today).Date);
+        }
+
+        /// <summary>
+        /// «إصدار المستحق الآن» لاتحاد: كل خططه النشطة، كل خطة
+        /// بحفظها المستقل حتى لا تُسقط خطة معطوبة (وحدة بمساحة
+        /// صفر مثلًا) توليد باقي الخطط؛ أخطاؤها تُجمع وتُعرض.
+        /// </summary>
+        public async Task<OwnersGenerateAllResult>
+            GenerateAllDueChargesAsync(int associationId,
+                DateTime? upTo = null)
+        {
+            var plans = await ListFeePlansAsync(associationId);
+            var generated = new List<OwnersGenerationResult>();
+            var errors = new List<string>();
+            foreach (var plan in plans.Where(f => f.IsActive))
+            {
+                try
+                {
+                    generated.Add(await GenerateDueChargesAsync(
+                        plan.Id, upTo));
+                }
+                catch (OwnersUnionException ex)
+                {
+                    // فشل خطة قد يترك كيانات مضافة بلا حفظ في
+                    // السياق؛ تُفصل حتى لا تُحفظ مع خطة تالية.
+                    foreach (var entry in _context.ChangeTracker
+                                 .Entries()
+                                 .Where(e => e.State
+                                     == EntityState.Added)
+                                 .ToList())
+                        entry.State = EntityState.Detached;
+                    errors.Add($"«{plan.Title}»: {ex.Message}");
+                }
+            }
+            return new OwnersGenerateAllResult(generated, errors);
+        }
+
+        private async Task<List<OwnersCharge>> BuildDueChargesAsync(
+            OwnersFeePlan plan, DateTime upTo)
+        {
+            if (!plan.IsActive)
+                throw new OwnersUnionException(
+                    $"خطة «{plan.Title}» موقوفة فلا تولّد فترات جديدة؛ فعّلها أولًا إن كان الإيقاف خطأ.");
+            var association = await _context.OwnersAssociations
+                .FindAsync(plan.AssociationId)
+                ?? throw new OwnersUnionException("الاتحاد غير موجود.");
+            if (!association.IsActive)
+                throw new OwnersUnionException(
+                    "الاتحاد غير نشط — فعّله قبل توليد مطالبات جديدة.");
+
+            var dueDates = OwnersUnionLogic.DueOccurrences(plan, upTo);
+            var created = new List<OwnersCharge>();
+            if (dueDates.Count == 0)
+                return created;
+            var units = await ListUnitsAsync(plan.AssociationId);
+            // فترات موجودة فعلًا لهذه الخطة (من جهاز آخر أو
+            // توليد سابق لم يتقدم عدّاده): لا إعادة توليد،
+            // والعدّاد يتقدم فوقها فقط.
+            var existingDates = (await _context.OwnersCharges
+                    .Where(c => c.FeePlanId == plan.Id)
+                    .Select(c => c.DueDate)
+                    .ToListAsync())
+                .Select(d => d.Date).ToHashSet();
+            foreach (var dueDate in dueDates)
+            {
+                if (!existingDates.Contains(dueDate))
+                {
+                    var charge = BuildCharge(plan.AssociationId,
+                        plan.Id, plan.Title,
+                        OwnersUnionLogic.PeriodLabelOf(dueDate),
+                        plan.AmountPerPeriod, plan.Basis, dueDate,
+                        units);
+                    _context.OwnersCharges.Add(charge);
+                    created.Add(charge);
+                }
+                plan.GeneratedCount++;
+            }
+            plan.UpdatedAtUtc = DateTime.UtcNow;
+            return created;
+        }
+
+        // ---------- مصروفات الاتحاد ----------
+        public Task<List<OwnersExpense>> ListExpensesAsync(
+            int associationId) =>
+            _context.OwnersExpenses
+                .Where(e => e.AssociationId == associationId)
+                .OrderByDescending(e => e.ExpenseDate)
+                .ThenByDescending(e => e.Id)
+                .ToListAsync();
+
+        /// <summary>
+        /// تسجيل مصروف صندوق الاتحاد. مبلغ موجب وتاريخ غير
+        /// مستقبلي وبند وعنوان صريحان — لا مصروف بلا سبب
+        /// مكتوب يدخل رصيد الصندوق.
+        /// </summary>
+        public async Task<OwnersExpense> RecordExpenseAsync(
+            int associationId, string category, string title,
+            decimal amount, DateTime expenseDate, string? method,
+            string? reference, string? notes)
+        {
+            if (string.IsNullOrWhiteSpace(category))
+                throw new OwnersUnionException("بند المصروف مطلوب.");
+            if (string.IsNullOrWhiteSpace(title))
+                throw new OwnersUnionException(
+                    "عنوان/سبب المصروف مطلوب ويُحفظ معه.");
+            if (amount <= 0)
+                throw new OwnersUnionException(
+                    "مبلغ المصروف يجب أن يكون أكبر من صفر.");
+            if (expenseDate.Date > DateTime.Today)
+                throw new OwnersUnionException(
+                    "تاريخ المصروف في المستقبل — صحّح التاريخ.");
+            _ = await _context.OwnersAssociations
+                    .FindAsync(associationId)
+                ?? throw new OwnersUnionException("الاتحاد غير موجود.");
+
+            var expense = new OwnersExpense
+            {
+                AssociationId = associationId,
+                Category = category.Trim(),
+                Title = title.Trim(),
+                Amount = OwnersUnionLogic.RoundMoney(amount),
+                ExpenseDate = expenseDate.Date,
+                Method = string.IsNullOrWhiteSpace(method)
+                    ? null : method.Trim(),
+                Reference = string.IsNullOrWhiteSpace(reference)
+                    ? null : reference.Trim(),
+                Notes = string.IsNullOrWhiteSpace(notes)
+                    ? null : notes.Trim(),
+                Status = OwnersUnionConstants.ExpenseRecorded,
+                RecordedByUser = CurrentUsername,
+                CreatedAtUtc = DateTime.UtcNow,
+                SyncId = Guid.NewGuid().ToString()
+            };
+            _context.OwnersExpenses.Add(expense);
+            await _context.SaveChangesAsync();
+            return expense;
+        }
+
+        /// <summary>
+        /// إلغاء مصروف بسبب مكتوب: الصف يبقى ظاهرًا خارج رصيد
+        /// الصندوق والبيان، فلا مصروف يختفي من التاريخ.
+        /// </summary>
+        public async Task CancelExpenseAsync(
+            int expenseId, string reason)
+        {
+            if (string.IsNullOrWhiteSpace(reason))
+                throw new OwnersUnionException(
+                    "سبب إلغاء المصروف مطلوب ويُحفظ معه.");
+            var expense = await _context.OwnersExpenses
+                    .FindAsync(expenseId)
+                ?? throw new OwnersUnionException(
+                    "المصروف غير موجود.");
+            if (expense.Status
+                == OwnersUnionConstants.ExpenseCancelled)
+                throw new OwnersUnionException("المصروف ملغي أصلًا.");
+            expense.Status = OwnersUnionConstants.ExpenseCancelled;
+            expense.CancelReason = reason.Trim();
+            expense.CancelledAtUtc = DateTime.UtcNow;
+            await _context.SaveChangesAsync();
+        }
+
+        // ---------- مواقف وتنبيهات وملخص ----------
+        /// <summary>موقف كل وحدة: مسددها ومتأخراتها وأقرب استحقاق.</summary>
+        public async Task<List<OwnersUnitBalance>> UnitBalancesAsync(
+            int associationId, DateTime? today = null)
+        {
+            var units = await ListUnitsAsync(associationId);
+            var charges = await ListChargesAsync(associationId);
+            return OwnersUnionLogic.BuildUnitBalances(
+                units, charges, today ?? DateTime.Today).ToList();
+        }
+
+        /// <summary>
+        /// تنبيهات استحقاق الاتحاد (متأخر وقريب) مشتقة حية —
+        /// نفس أرقام مواقف الوحدات والبيان، بلا جدول موازٍ.
+        /// </summary>
+        public async Task<List<OwnersDueAlert>> DueAlertsAsync(
+            int associationId, DateTime? today = null,
+            int upcomingDays = OwnersUnionLogic.DefaultUpcomingDays)
+        {
+            var association = await _context.OwnersAssociations
+                    .FindAsync(associationId)
+                ?? throw new OwnersUnionException("الاتحاد غير موجود.");
+            var charges = await ListChargesAsync(associationId);
+            return OwnersUnionLogic.BuildDueAlerts(
+                association, charges, today ?? DateTime.Today,
+                upcomingDays).ToList();
+        }
+
+        /// <summary>ملخص الاتحاد الكلي ورصيد صندوقه لشاشة الإدارة.</summary>
+        public async Task<OwnersAssociationSummary> SummaryAsync(
+            int associationId, DateTime? today = null)
+        {
+            var association = await _context.OwnersAssociations
+                    .FindAsync(associationId)
+                ?? throw new OwnersUnionException("الاتحاد غير موجود.");
+            var units = await ListUnitsAsync(associationId);
+            var charges = await ListChargesAsync(associationId);
+            var expenses = await ListExpensesAsync(associationId);
+            return OwnersUnionLogic.BuildSummary(
+                association, units, charges, expenses,
                 today ?? DateTime.Today);
         }
     }

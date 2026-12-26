@@ -2561,6 +2561,9 @@ namespace SimpleAccountingAppNew.Migrations
                     b.Property<DateTime>("DueDate")
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("FeePlanId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<DateTime>("IssuedAtUtc")
                         .HasColumnType("TEXT");
 
@@ -2592,6 +2595,9 @@ namespace SimpleAccountingAppNew.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("AssociationId", "DueDate");
+
+                    b.HasIndex("FeePlanId", "DueDate")
+                        .IsUnique();
 
                     b.ToTable("OwnersCharges");
                 });
@@ -2625,6 +2631,130 @@ namespace SimpleAccountingAppNew.Migrations
                     b.HasIndex("UnitId");
 
                     b.ToTable("OwnersChargeLines");
+                });
+
+            modelBuilder.Entity("SimpleAccountingAppNew.Models.OwnersUnion.OwnersExpense", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("AssociationId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("decimal(18, 2)");
+
+                    b.Property<string>("CancelReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("CancelledAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("ExpenseDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Method")
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RecordedByUser")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Reference")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SyncId")
+                        .HasMaxLength(36)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AssociationId", "ExpenseDate");
+
+                    b.ToTable("OwnersExpenses");
+                });
+
+            modelBuilder.Entity("SimpleAccountingAppNew.Models.OwnersUnion.OwnersFeePlan", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal>("AmountPerPeriod")
+                        .HasColumnType("decimal(18, 2)");
+
+                    b.Property<int>("AssociationId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Basis")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("FirstDueDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Frequency")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("GeneratedCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SyncId")
+                        .HasMaxLength(36)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AssociationId", "IsActive");
+
+                    b.ToTable("OwnersFeePlans");
                 });
 
             modelBuilder.Entity("SimpleAccountingAppNew.Models.OwnersUnion.OwnersPayment", b =>
@@ -8276,6 +8406,10 @@ modelBuilder.Entity("SimpleAccountingAppNew.Models.SupervisionContract", b =>
                 {
                     b.Navigation("Charges");
 
+                    b.Navigation("Expenses");
+
+                    b.Navigation("FeePlans");
+
                     b.Navigation("Units");
                 });
 
@@ -8287,7 +8421,14 @@ modelBuilder.Entity("SimpleAccountingAppNew.Models.SupervisionContract", b =>
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("SimpleAccountingAppNew.Models.OwnersUnion.OwnersFeePlan", "FeePlan")
+                        .WithMany("Charges")
+                        .HasForeignKey("FeePlanId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("Association");
+
+                    b.Navigation("FeePlan");
 
                     b.Navigation("Lines");
                 });
@@ -8311,6 +8452,30 @@ modelBuilder.Entity("SimpleAccountingAppNew.Models.SupervisionContract", b =>
                     b.Navigation("Payments");
 
                     b.Navigation("Unit");
+                });
+
+            modelBuilder.Entity("SimpleAccountingAppNew.Models.OwnersUnion.OwnersExpense", b =>
+                {
+                    b.HasOne("SimpleAccountingAppNew.Models.OwnersUnion.OwnersAssociation", "Association")
+                        .WithMany("Expenses")
+                        .HasForeignKey("AssociationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Association");
+                });
+
+            modelBuilder.Entity("SimpleAccountingAppNew.Models.OwnersUnion.OwnersFeePlan", b =>
+                {
+                    b.HasOne("SimpleAccountingAppNew.Models.OwnersUnion.OwnersAssociation", "Association")
+                        .WithMany("FeePlans")
+                        .HasForeignKey("AssociationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Association");
+
+                    b.Navigation("Charges");
                 });
 
             modelBuilder.Entity("SimpleAccountingAppNew.Models.OwnersUnion.OwnersPayment", b =>

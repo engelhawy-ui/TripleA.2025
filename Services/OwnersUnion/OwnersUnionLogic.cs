@@ -25,12 +25,65 @@ namespace SimpleAccountingAppNew.Services.OwnersUnion
         decimal TotalCharged, decimal TotalPaid, decimal Balance,
         decimal OverdueAmount, int OverdueCount);
 
-    /// <summary>بيان اتحاد لفترة جاهز للعرض والطباعة.</summary>
+    /// <summary>
+    /// بيان اتحاد لفترة جاهز للعرض والطباعة: مطالب/مسدد الفترة
+    /// لكل وحدة، ومصروفات الاتحاد في الفترة وسطورها، ورصيد
+    /// صندوقه الكلي (كل المحصّل المسجل − كل المصروفات
+    /// المسجلة) والمتأخر — أرقام مشتقة من سجلات صريحة فقط.
+    /// </summary>
     public sealed record OwnersStatement(
         string AssociationName, DateTime From, DateTime To,
         IReadOnlyList<OwnersStatementRow> Rows,
         decimal ChargedInPeriod, decimal PaidInPeriod,
-        decimal TotalBalance, decimal TotalOverdue);
+        decimal TotalBalance, decimal TotalOverdue,
+        decimal ExpensesInPeriod, decimal TotalExpenses,
+        decimal TotalCollected, decimal FundBalance,
+        IReadOnlyList<OwnersExpense> PeriodExpenses);
+
+    /// <summary>
+    /// تنبيه استحقاق واحد: متبقي وحدة على مطالبة متأخرة أو
+    /// قريبة الاستحقاق. مشتق حي من الأسطر والسدادات — يختفي
+    /// وحده عند السداد، فلا جدول تنبيهات ولا تكرار.
+    /// </summary>
+    public sealed record OwnersDueAlert(
+        int AssociationId, string AssociationName,
+        int ChargeId, string ChargeTitle, string? PeriodLabel,
+        DateTime DueDate, int UnitId, string UnitCode,
+        string? OwnerName, decimal Remaining,
+        bool IsOverdue, int DaysOverdue, int DaysUntilDue)
+    {
+        /// <summary>حالة التنبيه كما تُعرض في الشاشة.</summary>
+        public string StatusText => IsOverdue
+            ? $"متأخر منذ {DaysOverdue} يوم"
+            : DaysUntilDue == 0
+                ? "يستحق اليوم"
+                : $"يستحق بعد {DaysUntilDue} يوم";
+    }
+
+    /// <summary>
+    /// موقف وحدة واحدة الكلي: مطالبها ومسددها ومتبقيها
+    /// ومتأخرها وأقرب استحقاق قادم عليها بمبلغه.
+    /// </summary>
+    public sealed record OwnersUnitBalance(
+        int UnitId, string UnitCode, string? OwnerName,
+        decimal AreaSqm, decimal Coefficient, string Status,
+        decimal TotalCharged, decimal TotalPaid, decimal Remaining,
+        decimal OverdueAmount, int OverdueCount,
+        DateTime? NextDueDate, decimal NextDueAmount);
+
+    /// <summary>
+    /// ملخص اتحاد لإدارة مستمرة: مطالب/محصّل/متبقٍ/متأخر،
+    /// مصروفات ورصيد صندوق، وعدد الوحدات المشاركة. كل رقم
+    /// من سجل مسجل — الصندوق قد يسلب إن صرف الاتحاد قبل
+    /// التحصيل، ويُعرض كما هو بلا تجميل.
+    /// </summary>
+    public sealed record OwnersAssociationSummary(
+        int AssociationId, string AssociationName,
+        int UnitsCount, int ParticipatingUnitsCount,
+        decimal TotalCharged, decimal TotalCollected,
+        decimal TotalRemaining, decimal TotalOverdue,
+        int OverdueLinesCount, decimal TotalExpenses,
+        decimal FundBalance);
 
     /// <summary>
     /// منطق اتحاد الملاك النقي: توزيع مطالبة بأساس مساحة×معامل أو
@@ -146,7 +199,8 @@ namespace SimpleAccountingAppNew.Services.OwnersUnion
             OwnersAssociation association,
             IReadOnlyList<OwnersUnit> units,
             IReadOnlyList<OwnersCharge> charges,
-            DateTime from, DateTime to, DateTime today)
+            DateTime from, DateTime to, DateTime today,
+            IReadOnlyList<OwnersExpense>? expenses = null)
         {
             if (to.Date < from.Date)
                 throw new OwnersUnionException(
@@ -190,12 +244,225 @@ namespace SimpleAccountingAppNew.Services.OwnersUnion
                     RoundMoney(overdue.Sum()), overdue.Count));
             }
 
+            // مصروفات الاتحاد المسجلة فقط؛ الملغية خارج كل
+            // حساب وتبقى ظاهرة في شاشتها بسبب إلغائها.
+            var recorded = (expenses ?? Array.Empty<OwnersExpense>())
+                .Where(e => e.Status
+                    == OwnersUnionConstants.ExpenseRecorded)
+                .OrderBy(e => e.ExpenseDate).ThenBy(e => e.Id)
+                .ToList();
+            var periodExpenses = recorded
+                .Where(e => e.ExpenseDate.Date >= from.Date
+                            && e.ExpenseDate.Date <= to.Date)
+                .ToList();
+            decimal totalCollected =
+                RoundMoney(rows.Sum(r => r.TotalPaid));
+            decimal totalExpenses =
+                RoundMoney(recorded.Sum(e => e.Amount));
             return new OwnersStatement(
                 association.Name, from.Date, to.Date, rows,
                 RoundMoney(rows.Sum(r => r.ChargedInPeriod)),
                 RoundMoney(rows.Sum(r => r.PaidInPeriod)),
                 RoundMoney(rows.Sum(r => r.Balance)),
-                RoundMoney(rows.Sum(r => r.OverdueAmount)));
+                RoundMoney(rows.Sum(r => r.OverdueAmount)),
+                RoundMoney(periodExpenses.Sum(e => e.Amount)),
+                totalExpenses, totalCollected,
+                RoundMoney(totalCollected - totalExpenses),
+                periodExpenses);
+        }
+
+        // ---------- رسوم دورية: مواعيد الفترات ----------
+        /// <summary>مدة الدورية بالأشهر؛ دورية غير معروفة خطأ عربي.</summary>
+        public static int FrequencyMonths(string frequency) =>
+            frequency switch
+            {
+                OwnersUnionConstants.FrequencyMonthly => 1,
+                OwnersUnionConstants.FrequencyQuarterly => 3,
+                OwnersUnionConstants.FrequencySemiAnnual => 6,
+                OwnersUnionConstants.FrequencyAnnual => 12,
+                _ => throw new OwnersUnionException(
+                    $"دورية رسوم غير معروفة: {frequency}.")
+            };
+
+        /// <summary>
+        /// استحقاق الفترة رقم <paramref name="index"/> (0 = أول
+        /// فترة) مشتقًا من مرساة أول استحقاق: AddMonths من
+        /// المرساة كل مرة فيثبت يوم الشهر ولا ينحرف (31 يناير،
+        /// آخر فبراير، 31 مارس).
+        /// </summary>
+        public static DateTime OccurrenceDueDate(
+            DateTime firstDueDate, string frequency, int index)
+        {
+            if (index < 0)
+                throw new OwnersUnionException(
+                    "رقم فترة الرسوم لا يكون سالبًا.");
+            return firstDueDate.Date.AddMonths(
+                FrequencyMonths(frequency) * index);
+        }
+
+        /// <summary>الاستحقاق التالي لخطة بعد فتراتها المولَّدة.</summary>
+        public static DateTime NextDueDate(OwnersFeePlan plan) =>
+            OccurrenceDueDate(plan.FirstDueDate, plan.Frequency,
+                plan.GeneratedCount);
+
+        /// <summary>
+        /// سقف فترات تولَّد في ضغطة واحدة (5 سنوات شهرية): خطة
+        /// أول استحقاقها قديم جدًا لا تولّد مئات المطالبات
+        /// صامتًا؛ يُولَّد السقف ويبقى الباقي لضغطة تالية بعد
+        /// مراجعة ما تولّد.
+        /// </summary>
+        public const int MaxPeriodsPerGeneration = 60;
+
+        /// <summary>
+        /// مواعيد فترات الخطة المستحقة حتى تاريخ معين ولم
+        /// تُولَّد بعد، بترتيبها وبسقف الضغطة الواحدة.
+        /// </summary>
+        public static IReadOnlyList<DateTime> DueOccurrences(
+            OwnersFeePlan plan, DateTime upTo)
+        {
+            var due = new List<DateTime>();
+            for (int i = 0; i < MaxPeriodsPerGeneration; i++)
+            {
+                var date = OccurrenceDueDate(plan.FirstDueDate,
+                    plan.Frequency, plan.GeneratedCount + i);
+                if (date > upTo.Date) break;
+                due.Add(date);
+            }
+            return due;
+        }
+
+        /// <summary>وصف فترة عربي للطباعة (يناير 2027 مثلًا).</summary>
+        public static string PeriodLabelOf(DateTime dueDate)
+        {
+            string[] months =
+            {
+                "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
+                "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر",
+                "ديسمبر"
+            };
+            return $"{months[dueDate.Month - 1]} {dueDate.Year}";
+        }
+
+        // ---------- تنبيهات الاستحقاق ومواقف الوحدات ----------
+        /// <summary>نافذة «قرب يستحق» الافتراضية بالأيام.</summary>
+        public const int DefaultUpcomingDays = 7;
+
+        /// <summary>
+        /// تنبيهات استحقاق اتحاد: كل متبقٍّ على مطالبة صادرة
+        /// متأخرة أو تستحق خلال النافذة، مرتبًا المتأخر أولًا
+        /// ثم الأقرب استحقاقًا ثم كود الوحدة. سطر مسدد كليًا
+        /// أو مطالبة ملغاة لا تنبيه له أبدًا.
+        /// </summary>
+        public static IReadOnlyList<OwnersDueAlert> BuildDueAlerts(
+            OwnersAssociation association,
+            IReadOnlyList<OwnersCharge> charges,
+            DateTime today, int upcomingDays = DefaultUpcomingDays)
+        {
+            if (upcomingDays < 0)
+                throw new OwnersUnionException(
+                    "نافذة تنبيه الاستحقاق لا تكون سالبة.");
+            var day = today.Date;
+            var alerts = new List<OwnersDueAlert>();
+            foreach (var charge in charges.Where(c =>
+                         c.Status == OwnersUnionConstants.ChargeIssued))
+            {
+                int daysUntil = (charge.DueDate.Date - day).Days;
+                if (daysUntil > upcomingDays) continue;
+                foreach (var line in charge.Lines)
+                {
+                    decimal remaining = Remaining(line.Amount,
+                        line.Payments.Select(p => p.Amount));
+                    if (remaining <= 0) continue;
+                    alerts.Add(new OwnersDueAlert(
+                        association.Id, association.Name,
+                        charge.Id, charge.Title, charge.PeriodLabel,
+                        charge.DueDate.Date, line.UnitId,
+                        line.Unit?.UnitCode ?? string.Empty,
+                        line.Unit?.OwnerName, remaining,
+                        daysUntil < 0,
+                        daysUntil < 0 ? -daysUntil : 0,
+                        daysUntil > 0 ? daysUntil : 0));
+                }
+            }
+            return alerts
+                .OrderByDescending(a => a.IsOverdue)
+                .ThenBy(a => a.DueDate)
+                .ThenBy(a => a.UnitCode, StringComparer.Ordinal)
+                .ToList();
+        }
+
+        /// <summary>
+        /// موقف كل وحدة الكلي من مطالبات الاتحاد الصادرة:
+        /// مطالب ومسدد ومتبقٍ ومتأخر (مبلغ وعدد أقساط) وأقرب
+        /// استحقاق غير مسدد من اليوم فصاعدًا بمتبقيه.
+        /// </summary>
+        public static IReadOnlyList<OwnersUnitBalance> BuildUnitBalances(
+            IReadOnlyList<OwnersUnit> units,
+            IReadOnlyList<OwnersCharge> charges, DateTime today)
+        {
+            var issued = charges
+                .Where(c => c.Status == OwnersUnionConstants.ChargeIssued)
+                .ToList();
+            var result = new List<OwnersUnitBalance>();
+            foreach (var unit in units.OrderBy(
+                         u => u.UnitCode, StringComparer.Ordinal))
+            {
+                var lines = issued
+                    .SelectMany(c => c.Lines
+                        .Where(l => l.UnitId == unit.Id)
+                        .Select(l => (Charge: c, Line: l,
+                            Remaining: Remaining(l.Amount,
+                                l.Payments.Select(p => p.Amount)))))
+                    .ToList();
+                decimal charged = lines.Sum(x => x.Line.Amount);
+                decimal paid = lines.Sum(x =>
+                    x.Line.Payments.Sum(p => p.Amount));
+                var overdue = lines
+                    .Where(x => x.Charge.DueDate.Date < today.Date
+                                && x.Remaining > 0).ToList();
+                var next = lines
+                    .Where(x => x.Charge.DueDate.Date >= today.Date
+                                && x.Remaining > 0)
+                    .OrderBy(x => x.Charge.DueDate)
+                    .FirstOrDefault();
+                result.Add(new OwnersUnitBalance(
+                    unit.Id, unit.UnitCode, unit.OwnerName,
+                    unit.AreaSqm, unit.Coefficient, unit.Status,
+                    RoundMoney(charged), RoundMoney(paid),
+                    RoundMoney(charged - paid),
+                    RoundMoney(overdue.Sum(x => x.Remaining)),
+                    overdue.Count,
+                    next.Charge?.DueDate.Date,
+                    next.Charge == null ? 0m : next.Remaining));
+            }
+            return result;
+        }
+
+        /// <summary>ملخص اتحاد كلي من وحداته ومطالباته ومصروفاته.</summary>
+        public static OwnersAssociationSummary BuildSummary(
+            OwnersAssociation association,
+            IReadOnlyList<OwnersUnit> units,
+            IReadOnlyList<OwnersCharge> charges,
+            IReadOnlyList<OwnersExpense> expenses, DateTime today)
+        {
+            var balances = BuildUnitBalances(units, charges, today);
+            decimal collected =
+                RoundMoney(balances.Sum(b => b.TotalPaid));
+            decimal totalExpenses = RoundMoney(expenses
+                .Where(e => e.Status
+                    == OwnersUnionConstants.ExpenseRecorded)
+                .Sum(e => e.Amount));
+            return new OwnersAssociationSummary(
+                association.Id, association.Name,
+                units.Count,
+                units.Count(u => u.ParticipatesInCharges),
+                RoundMoney(balances.Sum(b => b.TotalCharged)),
+                collected,
+                RoundMoney(balances.Sum(b => b.Remaining)),
+                RoundMoney(balances.Sum(b => b.OverdueAmount)),
+                balances.Sum(b => b.OverdueCount),
+                totalExpenses,
+                RoundMoney(collected - totalExpenses));
         }
 
         /// <summary>
@@ -230,6 +497,29 @@ namespace SimpleAccountingAppNew.Services.OwnersUnion
                 $"مسدد الفترة {Money(statement.PaidInPeriod)} جنيه، " +
                 $"الرصيد الكلي {Money(statement.TotalBalance)} جنيه، " +
                 $"المتأخر {Money(statement.TotalOverdue)} جنيه.");
+            // مصروفات الاتحاد في الفترة سطرًا سطرًا كما سُجلت،
+            // ثم رصيد صندوقه: كل محصّله المسجل ناقص كل
+            // مصروفاته المسجلة (لا رصيد افتتاحي مخترع).
+            sb.AppendLine(new string('─', 72));
+            sb.AppendLine("مصروفات الاتحاد في الفترة:");
+            if (statement.PeriodExpenses.Count == 0)
+                sb.AppendLine("لا مصروفات مسجلة في هذه الفترة.");
+            foreach (var expense in statement.PeriodExpenses)
+            {
+                sb.AppendLine(
+                    $"{expense.ExpenseDate:yyyy-MM-dd} | " +
+                    $"{expense.Category} | {expense.Title} | " +
+                    $"{Money(expense.Amount)} جنيه" +
+                    (string.IsNullOrWhiteSpace(expense.Reference)
+                        ? ""
+                        : $" | مرجع {expense.Reference}"));
+            }
+            sb.AppendLine(
+                $"مصروفات الفترة {Money(statement.ExpensesInPeriod)} جنيه، " +
+                $"إجمالي المصروفات {Money(statement.TotalExpenses)} جنيه، " +
+                $"إجمالي المحصّل من الوحدات {Money(statement.TotalCollected)} جنيه، " +
+                $"رصيد صندوق الاتحاد (محصّل − مصروفات) " +
+                $"{Money(statement.FundBalance)} جنيه.");
             return sb.ToString();
         }
     }

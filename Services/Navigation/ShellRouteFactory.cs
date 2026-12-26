@@ -85,7 +85,7 @@ namespace SimpleAccountingAppNew.Services.Navigation
                 ShellRoutes.OfficeExpenses => OfficeExpenses(parameters),
                 ShellRoutes.TreasuryHistory => TreasuryHistory(),
                 ShellRoutes.Partners => Partners(parameters),
-                ShellRoutes.OwnersUnion => OwnersUnion(),
+                ShellRoutes.OwnersUnion => OwnersUnion(parameters),
 
                 // W6 — التقارير والإدارة والإعدادات
                 ShellRoutes.ReportsCenter =>
@@ -551,12 +551,22 @@ namespace SimpleAccountingAppNew.Services.Navigation
         }
 
         private static ShellHostedContent OwnersUnion(
-            OwnersUnionContent? existing = null)
+            NavigationParameters parameters)
         {
-            OwnersUnionContent content = existing ?? new OwnersUnionContent();
+            var content = new OwnersUnionContent();
+            int? associationId =
+                parameters.GetInt(ShellParameterKeys.AssociationId);
             return new ShellHostedContent(content,
-                refresh: () => content.RefreshAsync(),
+                refresh: () => content.RefreshAsync(associationId),
                 cleanup: content.DisposeContent);
+        }
+
+        private static ShellHostedContent OwnersUnion(
+            OwnersUnionContent existing)
+        {
+            return new ShellHostedContent(existing,
+                refresh: () => existing.RefreshAsync(),
+                cleanup: existing.DisposeContent);
         }
 
         // W6 (عقد docs/shell-w6-wire-contract.md §4):

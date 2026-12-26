@@ -601,6 +601,9 @@ namespace SimpleAccountingAppNew
                     NotificationTargetKind.SupplierQuoteRequest =>
                         new SupplierQuotesWindow(target.Id),
                     NotificationTargetKind.WorkflowDashboard => new WorkflowDashboard(),
+                    NotificationTargetKind.OwnersAssociation =>
+                        Views.OwnersUnion.OwnersUnionContent
+                            .CreateWindow(target.Id),
                     _ => new HomePage()
                 };
                 WindowStateService.Navigate(owner, destination);
