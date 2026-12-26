@@ -4,8 +4,11 @@
 // التنقل والهيكل لا يعرفانها. كل وجهة حوّلها كاتبها (W2–W6)
 // تُستضاف هنا بمحتواها الحقيقي ومعاملات رابطها العميق ونيّتها،
 // بعقد صريح مكتوب النوع في ShellHostedContent — لا انعكاس.
-// الباقي LegacyWindow أربع وجهات فقط لم يسلّم كاتبها محتوى
-// مستضافًا بعد، وسبب كل واحدة في سجلها (LegacyReason).
+// الباقي LegacyWindow وجهة واحدة فقط (لوحة المعلومات) لم
+// يسلّم كاتبها محتوى مستضافًا بعد، وسببها في سجلها
+// (LegacyReason). التدفق النقدي وسجلا التدقيق مستضافة
+// بمحتوى W6 المستخرج (CashFlowForecastWindowContent /
+// ExportAuditWindowContent / AuditTrailWindowContent).
 using System;
 using System.Threading.Tasks;
 using System.Windows;
@@ -36,10 +39,11 @@ namespace SimpleAccountingAppNew.Services.Navigation
                 ShellRoutes.Notifications => WrapPage(new NotificationsPage(),
                     page => page.RefreshAsync()),
                 ShellRoutes.Todo => Todo(),
-                ShellRoutes.Contracts => Wrap(new ProfessionalContractsPage(
-                    parameters.GetInt(ShellParameterKeys.ContractId),
-                    ParseContractSource(parameters),
-                    parameters.GetInt(ShellParameterKeys.ClientId))),
+                ShellRoutes.Contracts => Contracts(
+                    new ProfessionalContractsPage(
+                        parameters.GetInt(ShellParameterKeys.ContractId),
+                        ParseContractSource(parameters),
+                        parameters.GetInt(ShellParameterKeys.ClientId))),
 
                 // W3 — العملاء
                 ShellRoutes.Clients => Clients(parameters),
@@ -49,12 +53,18 @@ namespace SimpleAccountingAppNew.Services.Navigation
                         parameters.GetInt(ShellParameterKeys.ClientId)
                         ?? throw new InvalidOperationException(
                             "ملفات Excel تحتاج عميلًا محددًا."))),
-                ShellRoutes.MaterialPrices => Wrap(new MaterialPricesPage()),
-                ShellRoutes.ManageEngineers => Wrap(new ManageEngineersPage()),
-                ShellRoutes.ManageLicenseCosts =>
-                    Wrap(new ManageLicenseCostsPage()),
-                ShellRoutes.ManageClientModels =>
-                    Wrap(new ManageClientModelsPage()),
+                ShellRoutes.MaterialPrices => ReportsAdminPage(
+                    new MaterialPricesPage(),
+                    page => page.IsShellHosted = true),
+                ShellRoutes.ManageEngineers => ReportsAdminPage(
+                    new ManageEngineersPage(),
+                    page => page.IsShellHosted = true),
+                ShellRoutes.ManageLicenseCosts => ReportsAdminPage(
+                    new ManageLicenseCostsPage(),
+                    page => page.IsShellHosted = true),
+                ShellRoutes.ManageClientModels => ReportsAdminPage(
+                    new ManageClientModelsPage(),
+                    page => page.IsShellHosted = true),
                 ShellRoutes.AutoCadImport => Wrap(new AutoCADImportPage()),
 
                 // W4 — المواقع والمعاملات
@@ -85,15 +95,25 @@ namespace SimpleAccountingAppNew.Services.Navigation
                     ReportsAdmin(new CustomReportWindowContent()),
                 ShellRoutes.TreasuryReports =>
                     ReportsAdmin(new TreasuryReportsPageContent()),
+                ShellRoutes.CashFlowForecast =>
+                    ReportsAdmin(new CashFlowForecastWindowContent()),
+                ShellRoutes.ExportAudit =>
+                    ReportsAdmin(new ExportAuditWindowContent()),
+                ShellRoutes.AuditTrail =>
+                    ReportsAdmin(new AuditTrailWindowContent()),
                 ShellRoutes.Employees => Employees(parameters),
                 ShellRoutes.Users =>
                     ReportsAdmin(new UserManagementPageContent()),
                 ShellRoutes.Backup =>
                     ReportsAdmin(new BackupRestoreWindowContent()),
                 ShellRoutes.Settings => Settings(parameters),
-                ShellRoutes.AiChat => AiChat(),
+                ShellRoutes.AiChat => ReportsAdminPage(
+                    new AIChatPage(),
+                    page => page.IsShellHosted = true),
                 ShellRoutes.ManageTemplatePlaceholders =>
-                    TemplatePlaceholders(),
+                    ReportsAdminPage(
+                        new ManageTemplatePlaceholdersPage(),
+                        page => page.IsShellHosted = true),
                 _ => throw new InvalidOperationException(
                     $"المسار {route.Key} ليس محتوى مستضافًا.")
             };
@@ -109,14 +129,18 @@ namespace SimpleAccountingAppNew.Services.Navigation
             HomeContentControl home => Home(home),
             NotificationsPage page => WrapPage(page, p => p.RefreshAsync()),
             TodoPage todo => Todo(todo),
-            ProfessionalContractsPage contracts => Wrap(contracts),
+            ProfessionalContractsPage contracts => Contracts(contracts),
             ClientsPageContent clients => Clients(clients),
             ClientsSummaryPageContent balances => ClientBalances(balances),
             ExcelFilesPageContent files => ReportsAdmin(files),
-            MaterialPricesPage page => Wrap(page),
-            ManageEngineersPage page => Wrap(page),
-            ManageLicenseCostsPage page => Wrap(page),
-            ManageClientModelsPage page => Wrap(page),
+            MaterialPricesPage page => ReportsAdminPage(
+                page, p => p.IsShellHosted = true),
+            ManageEngineersPage page => ReportsAdminPage(
+                page, p => p.IsShellHosted = true),
+            ManageLicenseCostsPage page => ReportsAdminPage(
+                page, p => p.IsShellHosted = true),
+            ManageClientModelsPage page => ReportsAdminPage(
+                page, p => p.IsShellHosted = true),
             AutoCADImportPage page => Wrap(page),
             SiteManagementContent sites => Sites(sites),
             SiteProjectDetailsContent project => SiteProject(project),
@@ -139,13 +163,27 @@ namespace SimpleAccountingAppNew.Services.Navigation
             CustomReportWindowContent custom => ReportsAdmin(custom),
             TreasuryReportsPageContent treasuryReports =>
                 ReportsAdmin(treasuryReports),
+            CashFlowForecastWindowContent cashFlow =>
+                ReportsAdmin(cashFlow),
+            ExportAuditWindowContent exportAudit =>
+                ReportsAdmin(exportAudit),
+            AuditTrailWindowContent auditTrail =>
+                ReportsAdmin(auditTrail),
+            HelpWindowContent help => ReportsAdmin(help),
+            AboutWindowContent about => ReportsAdmin(about),
+            AISettingsWindowContent aiSettings =>
+                ReportsAdmin(aiSettings),
+            MergeConflictsWindowContent conflicts =>
+                ReportsAdmin(conflicts),
             EmployeesPageContent employees => Employees(employees),
             UserManagementPageContent users => ReportsAdmin(users),
             BackupRestoreWindowContent backup => ReportsAdmin(backup),
             SettingsPage settings => Settings(settings),
-            AIChatPage ai => AiChat(ai),
+            AIChatPage ai => ReportsAdminPage(
+                ai, page => page.IsShellHosted = true),
             ManageTemplatePlaceholdersPage placeholders =>
-                TemplatePlaceholders(placeholders),
+                ReportsAdminPage(
+                    placeholders, page => page.IsShellHosted = true),
             _ => null
         };
 
@@ -185,6 +223,15 @@ namespace SimpleAccountingAppNew.Services.Navigation
                 AdvancedReportsWindowContent => ShellRoutes.AdvancedReports,
                 CustomReportWindowContent => ShellRoutes.CustomReport,
                 TreasuryReportsPageContent => ShellRoutes.TreasuryReports,
+                CashFlowForecastWindowContent =>
+                    ShellRoutes.CashFlowForecast,
+                ExportAuditWindowContent => ShellRoutes.ExportAudit,
+                AuditTrailWindowContent => ShellRoutes.AuditTrail,
+                HelpWindowContent => ShellRoutes.Help,
+                AboutWindowContent => ShellRoutes.About,
+                AISettingsWindowContent => ShellRoutes.AiSettings,
+                MergeConflictsWindowContent =>
+                    ShellRoutes.MergeConflicts,
                 EmployeesPageContent => ShellRoutes.Employees,
                 UserManagementPageContent => ShellRoutes.Users,
                 BackupRestoreWindowContent => ShellRoutes.Backup,
@@ -196,17 +243,14 @@ namespace SimpleAccountingAppNew.Services.Navigation
             };
 
         /// <summary>
-        /// النوافذ الأربع الباقية فقط (سبب كل واحدة في سجلها):
-        /// لم يسلّم كاتبها محتوى مستضافًا بعد.
+        /// النافذة القديمة الباقية وحدها (لوحة المعلومات،
+        /// سببها في سجلها): لم يسلّم كاتبها محتوى مستضافًا بعد.
         /// </summary>
         public static Window CreateLegacyWindow(
             ShellRoute route, NavigationParameters parameters) =>
             route.Key switch
             {
                 ShellRoutes.Dashboard => new DashboardPage(),
-                ShellRoutes.CashFlowForecast => new CashFlowForecastWindow(),
-                ShellRoutes.ExportAudit => new ExportAuditWindow(),
-                ShellRoutes.AuditTrail => new AuditTrailWindow(),
                 _ => throw new InvalidOperationException(
                     $"المسار {route.Key} ليس نافذة قديمة.")
             };
@@ -246,6 +290,13 @@ namespace SimpleAccountingAppNew.Services.Navigation
         }
 
         // ---------- عقود الكتّاب الصريحة ----------
+        //
+        // عقد واحد لكل محتوى بعقد دورة حياة رسمي
+        // (IShellPageLifecycle): OnShellRefresh بالمعاملات عند
+        // التفعيل وتغير المعامل و«أنت هنا» بنية/قسم،
+        // وOnShellDispose عند الإزالة النهائية فقط، ومصدر
+        // الاتساخ الكامل (حفظ/تجاهل/بقاء) حيث وُجد — لا
+        // hasUnsavedChanges وحده يخفي الحفظ عن الحارس.
 
         private static ShellHostedContent Home(HomeContentControl home) =>
             new(home, refresh: () => home.RefreshAsync());
@@ -257,15 +308,33 @@ namespace SimpleAccountingAppNew.Services.Navigation
             T page, Func<T, Task> refresh) where T : Page =>
             new(page, () => refresh(page));
 
+        /// <summary>
+        /// تغليف محتوى بعقد دورة الحياة الرسمي: تحديث
+        /// بالمعاملات وتنظيف نهائي ومصدر اتساخ كامل اختياري.
+        /// </summary>
+        private static ShellHostedContent Lifecycle(
+            FrameworkElement element,
+            IShellPageLifecycle lifecycle,
+            IUnsavedChangesSource? dirtySource = null) =>
+            new(element,
+                cleanup: lifecycle.OnShellDispose,
+                dirtySource: dirtySource,
+                refreshWithParameters: parameters =>
+                {
+                    lifecycle.OnShellRefresh(parameters);
+                    return Task.CompletedTask;
+                });
+
         private static ShellHostedContent Todo(TodoPage? existing = null)
         {
             TodoPage todo = existing ?? new TodoPage();
             todo.SetHostedInShell(true);
-            return new ShellHostedContent(todo,
-                refresh: () => todo.RefreshAsync(),
-                cleanup: todo.DisposeContent,
-                dirtySource: todo);
+            return Lifecycle(todo, todo, todo);
         }
+
+        private static ShellHostedContent Contracts(
+            ProfessionalContractsPage page) =>
+            Lifecycle(page, page);
 
         private static ShellHostedContent Clients(
             NavigationParameters parameters) =>
@@ -274,17 +343,21 @@ namespace SimpleAccountingAppNew.Services.Navigation
                 parameters.GetString(ShellParameterKeys.Intent)
                     == ShellIntents.Add));
 
+        // cleanup المصنع ينادي OnShellDispose نفسه (إلغاء
+        // التحميل وفك تتبع الاتساخ)، لا ترك النسخة بلا تنظيف
         private static ShellHostedContent Clients(ClientsPageContent content) =>
-            new(content, dirtySource: content);
+            Lifecycle(content, content, content);
 
         private static ShellHostedContent ClientBalances(
             NavigationParameters parameters) =>
             ClientBalances(new ClientsSummaryPageContent(
                 parameters.GetInt(ShellParameterKeys.ClientId)));
 
+        // OnShellDispose يشمل OnHostLeaving داخله؛ استدعاؤه
+        // وحده يمنع بقاء تحميل/اشتراكات بعد الإزالة النهائية
         private static ShellHostedContent ClientBalances(
             ClientsSummaryPageContent content) =>
-            new(content, cleanup: content.OnHostLeaving);
+            Lifecycle(content, content);
 
         private static ShellHostedContent Sites(
             SiteManagementContent? existing = null)
@@ -292,10 +365,7 @@ namespace SimpleAccountingAppNew.Services.Navigation
             SiteManagementContent content =
                 existing ?? new SiteManagementContent();
             content.SetHostedInShell(true);
-            return new ShellHostedContent(content,
-                refresh: () => content.RefreshAsync(),
-                cleanup: content.DisposeContent,
-                hasUnsavedChanges: () => content.HasUnsavedChanges);
+            return Lifecycle(content, content, content);
         }
 
         private static ShellHostedContent SiteProject(
@@ -309,10 +379,7 @@ namespace SimpleAccountingAppNew.Services.Navigation
             SiteProjectDetailsContent content)
         {
             content.SetHostedInShell(true);
-            return new ShellHostedContent(content,
-                refresh: () => content.RefreshAsync(),
-                cleanup: content.DisposeContent,
-                dirtySource: content);
+            return Lifecycle(content, content, content);
         }
 
         private static ShellHostedContent SiteTemplates(
@@ -321,10 +388,7 @@ namespace SimpleAccountingAppNew.Services.Navigation
             SiteTemplatesContent content =
                 existing ?? new SiteTemplatesContent();
             content.SetHostedInShell(true);
-            return new ShellHostedContent(content,
-                refresh: () => content.RefreshAsync(),
-                cleanup: content.DisposeContent,
-                hasUnsavedChanges: () => content.HasUnsavedChanges);
+            return Lifecycle(content, content, content);
         }
 
         private static ShellHostedContent SiteReports(
@@ -341,10 +405,7 @@ namespace SimpleAccountingAppNew.Services.Navigation
             SiteReportsContent content)
         {
             content.SetHostedInShell(true);
-            return new ShellHostedContent(content,
-                refresh: () => content.RefreshAsync(),
-                cleanup: content.DisposeContent,
-                hasUnsavedChanges: () => content.HasUnsavedChanges);
+            return Lifecycle(content, content, content);
         }
 
         private static ShellHostedContent Workflow(
@@ -353,10 +414,7 @@ namespace SimpleAccountingAppNew.Services.Navigation
             WorkflowDashboardContent content =
                 existing ?? new WorkflowDashboardContent();
             content.SetHostedInShell(true);
-            return new ShellHostedContent(content,
-                refresh: () => content.RefreshAsync(),
-                cleanup: content.DisposeContent,
-                hasUnsavedChanges: () => content.HasUnsavedChanges);
+            return Lifecycle(content, content, content);
         }
 
         private static ShellHostedContent WorkflowDetails(
@@ -370,47 +428,24 @@ namespace SimpleAccountingAppNew.Services.Navigation
             WorkflowDetailsContent content)
         {
             content.SetHostedInShell(true);
-            return new ShellHostedContent(content,
-                refresh: () => content.RefreshAsync(),
-                cleanup: content.DisposeContent,
-                dirtySource: content);
+            return Lifecycle(content, content, content);
         }
 
-        // W5: IsHostedInShell قبل العرض، RefreshData عند
-        // التفعيل، Cleanup عند الإزالة، والحارس من المصدر
-        // الكامل حيث وُجد (موردون/فواتير/شركاء).
+        // W5: IsHostedInShell قبل العرض، وOnShellRefresh
+        // بالمعاملات (clientId/intent...) عند التفعيل وتغير
+        // المعامل، وOnShellDispose عند الإزالة، والحارس من
+        // المصدر الكامل — النيات يطبقها المحتوى نفسه بمساره
+        // وصلاحيته، فلا تركيز/نقر زر بالاسم من المصنع.
         private static ShellHostedContent ClientAccounts(
-            NavigationParameters parameters)
-        {
-            var content = new AccountsContent(
-                parameters.GetInt(ShellParameterKeys.ClientId));
-            if (parameters.GetString(ShellParameterKeys.Intent)
-                == ShellIntents.AddPayment)
-            {
-                // نية تسجيل دفعة: النموذج مضمّن في الصفحة
-                // والعميل محدد سلفًا؛ التركيز على المبلغ عند
-                // التحميل هو بدء الإدخال نفسه بلا مسار موازٍ.
-                // بلا صلاحية إنشاء لا تركيز ولا إيحاء بإدخال.
-                content.Loaded += (_, _) =>
-                {
-                    if (PermissionService.CanCurrentUser(
-                            AppPermission.Create)
-                        && content.FindName("AmountTextBox")
-                            is TextBox amount)
-                        amount.Focus();
-                };
-            }
-            return ClientAccounts(content);
-        }
+            NavigationParameters parameters) =>
+            ClientAccounts(new AccountsContent(
+                parameters.GetInt(ShellParameterKeys.ClientId)));
 
         private static ShellHostedContent ClientAccounts(
             AccountsContent content)
         {
             content.IsHostedInShell = true;
-            return new ShellHostedContent(content,
-                refresh: () => { content.RefreshData(); return Task.CompletedTask; },
-                cleanup: content.Cleanup,
-                hasUnsavedChanges: () => content.HasUnsavedChanges);
+            return Lifecycle(content, content, content);
         }
 
         private static ShellHostedContent Treasury(
@@ -418,10 +453,7 @@ namespace SimpleAccountingAppNew.Services.Navigation
         {
             TreasuryPage page = existing ?? new TreasuryPage();
             page.IsHostedInShell = true;
-            return new ShellHostedContent(page,
-                refresh: () => { page.RefreshData(); return Task.CompletedTask; },
-                cleanup: page.Cleanup,
-                hasUnsavedChanges: () => page.HasUnsavedChanges);
+            return Lifecycle(page, page, page);
         }
 
         private static ShellHostedContent Suppliers(
@@ -432,73 +464,33 @@ namespace SimpleAccountingAppNew.Services.Navigation
         private static ShellHostedContent Suppliers(SuppliersContent content)
         {
             content.IsHostedInShell = true;
-            return new ShellHostedContent(content,
-                refresh: () => { content.RefreshData(); return Task.CompletedTask; },
-                cleanup: content.Cleanup,
-                dirtySource: content);
+            return Lifecycle(content, content, content);
         }
 
         private static ShellHostedContent PurchaseInvoices(
-            NavigationParameters parameters)
-        {
-            var content = new PurchaseInvoicesContent(
+            NavigationParameters parameters) =>
+            PurchaseInvoices(new PurchaseInvoicesContent(
                 parameters.GetInt(ShellParameterKeys.ClientId),
                 clientDirect: false,
                 preselectedInvoiceId:
-                    parameters.GetInt(ShellParameterKeys.InvoiceId));
-            if (parameters.GetString(ShellParameterKeys.Intent)
-                == ShellIntents.Add)
-            {
-                // نية فاتورة جديدة بمسار زر الإضافة القائم نفسه
-                // (TryNewShortcut) بعد التحميل، وبصلاحية إنشاء.
-                content.Loaded += (_, _) =>
-                {
-                    if (PermissionService.CanCurrentUser(
-                            AppPermission.Create))
-                        content.TryNewShortcut();
-                };
-            }
-            return PurchaseInvoices(content);
-        }
+                    parameters.GetInt(ShellParameterKeys.InvoiceId)));
 
         private static ShellHostedContent PurchaseInvoices(
             PurchaseInvoicesContent content)
         {
             content.IsHostedInShell = true;
-            return new ShellHostedContent(content,
-                refresh: () => { content.RefreshData(); return Task.CompletedTask; },
-                cleanup: content.Cleanup,
-                dirtySource: content);
+            return Lifecycle(content, content, content);
         }
 
         private static ShellHostedContent SupplierPayments(
-            NavigationParameters parameters)
-        {
-            var content = new SupplierPaymentsContent();
-            if (parameters.GetString(ShellParameterKeys.Intent)
-                == ShellIntents.Add)
-            {
-                // نية دفعة مورد جديدة: زر الإضافة القائم نفسه
-                // (يفرض صلاحية Create ويبدأ النموذج) بعد التحميل.
-                content.Loaded += (_, _) =>
-                {
-                    if (content.FindName("AddNewPaymentButton")
-                        is Button add && add.IsEnabled)
-                        add.RaiseEvent(new RoutedEventArgs(
-                            Button.ClickEvent));
-                };
-            }
-            return SupplierPayments(content);
-        }
+            NavigationParameters parameters) =>
+            SupplierPayments(new SupplierPaymentsContent());
 
         private static ShellHostedContent SupplierPayments(
             SupplierPaymentsContent content)
         {
             content.IsHostedInShell = true;
-            return new ShellHostedContent(content,
-                refresh: () => { content.RefreshData(); return Task.CompletedTask; },
-                cleanup: content.Cleanup,
-                hasUnsavedChanges: () => content.HasUnsavedChanges);
+            return Lifecycle(content, content, content);
         }
 
         private static ShellHostedContent SupplierStatement(
@@ -507,10 +499,7 @@ namespace SimpleAccountingAppNew.Services.Navigation
             SupplierAccountStatementContent content =
                 existing ?? new SupplierAccountStatementContent();
             content.IsHostedInShell = true;
-            return new ShellHostedContent(content,
-                refresh: () => { content.RefreshData(); return Task.CompletedTask; },
-                cleanup: content.Cleanup,
-                hasUnsavedChanges: () => content.HasUnsavedChanges);
+            return Lifecycle(content, content, content);
         }
 
         private static ShellHostedContent OfficeExpenses(
@@ -522,10 +511,7 @@ namespace SimpleAccountingAppNew.Services.Navigation
             OfficeAccountsContent content)
         {
             content.IsHostedInShell = true;
-            return new ShellHostedContent(content,
-                refresh: () => { content.RefreshData(); return Task.CompletedTask; },
-                cleanup: content.Cleanup,
-                hasUnsavedChanges: () => content.HasUnsavedChanges);
+            return Lifecycle(content, content, content);
         }
 
         private static ShellHostedContent TreasuryHistory(
@@ -534,10 +520,7 @@ namespace SimpleAccountingAppNew.Services.Navigation
             TreasuryHistoryContent content =
                 existing ?? new TreasuryHistoryContent();
             content.IsHostedInShell = true;
-            return new ShellHostedContent(content,
-                refresh: () => { content.RefreshData(); return Task.CompletedTask; },
-                cleanup: content.Cleanup,
-                hasUnsavedChanges: () => content.HasUnsavedChanges);
+            return Lifecycle(content, content, content);
         }
 
         private static ShellHostedContent Partners(
@@ -548,30 +531,33 @@ namespace SimpleAccountingAppNew.Services.Navigation
         private static ShellHostedContent Partners(PartnersContent content)
         {
             content.IsHostedInShell = true;
-            return new ShellHostedContent(content,
-                refresh: () => { content.RefreshData(); return Task.CompletedTask; },
-                cleanup: content.Cleanup,
-                dirtySource: content);
+            return Lifecycle(content, content, content);
         }
 
-        // W6: IsShellHosted قبل العرض، RefreshOnActivate عند
-        // التفعيل، OnHostClosing عند الإزالة النهائية، وحالة
-        // الاتساخ المكشوفة لحارس المغادرة.
+        // W6 (عقد docs/shell-w6-wire-contract.md §4):
+        // IsShellHosted قبل العرض، OnShellRefresh بالمعاملات
+        // عند التفعيل وتغير المعامل و«أنت هنا» بنية/قسم،
+        // OnShellDispose عند الإزالة النهائية فقط، وdirtySource
+        // هو المحتوى/الصفحة نفسه حتى يعرض الحارس
+        // حفظ/تجاهل/بقاء لا تجاهل/بقاء فقط.
         private static ShellHostedContent ReportsAdmin(
             ReportsAdminContentBase content)
         {
             content.IsShellHosted = true;
-            return new ShellHostedContent(content,
-                refresh: () =>
-                {
-                    content.RefreshOnActivate();
-                    return Task.CompletedTask;
-                },
-                cleanup: content.OnHostClosing,
-                dirtySource: content as IUnsavedChangesSource,
-                hasUnsavedChanges: () => content.HasUnsavedChanges,
-                unsavedTitle: (content as IUnsavedChangesSource)
-                    ?.UnsavedChangesTitle);
+            return Lifecycle(content, content, content);
+        }
+
+        /// <summary>
+        /// صفحة W6 (إعدادات وفرعياتها وAIChat وعناصر
+        /// القوالب): نفس عقد محتوى W6 حرفيًا — dirtySource
+        /// وOnShellDispose وOnShellRefresh بالمعاملات.
+        /// </summary>
+        private static ShellHostedContent ReportsAdminPage<T>(
+            T page, Action<T> markHosted)
+            where T : Page, IShellPageLifecycle, IShellDirtySource
+        {
+            markHosted(page);
+            return Lifecycle(page, page, page);
         }
 
         private static ShellHostedContent Employees(
@@ -588,48 +574,8 @@ namespace SimpleAccountingAppNew.Services.Navigation
                 scrollToCloudSync: parameters.GetString(
                     ShellParameterKeys.Section) == "cloudSync"));
 
-        private static ShellHostedContent Settings(SettingsPage page)
-        {
-            page.IsShellHosted = true;
-            return new ShellHostedContent(page,
-                refresh: () =>
-                {
-                    page.RefreshOnActivate();
-                    return Task.CompletedTask;
-                },
-                hasUnsavedChanges: () => page.HasUnsavedChanges,
-                unsavedTitle: "الإعدادات");
-        }
-
-        private static ShellHostedContent AiChat(AIChatPage? existing = null)
-        {
-            AIChatPage page = existing ?? new AIChatPage();
-            page.IsShellHosted = true;
-            return new ShellHostedContent(page,
-                refresh: () =>
-                {
-                    page.RefreshOnActivate();
-                    return Task.CompletedTask;
-                },
-                hasUnsavedChanges: () => page.HasUnsavedChanges,
-                unsavedTitle: "المساعد الذكي");
-        }
-
-        private static ShellHostedContent TemplatePlaceholders(
-            ManageTemplatePlaceholdersPage? existing = null)
-        {
-            ManageTemplatePlaceholdersPage page =
-                existing ?? new ManageTemplatePlaceholdersPage();
-            page.IsShellHosted = true;
-            return new ShellHostedContent(page,
-                refresh: () =>
-                {
-                    page.RefreshOnActivate();
-                    return Task.CompletedTask;
-                },
-                hasUnsavedChanges: () => page.HasUnsavedChanges,
-                unsavedTitle: "عناصر القوالب");
-        }
+        private static ShellHostedContent Settings(SettingsPage page) =>
+            ReportsAdminPage(page, p => p.IsShellHosted = true);
 
         private static GlobalSearchContractSource? ParseContractSource(
             NavigationParameters parameters) =>

@@ -177,18 +177,23 @@ namespace SimpleAccountingAppNew.Tests
                 Assert.Equal(ShellRouteKind.Hosted,
                     ShellRouteRegistry.Find(key)!.Kind);
 
-            // الباقي LegacyWindow أربع فقط، لكل واحدة سبب مكتوب
+            // الباقي LegacyWindow واحدة فقط (لوحة المعلومات
+            // مؤقتًا حتى كاتبها)، بسببها المكتوب؛ التدفق
+            // النقدي وسجلا التدقيق مستضافة بمحتوى W6
             var legacy = ShellRouteRegistry.All
                 .Where(r => r.Kind == ShellRouteKind.LegacyWindow)
                 .ToList();
             Assert.Equal(
-                new[]
-                {
-                    ShellRoutes.Dashboard, ShellRoutes.CashFlowForecast,
-                    ShellRoutes.ExportAudit, ShellRoutes.AuditTrail
-                }.OrderBy(k => k, StringComparer.Ordinal).ToArray(),
-                legacy.Select(r => r.Key)
-                    .OrderBy(k => k, StringComparer.Ordinal).ToArray());
+                new[] { ShellRoutes.Dashboard },
+                legacy.Select(r => r.Key).ToArray());
+            foreach (string key in new[]
+                     {
+                         ShellRoutes.CashFlowForecast,
+                         ShellRoutes.ExportAudit,
+                         ShellRoutes.AuditTrail
+                     })
+                Assert.Equal(ShellRouteKind.Hosted,
+                    ShellRouteRegistry.Find(key)!.Kind);
             foreach (ShellRoute route in legacy)
             {
                 Assert.Equal(ShellReusePolicy.SingleWindow, route.Reuse);

@@ -153,7 +153,8 @@ namespace SimpleAccountingAppNew.Services
         public int GetUnreadCountForRole(UserRole? role)
         {
             HashSet<int> visible = VisibleNotificationIds(role);
-            HashSet<int> hidden = HiddenLiveDuplicateNotificationIds();
+            HashSet<int> hidden =
+                HiddenLiveDuplicateNotificationIds().ToHashSet();
             return _context.Notifications.AsNoTracking()
                 .Where(n => !n.IsRead)
                 .Select(n => n.Id)

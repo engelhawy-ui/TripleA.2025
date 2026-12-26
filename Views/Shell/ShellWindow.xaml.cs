@@ -188,7 +188,7 @@ namespace SimpleAccountingAppNew.Views.Shell
                 NavigationResult result = await _navigation.NavigateAsync(
                     routeKey, parameters);
                 if (result.Outcome == NavigationOutcome.AlreadyThere)
-                    ExecuteIntentOnCurrent(routeKey, parameters);
+                    await RefreshAlreadyThereAsync(route, parameters);
                 ReportNavigationFailure(result);
                 return result;
             }
@@ -287,7 +287,7 @@ namespace SimpleAccountingAppNew.Views.Shell
             // ولا يخفي الصفحة؛ يُسجَّل ويُعرض سبب عربي بسيط
             try
             {
-                await hosted.RefreshAsync();
+                await hosted.RefreshAsync(parameters);
             }
             catch (Exception ex)
             {
@@ -321,9 +321,13 @@ namespace SimpleAccountingAppNew.Views.Shell
 
         /// <summary>
         /// ربط أحداث المحتوى المستضاف بالهيكل مرة واحدة لكل
-        /// نسخة: رئيسية W2 (وجهة/شارة)، رجوع تفاصيل W4،
-        /// وتنقل/إغلاق محتوى W6 — كلها بعقود صريحة مكتوبة
-        /// النوع، ولا تنقل موازٍ من المحتوى نفسه.
+        /// نسخة: رئيسية W2 (وجهة/شارة)، وRouteRequested لكل
+        /// محتوى W6 (عقد shell-w6-wire-contract §4.1) وW5،
+        /// وRouteRequested بوسائط W4 لمحتوى المواقع/
+        /// المعاملات/المهام مع ضبط Handled، إضافة لتنقل/
+        /// إغلاق W6 ورجوع تفاصيل W4 — كلها بعقود صريحة
+        /// مكتوبة النوع، ولا تنقل موازٍ من المحتوى نفسه ولا
+        /// نافذة كلاسيكية تُبنى عند وجود مشترك.
         /// </summary>
         private void WireContentEvents(ShellHostedContent hosted)
         {
@@ -338,34 +342,165 @@ namespace SimpleAccountingAppNew.Views.Shell
                     home.NotificationBadgeChanged += (_, count) =>
                         SetHostedHomeNotificationCount(count);
                     break;
-                case SiteProjectDetailsContent project:
-                    project.CloseRequested += (_, _) => _ = GoBackAsync();
-                    break;
-                case WorkflowDetailsContent workflow:
-                    workflow.CloseRequested += (_, _) => _ = GoBackAsync();
-                    break;
+
+                // W6: محتوى التقارير/الإدارة المستخرج كله،
+                // ومنه التدفق النقدي وسجلا التدقيق بعد قلبها
                 case ReportsAdminContentBase reports:
+                    reports.RouteRequested += (_, request) =>
+                        _ = NavigateHomeRouteAsync(request);
                     reports.WindowNavigationRequested +=
                         (_, window) => InterceptWindowNavigation(window);
                     reports.CloseRequested += (_, _) => _ = GoBackAsync();
                     break;
+
+                // W6: صفحات الإعدادات وفرعياتها وAIChat
+                // وعناصر القوالب وأسعار الخامات
                 case SettingsPage settings:
-                    settings.WindowNavigationRequested +=
-                        (_, window) => InterceptWindowNavigation(window);
-                    settings.CloseRequested += (_, _) => _ = GoBackAsync();
+                    WireW6PageEvents(
+                        handler => settings.RouteRequested += handler,
+                        handler =>
+                            settings.WindowNavigationRequested += handler,
+                        handler => settings.CloseRequested += handler);
                     break;
                 case AIChatPage ai:
-                    ai.WindowNavigationRequested +=
-                        (_, window) => InterceptWindowNavigation(window);
-                    ai.CloseRequested += (_, _) => _ = GoBackAsync();
+                    WireW6PageEvents(
+                        handler => ai.RouteRequested += handler,
+                        handler => ai.WindowNavigationRequested += handler,
+                        handler => ai.CloseRequested += handler);
                     break;
                 case ManageTemplatePlaceholdersPage placeholders:
-                    placeholders.WindowNavigationRequested +=
-                        (_, window) => InterceptWindowNavigation(window);
-                    placeholders.CloseRequested +=
-                        (_, _) => _ = GoBackAsync();
+                    WireW6PageEvents(
+                        handler => placeholders.RouteRequested += handler,
+                        handler => placeholders
+                            .WindowNavigationRequested += handler,
+                        handler => placeholders.CloseRequested += handler);
+                    break;
+                case MaterialPricesPage materialPrices:
+                    WireW6PageEvents(
+                        handler => materialPrices.RouteRequested += handler,
+                        handler => materialPrices
+                            .WindowNavigationRequested += handler,
+                        handler => materialPrices.CloseRequested += handler);
+                    break;
+                case ManageEngineersPage engineers:
+                    WireW6PageEvents(
+                        handler => engineers.RouteRequested += handler,
+                        handler => engineers
+                            .WindowNavigationRequested += handler,
+                        handler => engineers.CloseRequested += handler);
+                    break;
+                case ManageLicenseCostsPage licenseCosts:
+                    WireW6PageEvents(
+                        handler => licenseCosts.RouteRequested += handler,
+                        handler => licenseCosts
+                            .WindowNavigationRequested += handler,
+                        handler => licenseCosts.CloseRequested += handler);
+                    break;
+                case ManageClientModelsPage clientModels:
+                    WireW6PageEvents(
+                        handler => clientModels.RouteRequested += handler,
+                        handler => clientModels
+                            .WindowNavigationRequested += handler,
+                        handler => clientModels.CloseRequested += handler);
+                    break;
+
+                // W5: حسابات/خزينة/موردون/فواتير/مدفوعات/
+                // كشف مورد/مصروفات/سجل خزينة/شركاء
+                case AccountsContent accounts:
+                    accounts.RouteRequested += (_, request) =>
+                        _ = NavigateHomeRouteAsync(request);
+                    break;
+                case TreasuryPage treasury:
+                    treasury.RouteRequested += (_, request) =>
+                        _ = NavigateHomeRouteAsync(request);
+                    break;
+                case SuppliersContent suppliers:
+                    suppliers.RouteRequested += (_, request) =>
+                        _ = NavigateHomeRouteAsync(request);
+                    break;
+                case PurchaseInvoicesContent invoices:
+                    invoices.RouteRequested += (_, request) =>
+                        _ = NavigateHomeRouteAsync(request);
+                    break;
+                case SupplierPaymentsContent payments:
+                    payments.RouteRequested += (_, request) =>
+                        _ = NavigateHomeRouteAsync(request);
+                    break;
+                case SupplierAccountStatementContent statement:
+                    statement.RouteRequested += (_, request) =>
+                        _ = NavigateHomeRouteAsync(request);
+                    break;
+                case OfficeAccountsContent expenses:
+                    expenses.RouteRequested += (_, request) =>
+                        _ = NavigateHomeRouteAsync(request);
+                    break;
+                case TreasuryHistoryContent history:
+                    history.RouteRequested += (_, request) =>
+                        _ = NavigateHomeRouteAsync(request);
+                    break;
+                case PartnersContent partners:
+                    partners.RouteRequested += (_, request) =>
+                        _ = NavigateHomeRouteAsync(request);
+                    break;
+
+                // W4: مواقع/تفاصيل/قوالب/تقارير/معاملات/
+                // تفاصيل/مهام — أسماء مساراتها موحدة مع السجل
+                case SiteManagementContent sites:
+                    sites.RouteRequested += OnW4RouteRequested;
+                    break;
+                case SiteProjectDetailsContent project:
+                    project.RouteRequested += OnW4RouteRequested;
+                    project.CloseRequested += (_, _) => _ = GoBackAsync();
+                    break;
+                case SiteTemplatesContent templates:
+                    templates.RouteRequested += OnW4RouteRequested;
+                    break;
+                case SiteReportsContent siteReports:
+                    siteReports.RouteRequested += OnW4RouteRequested;
+                    break;
+                case WorkflowDashboardContent workflow:
+                    workflow.RouteRequested += OnW4RouteRequested;
+                    break;
+                case WorkflowDetailsContent details:
+                    details.RouteRequested += OnW4RouteRequested;
+                    details.CloseRequested += (_, _) => _ = GoBackAsync();
+                    break;
+                case TodoPage todo:
+                    todo.RouteRequested += OnW4RouteRequested;
                     break;
             }
+        }
+
+        /// <summary>
+        /// اشتراكات صفحة W6 الثلاثة بمسار واحد: طلب مسار
+        /// لتنقل Shell، ونافذة كلاسيكية للاعتراض، وإغلاق
+        /// للرجوع — فلا صفحة W6 بلا RouteRequested مشترك.
+        /// </summary>
+        private void WireW6PageEvents(
+            Action<EventHandler<HomeRouteRequest>> subscribeRoute,
+            Action<EventHandler<Window>> subscribeWindow,
+            Action<EventHandler<bool?>> subscribeClose)
+        {
+            subscribeRoute((_, request) =>
+                _ = NavigateHomeRouteAsync(request));
+            subscribeWindow((_, window) =>
+                InterceptWindowNavigation(window));
+            subscribeClose((_, _) => _ = GoBackAsync());
+        }
+
+        /// <summary>
+        /// طلب مسار W4: تولّي التنقل بضبط Handled فلا يعمل
+        /// الاحتياطي الكلاسيكي (ShowDialog/نافذة موازية)،
+        /// والمعاملات كما هي لمسار السجل الموحد الاسم.
+        /// </summary>
+        private void OnW4RouteRequested(
+            object? sender, W4RouteRequestedEventArgs args)
+        {
+            args.Handled = true;
+            _ = NavigateRouteAsync(
+                args.RouteKey,
+                new NavigationParameters(
+                    new Dictionary<string, string>(args.Parameters)));
         }
 
         /// <summary>
@@ -383,9 +518,49 @@ namespace SimpleAccountingAppNew.Views.Shell
         }
 
         /// <summary>
-        /// نية إضافة وأنت في الوجهة نفسها أصلًا: تُنفَّذ على
-        /// المحتوى الحالي بمساره القائم، لا إعادة بناء للصفحة
-        /// ولا تجاهل صامت للنية.
+        /// «أنت هنا» بنية أو قسم (intent=add للموظفين،
+        /// section=cloudSync للإعدادات...): OnShellRefresh
+        /// بالمعاملات على النسخة الحالية نفسها فيطبّقها
+        /// المحتوى بمساره وصلاحيته وبلا دهس تعديل، لا إعادة
+        /// بناء ولا تجاهل صامت. محتوى بلا تحديث بالمعاملات
+        /// يقع لتنفيذ النية القائم وحده — لا الاثنان معًا.
+        /// </summary>
+        private async Task RefreshAlreadyThereAsync(
+            ShellRoute route, NavigationParameters? parameters)
+        {
+            bool hasIntentOrSection = parameters != null
+                && (parameters.GetString(ShellParameterKeys.Intent) != null
+                    || parameters.GetString(
+                        ShellParameterKeys.Section) != null);
+            if (!hasIntentOrSection
+                || _navigation.CurrentContent
+                    is not ShellHostedContent hosted)
+                return;
+            if (!hosted.HasParameterRefresh)
+            {
+                ExecuteIntentOnCurrent(route.Key, parameters);
+                return;
+            }
+            try
+            {
+                await hosted.RefreshAsync(
+                    parameters ?? NavigationParameters.Empty);
+            }
+            catch (Exception ex)
+            {
+                App.LogException(
+                    ex, "ShellAlreadyThereRefresh:" + route.Key);
+                ShowArabicMessage(
+                    $"تعذّر تحديث «{route.Title}». بياناتك لم تتغير — " +
+                    "حاول مرة أخرى من الصفحة نفسها.",
+                    "تحديث الصفحة");
+            }
+        }
+
+        /// <summary>
+        /// احتياطي نية إضافة وأنت في الوجهة نفسها لمحتوى
+        /// بلا OnShellRefresh بالمعاملات: تُنفَّذ على المحتوى
+        /// الحالي بمساره القائم، لا إعادة بناء للصفحة.
         /// </summary>
         private void ExecuteIntentOnCurrent(
             string routeKey, NavigationParameters? parameters)
@@ -533,11 +708,21 @@ namespace SimpleAccountingAppNew.Views.Shell
             }
 
             // محتوى جاهز داخل غلافه أو نافذة حاملة: يُستضاف
-            // نفسه بمعاملاته ونيّته كما بُني
+            // نفسه بمعاملاته ونيّته كما بُني. الحوارات المركزة
+            // (مساعدة/حول/إعدادات مساعد/تعارضات) تبقى حوارات
+            // بنافذتها نفسها: معاملاتها (dbPath/فتح شاشة
+            // المساعدة) وحارسها داخلها، فلا اعتراض يبني
+            // نسخة ثانية ويفقدها.
             FrameworkElement? ready = ReadyContentOf(destination);
+            string? readyKey = ready == null
+                ? null
+                : ShellRouteFactory.RouteKeyForContent(ready);
+            if (readyKey != null
+                && ShellRouteRegistry.Find(readyKey)?.Kind
+                    == ShellRouteKind.Dialog)
+                return false;
             if (ready != null
-                && ShellRouteFactory.RouteKeyForContent(ready)
-                    is string readyKey
+                && readyKey != null
                 && ShellRouteFactory.WrapExistingContent(ready)
                     is ShellHostedContent hosted)
             {
@@ -549,7 +734,7 @@ namespace SimpleAccountingAppNew.Views.Shell
 
             ShellRoute? route = ShellRouteRegistry.ByLegacyWindowType(
                 destination.GetType().FullName);
-            if (route == null)
+            if (route == null || route.Kind == ShellRouteKind.Dialog)
                 return false;
 
             if (route.Kind == ShellRouteKind.LegacyWindow)
@@ -589,6 +774,14 @@ namespace SimpleAccountingAppNew.Views.Shell
                 CustomReportWindow window => window.HostedContent,
                 TreasuryReportsPage page => page.HostedContent,
                 BackupRestoreWindow window => window.HostedContent,
+                CashFlowForecastWindow window => window.HostedContent,
+                ExportAuditWindow window => window.HostedContent,
+                AuditTrailWindow window => window.HostedContent,
+                HelpWindow window => window.HostedContent,
+                AboutWindow window => window.HostedContent,
+                Settings.AISettingsWindow window =>
+                    window.HostedContent,
+                MergeConflictsWindow window => window.HostedContent,
                 SiteManagementPage page => page.ShellContent,
                 SiteProjectDetailsWindow window => window.ShellContent,
                 SiteTemplatesWindow window => window.ShellContent,
@@ -999,16 +1192,24 @@ namespace SimpleAccountingAppNew.Views.Shell
 
         private IEnumerable<MenuItem> QuickAddItems()
         {
-            foreach (var (title, routeKey, intent) in QuickAddDefinitions())
+            // فلترة قبل العرض بصلاحية الإجراء وصلاحية وجهته
+            // معًا (HomeRouteAccess.FilterPinned): دور يفتح
+            // الوجهة بلا إنشاء لا يرى إجراء إضافة يُرفض عند
+            // نقره، ودور ينشئ بلا فتح وجهة لا يراه أصلًا.
+            foreach (HomeAction action in VisibleQuickAddActions(
+                         PermissionService.CurrentRole))
             {
-                ShellRoute route = ShellRouteRegistry.Find(routeKey)!;
-                if (!ShellRouteRegistry.CanAccess(
-                        PermissionService.CurrentRole, route))
-                    continue;
-                var item = new MenuItem { Header = title, ToolTip = title };
+                ShellRoute route =
+                    ShellRouteRegistry.Find(action.RouteKey)!;
+                var item = new MenuItem
+                {
+                    Header = action.Title,
+                    ToolTip = action.Title
+                };
                 AutomationProperties.SetAutomationId(
                     item, "ShellQuickAdd_" + route.Key);
-                AutomationProperties.SetName(item, title);
+                AutomationProperties.SetName(item, action.Title);
+                string? intent = action.IntentParameter;
                 item.Click += (_, _) => _ = NavigateRouteAsync(
                     route.Key,
                     intent == null
@@ -1018,6 +1219,21 @@ namespace SimpleAccountingAppNew.Views.Shell
                 yield return item;
             }
         }
+
+        /// <summary>
+        /// إجراءات «إضافة سريعة» الظاهرة لدور: تعريفاتها
+        /// بصلاحية إنشائها مفلترة بـFilterPinned قبل أي عرض
+        /// (قائمة الترويسة وقائمة «أدوات» وحالة الزر).
+        /// </summary>
+        internal static IReadOnlyList<HomeAction> VisibleQuickAddActions(
+            UserRole? role) =>
+            HomeRouteAccess.FilterPinned(
+                QuickAddDefinitions()
+                    .Select(d => new HomeAction(
+                        d.RouteKey, d.Title, string.Empty,
+                        d.RouteKey, AppPermission.Create, d.Intent))
+                    .ToList(),
+                role);
 
         // إجراءات الصورة السريعة، كلها وجهات سجل مؤهلة
         internal static IEnumerable<(string Title, string RouteKey, string? Intent)>

@@ -284,7 +284,7 @@ namespace SimpleAccountingAppNew.Tests
         {
             var project = W4RouteRequestedEventArgs.ForProject(
                 W4RouteKeys.SiteProject, 42);
-            Assert.Equal("sites/project", project.RouteKey);
+            Assert.Equal("site-project", project.RouteKey);
             Assert.Equal(42, project.GetInt(
                 W4RouteParameterKeys.ProjectId));
             Assert.False(project.Handled);
@@ -293,7 +293,7 @@ namespace SimpleAccountingAppNew.Tests
 
             var workflow = W4RouteRequestedEventArgs.ForWorkflow(
                 W4RouteKeys.WorkflowDetails, 7);
-            Assert.Equal("workflow/details", workflow.RouteKey);
+            Assert.Equal("workflow-details", workflow.RouteKey);
             Assert.Equal(7, workflow.GetInt(
                 W4RouteParameterKeys.WorkflowId));
             Assert.Null(workflow.GetInt(
@@ -382,8 +382,8 @@ namespace SimpleAccountingAppNew.Tests
                 "shell-w4-wire-contract.md");
             foreach (string key in new[]
             {
-                "sites/project", "sites/templates",
-                "workflow/details", "site-reports", "partners",
+                "site-project", "site-templates",
+                "workflow-details", "site-reports", "partners",
                 "reports-center", "projectId", "workflowId",
                 "intent=add", "RouteRequested", "Handled",
                 "ConfirmLeaveAsync", "DisposeContent"
