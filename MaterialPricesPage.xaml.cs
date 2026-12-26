@@ -98,8 +98,8 @@ namespace SimpleAccountingAppNew
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
-            if (HasUnsavedChanges && !ConfirmDiscardIfDirtyClassic())
-                return;
+            // بلا تأكيد كلاسيكي جديد: حارس مغادرة Shell هو
+            // الحارس مستضافًا، والكلاسيكي كما كان.
             NavigateToRouteOrClassicAction(
                 SimpleAccountingAppNew.Services.Navigation.ShellRoutes.Home,
                 null, () => SettingsHomeNavigation.GoHome(this));

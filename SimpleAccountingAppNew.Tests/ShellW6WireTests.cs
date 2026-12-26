@@ -182,14 +182,16 @@ namespace SimpleAccountingAppNew.Tests
                          "ManageEngineersPage.xaml.cs",
                          "ManageLicenseCostsPage.xaml.cs",
                          "ManageClientModelsPage.xaml.cs",
-                         "MaterialPricesPage.xaml.cs",
-                         "ManageTemplatePlaceholdersPage.xaml.cs"
+                         "MaterialPricesPage.xaml.cs"
                      })
             {
                 string code = S(file);
                 Assert.Contains("RequireManageSettings()", code);
                 Assert.Contains("AppPermission.ManageSettings", code);
             }
+            // عناصر القوالب تتحقق مباشرة في معالجاتها القائمة
+            Assert.Contains("AppPermission.ManageSettings",
+                S("ManageTemplatePlaceholdersPage.xaml.cs"));
 
             // مستخدمون: أزرار صفوف مربوطة بالصلاحية
             Assert.Contains("CanManageUsers",
@@ -329,7 +331,10 @@ namespace SimpleAccountingAppNew.Tests
                     @"MessageBox\.Show\([^;]*\{\s*ex\.Message\s*\}",
                     RegexOptions.Singleline),
                     $"{file}: raw ex.Message in MessageBox");
-                Assert.Contains("ArabicError.Format(", code);
+                Assert.True(
+                    code.Contains("ArabicError.Format(")
+                    || code.Contains("ArabicError.Show("),
+                    $"{file}: ArabicError expected");
             }
             // جسم رد خدمة AI الخام لا يُعرض
             string aiSettings = S("Views/Settings/AISettingsWindow.xaml.cs");

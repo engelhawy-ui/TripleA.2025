@@ -69,8 +69,10 @@ namespace SimpleAccountingAppNew.Tests
         public void ManageAndMaterialPages_KeepManageSettingsGuard(
             string file)
         {
+            // حارس الاستضافة المشترك بنفس صلاحية ManageSettings:
+            // مستضافًا يستبدل المحتوى برسالة عربية ولا يغلق Shell
             Assert.Contains(
-                "PermissionService.GuardPageOnLoad(this, AppPermission.ManageSettings)",
+                "GuardPagePermissionOnLoad(AppPermission.ManageSettings)",
                 Source(file));
         }
 
