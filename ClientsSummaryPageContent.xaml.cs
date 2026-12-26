@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
@@ -36,18 +36,12 @@ namespace SimpleAccountingAppNew
             InitializeComponent();
             _context = DbContextManager.GetSharedContext();
             ClientsDataGrid.ItemsSource = _filteredSummaries;
-            LoadData();
-
-            if (preselectedClientId.HasValue)
-            {
-                var preselected = _filteredSummaries.FirstOrDefault(
-                    row => row.ClientId == preselectedClientId.Value);
-                if (preselected != null)
-                {
-                    ClientsDataGrid.SelectedItem = preselected;
-                    ClientsDataGrid.ScrollIntoView(preselected);
-                }
-            }
+            // لا استعلام متزامن في المنشئ: التحميل async عند
+            // Loaded (ClientsSummaryPageContent.Shell.cs)،
+            // وتحديد عميل الرابط العميق بعد وصول صفّه فعلًا
+            _pendingClientId = preselectedClientId;
+            Loaded += SummaryContent_Loaded;
+            Unloaded += SummaryContent_Unloaded;
         }
 
         /// <summary>
@@ -57,6 +51,12 @@ namespace SimpleAccountingAppNew
         /// </summary>
         internal void OnHostLeaving()
         {
+            // مرة واحدة: إغلاق الـwrapper الكلاسيكي و
+            // OnShellDispose قد يجتمعان على المحتوى نفسه
+            if (_hostLeavingDone)
+                return;
+            _hostLeavingDone = true;
+            CancelLoad();
             DbContextManager.DisposeSharedContext();
         }
 
@@ -120,18 +120,6 @@ namespace SimpleAccountingAppNew
             return summaries;
         }
 
-        private void LoadData()
-        {
-            try
-            {
-                ReplaceSummaries(QueryAllSummaries());
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"حدث خطأ أثناء تحميل البيانات: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-        }
-
         private void ReplaceSummaries(List<ClientSummary> summaries)
         {
             _clientsSummaries.Clear();
@@ -180,8 +168,13 @@ namespace SimpleAccountingAppNew
             var searchText = SearchTextBox.Text?.Trim() ?? string.Empty;
             var sort = CaptureGridSort();
 
+            // اللقطة أحدث من أي تحميل async جارٍ: يُلغى حتى لا
+            // يدهس الشاشة ببيانات أقدم عند اكتماله
+            CancelLoad();
             var all = QueryAllSummaries();
             ReplaceSummaries(all);
+            _dataLoaded = true;
+            ApplyPendingSelection();
 
             var filtered = all
                 .Where(c => ClientsSummaryReportBuilder.MatchesSearch(c, searchText))
@@ -233,6 +226,7 @@ namespace SimpleAccountingAppNew
             finally
             {
                 _exportOrPrintInProgress = false;
+                OnExportOrPrintFinished();
             }
         }
 
@@ -270,6 +264,7 @@ namespace SimpleAccountingAppNew
             finally
             {
                 _exportOrPrintInProgress = false;
+                OnExportOrPrintFinished();
             }
         }
 

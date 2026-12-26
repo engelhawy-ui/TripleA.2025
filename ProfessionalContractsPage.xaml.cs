@@ -31,7 +31,7 @@ namespace SimpleAccountingAppNew
         // نطاق عميل من رابط عميق: القائمة مقيدة بعقود هذا العميل
         // حتى يمسح المستخدم البحث (زر «مسح» يلغي النطاق أيضًا)
         private int? _clientScopeId;
-        private readonly GlobalSearchContractSource? _preselectedContractSource;
+        private GlobalSearchContractSource? _preselectedContractSource;
         // إلغاء التحميل عند مغادرة الصفحة: التحميل استعلامات متتابعة
         // (ملخص أتعاب لكل عقد إشراف) قد تطول، واكتمالها بعد إغلاق
         // النافذة كان يلمس الواجهة المغلقة ويعرض خطأها للمستخدم.

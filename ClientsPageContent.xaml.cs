@@ -17,14 +17,13 @@ using WpfApplication = System.Windows.Application; // تحديد Application ا�
 
 namespace SimpleAccountingAppNew
 {
-    // واجهة الحارس القائمة IUnsavedChangesSource: هذه الصفحة
-    // وحدها في W3 لديها dirty فعلي؛ الملخص قراءة/تصدير والعقود
-    // تحريرها حوارات بحارسها، فلا يعلنانه زورًا. بعد دمج W1
-    // يقلبها المدير العام إلى IShellDirtySource (يرث هذه
-    // الواجهة) أو يتعامل محوّل W1 معها كما هي — لا نسخ لعقد W1
-    // هنا حتى يبقى الفرع مستقلًا أخضر قبل الدمج.
+    // عقد الحارس الرسمي IShellDirtySource (يرث
+    // IUnsavedChangesSource) ودورة الحياة في
+    // ClientsPageContent.Shell.cs: هذه الصفحة وحدها في W3 لديها
+    // dirty فعلي؛ الملخص قراءة/تصدير والعقود تحريرها حوارات
+    // بحارسها، فلا يعلنانه زورًا.
     public partial class ClientsPageContent : UserControl, ICompanyInfoContainer, INotifyPropertyChanged,
-        IUnsavedChangesSource, IKeyboardShortcutHost
+        IKeyboardShortcutHost
     {
         // حارس التغييرات غير المحفوظة (بند 8): مسلَّح في وضع الإضافة/
         // التعديل فقط، ويُصفَّر بعد الحفظ/الإلغاء
@@ -66,7 +65,15 @@ namespace SimpleAccountingAppNew
         {
             if (!_isAddingNewClient && !_isEditMode) return false;
             if (_dirty.IsDirty)
-                _ = UnsavedChangesGuard.ConfirmLeaveAsync(Window.GetWindow(this));
+            {
+                // مستضافًا لا تسجيل على نافذة الـShell (حتى لا
+                // يستولي المحتوى على حارسها) فالحسم محلي بالحوار
+                // المركزي نفسه؛ كلاسيكيًا حارس الـwrapper المسجل
+                if (_shellHosted)
+                    _ = ConfirmHostedLeaveAsync();
+                else
+                    _ = UnsavedChangesGuard.ConfirmLeaveAsync(Window.GetWindow(this));
+            }
             else
                 CancelButton_Click(this, new RoutedEventArgs());
             return true;
@@ -208,38 +215,16 @@ namespace SimpleAccountingAppNew
             InitializeComponent();
             DataContext = this; // تعيين DataContext لربط البيانات
 
-            // تحديث أكواد العملاء القديمة إلى الصيغة الجديدة
-            UpdateOldClientCodes();
-
-            // إصلاح الأكواد المكررة
-            FixDuplicateClientCodes();
-
-            LoadAllClients();
-            LoadEngineers(); // تحميل المهندسين عند تهيئة الصفحة
-            LoadLicensePricing();
+            // لا عمل قاعدة متزامن في المنشئ: التحميل async عند
+            // Loaded (ClientsPageContent.Shell.cs) كلاسيكيًا
+            // ومستضافًا معًا، والبارامترات تُنفَّذ بعد اكتماله
+            // على البيانات الفعلية — تحديد العميل وintent=add.
+            _pendingClientId = preselectedClientId;
+            _pendingAddIntent = startAddIntent;
             UpdateActionButtonsState();
             SetInputFieldsReadOnly(true);
-
-            if (preselectedClientId.HasValue)
-            {
-                var preselected = _allClients.FirstOrDefault(
-                    client => client.ID == preselectedClientId.Value);
-                if (preselected != null)
-                {
-                    ClientsListBox.SelectedItem = preselected;
-                    ClientsListBox.ScrollIntoView(preselected);
-                }
-            }
-
-            // حارس التغييرات (بند 8): التسجيل على نافذة الاستضافة
-            // عند أول Loaded (المحتوى قد يُنشأ قبل إلحاقه بنافذة)،
-            // والتسليح عند دخول وضع الإضافة/التعديل فقط. داخل
-            // Shell يحتاج التنقل إلغاء/استبدال هذا التسجيل — عقد W1.
-            Loaded += (_, _) => AttachToHostWindow();
-
-            // intent=add من الإضافة السريعة في Shell
-            if (startAddIntent)
-                TryStartAddIntent();
+            Loaded += ClientsContent_Loaded;
+            Unloaded += ClientsContent_Unloaded;
         }
 
         /// <summary>
@@ -252,24 +237,19 @@ namespace SimpleAccountingAppNew
         {
             if (!PermissionService.CanCurrentUser(AppPermission.Create))
                 return false;
+            if (!_dataLoaded)
+            {
+                // النية لا تضيع ولا تُنفَّذ على قائمة فارغة:
+                // تُعلَّق حتى يكتمل التحميل async ثم تُفتح الإضافة
+                _pendingAddIntent = true;
+                if (IsLoaded)
+                    _ = EnsureDataLoadedAsync(forceReload: false);
+                return false;
+            }
             if (_isAddingNewClient || _isEditMode)
                 return false;
             AddClientButton_Click(this, new RoutedEventArgs());
             return _isAddingNewClient;
-        }
-
-        private bool _hostGuardAttached;
-
-        private void AttachToHostWindow()
-        {
-            if (_hostGuardAttached)
-                return;
-            var host = Window.GetWindow(this);
-            if (host == null)
-                return;
-            DirtyTracking.Attach(host, _dirty);
-            UnsavedChangesGuard.Register(host, this);
-            _hostGuardAttached = true;
         }
 
         private static void UpdateOldClientCodes()
@@ -520,6 +500,15 @@ namespace SimpleAccountingAppNew
         private void AddClientButton_Click(object sender, RoutedEventArgs e)
         {
             if (IsViewerBlocked("لإضافة العملاء")) return;
+            if (!_dataLoaded)
+            {
+                // نقر أثناء التحميل الأولي: نفس نية الإضافة
+                // المعلّقة، تُنفَّذ فور اكتمال التحميل بدل فتح
+                // نموذج فوق قائمة لم تصل بعد ثم دهسه بالتحميل
+                _pendingAddIntent = true;
+                _ = EnsureDataLoadedAsync(forceReload: false);
+                return;
+            }
             // مراجعة وإصلاح الأكواد المكررة قبل إضافة عميل جديد
             FixDuplicateClientCodes();
 
@@ -1565,9 +1554,13 @@ namespace SimpleAccountingAppNew
             // يمكن إضافة منطق تحديث هنا إذا لزم
         }
 
-        private void ImportFromExcelButton_Click(object sender, RoutedEventArgs e)
+        private async void ImportFromExcelButton_Click(object sender, RoutedEventArgs e)
         {
             if (IsViewerBlocked("لاستيراد العملاء")) return;
+            // استيراد قبل اكتمال التحميل الأولي كان سيُدهس
+            // نتيجته ببيانات الاستعلام الأقدم عند اكتماله
+            if (!_dataLoaded)
+                await EnsureDataLoadedAsync(forceReload: false);
             var openFileDialog = new Microsoft.Win32.OpenFileDialog();
             openFileDialog.Filter = "Excel Files (*.xlsx)|*.xlsx|All files (*.*)|*.*";
             openFileDialog.Title = "اختيار ملف Excel لاستيراد بيانات العملاء";

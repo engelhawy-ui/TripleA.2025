@@ -196,6 +196,7 @@ namespace SimpleAccountingAppNew
 
             this.Closed += SupervisionContractForm_Closing;
 
+            Loaded += (_, _) => HideShellChromeIfHosted();
             // التسليح بعد اكتمال التحميل/التعبئة حتى لا يظهر الحوار بلا تغيير
             DirtyTracking.Attach(this, _dirty);
             UnsavedChangesGuard.Register(this, this);
@@ -762,6 +763,21 @@ namespace SimpleAccountingAppNew
         {
             // بلا DialogResult مسبق: الإغلاق يمر بحارس التغييرات أولًا
             this.Close();
+        }
+
+        // داخل Shell زرّا «الرئيسية/الخروج» مكرران وميتان:
+        // الرئيسية كانت تعتمد Owner من نوع HomePage فتصمت
+        // مستضافةً، والخروج ملك قائمة الـShell — يُخفيان حين
+        // المالك هو الـShell، ويبقيان بسلوكهما الكلاسيكي في
+        // أي استضافة أخرى. الرجوع/الإلغاء (بحارس التغييرات)
+        // هو مخرج الحوار المستضاف.
+        private void HideShellChromeIfHosted()
+        {
+            if (Owner is SimpleAccountingAppNew.Views.Shell.ShellWindow)
+            {
+                HomeButton.Visibility = Visibility.Collapsed;
+                ExitButton.Visibility = Visibility.Collapsed;
+            }
         }
 
         private async void HomeButton_Click(object sender, RoutedEventArgs e)
