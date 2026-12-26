@@ -49,7 +49,8 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         /// <summary>تحديث صريح عند تفعيل المسار — التحميل الكامل للتبويبات لا يتكرر تلقائيًا.</summary>
         public async Task RefreshAsync()
         {
-            if (_disposed)
+            // تحديث التفعيل لا يدهس تحرير خلية جارٍ/حفظًا فوريًا لم ينتهِ
+            if (_disposed || HasUnsavedChanges)
                 return;
             _initialLoadDone = true;
             await LoadProjectAsync();
