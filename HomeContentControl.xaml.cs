@@ -320,7 +320,6 @@ namespace SimpleAccountingAppNew
                 Text = kpi.SupportText, FontSize = 11.5,
                 Foreground = new SolidColorBrush(Color.FromRgb(0x5B, 0x6B, 0x7A)),
                 Margin = new Thickness(0, 2, 0, 0),
-                MaxLines = 1,
                 TextTrimming = TextTrimming.CharacterEllipsis
             });
             var grid = new Grid();
@@ -376,7 +375,6 @@ namespace SimpleAccountingAppNew
                 Text = item.Detail, FontSize = 12,
                 Foreground = new SolidColorBrush(Color.FromRgb(0x5B, 0x6B, 0x7A)),
                 Margin = new Thickness(0, 2, 0, 0),
-                MaxLines = 1,
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 ToolTip = item.Title + " — " + item.Detail
             });
