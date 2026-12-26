@@ -508,8 +508,8 @@
                             <Border.Effect>
                                 <DropShadowEffect Color="#000000" Direction="270" ShadowDepth="2" BlurRadius="8" Opacity="0.1"/>
                             </Border.Effect>
-                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20">
-                                <TextBlock Text="💰" FontSize="32" HorizontalAlignment="Center" Margin="0,0,0,10"/>
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12,8">
+                                <TextBlock Text="💰" FontSize="20" HorizontalAlignment="Center" Margin="0,0,0,4"/>
                                 <TextBlock Text="حسابات العميل" FontSize="14" FontWeight="SemiBold" Foreground="#374151" HorizontalAlignment="Center"/>
                                 <TextBlock Text="إدارة المعاملات المالية" FontSize="11" Foreground="#6B7280" HorizontalAlignment="Center" Margin="0,5,0,0"/>
                             </StackPanel>
@@ -526,8 +526,8 @@
                             <Border.Effect>
                                 <DropShadowEffect Color="#000000" Direction="270" ShadowDepth="2" BlurRadius="8" Opacity="0.1"/>
                             </Border.Effect>
-                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20">
-                                <TextBlock Text="📊" FontSize="32" HorizontalAlignment="Center" Margin="0,0,0,10"/>
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12,8">
+                                <TextBlock Text="📊" FontSize="20" HorizontalAlignment="Center" Margin="0,0,0,4"/>
                                 <TextBlock Text="ملخص أرصدة العملاء" FontSize="14" FontWeight="SemiBold" Foreground="#374151" HorizontalAlignment="Center"/>
                                 <TextBlock Text="عرض تقارير الأرصدة" FontSize="11" Foreground="#6B7280" HorizontalAlignment="Center" Margin="0,5,0,0"/>
                             </StackPanel>
@@ -544,8 +544,8 @@
                             <Border.Effect>
                                 <DropShadowEffect Color="#000000" Direction="270" ShadowDepth="2" BlurRadius="8" Opacity="0.1"/>
                             </Border.Effect>
-                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20">
-                                <TextBlock Text="📈" FontSize="32" HorizontalAlignment="Center" Margin="0,0,0,10"/>
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12,8">
+                                <TextBlock Text="📈" FontSize="20" HorizontalAlignment="Center" Margin="0,0,0,4"/>
                                 <TextBlock Text="لوحة صباح المكتب" FontSize="14" FontWeight="SemiBold" Foreground="#374151" HorizontalAlignment="Center"/>
                                 <TextBlock Text="حالة المكتب والتنبيهات" FontSize="11" Foreground="#6B7280" HorizontalAlignment="Center" Margin="0,5,0,0"/>
                             </StackPanel>
@@ -563,8 +563,8 @@
                             <Border.Effect>
                                 <DropShadowEffect Color="#000000" Direction="270" ShadowDepth="2" BlurRadius="8" Opacity="0.1"/>
                             </Border.Effect>
-                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20">
-                                <TextBlock Text="👥" FontSize="32" HorizontalAlignment="Center" Margin="0,0,0,10"/>
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12,8">
+                                <TextBlock Text="👥" FontSize="20" HorizontalAlignment="Center" Margin="0,0,0,4"/>
                                 <TextBlock Text="إدارة العملاء" FontSize="14" FontWeight="SemiBold" Foreground="#374151" HorizontalAlignment="Center"/>
                                 <TextBlock Text="إضافة وتعديل العملاء" FontSize="11" Foreground="#6B7280" HorizontalAlignment="Center" Margin="0,5,0,0"/>
                             </StackPanel>
@@ -581,8 +581,8 @@
                             <Border.Effect>
                                 <DropShadowEffect Color="#000000" Direction="270" ShadowDepth="2" BlurRadius="8" Opacity="0.1"/>
                             </Border.Effect>
-                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20">
-                                <TextBlock Text="🏢" FontSize="32" HorizontalAlignment="Center" Margin="0,0,0,10"/>
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12,8">
+                                <TextBlock Text="🏢" FontSize="20" HorizontalAlignment="Center" Margin="0,0,0,4"/>
                                 <TextBlock Text="إدارة الموردين" FontSize="14" FontWeight="SemiBold" Foreground="#374151" HorizontalAlignment="Center"/>
                                 <TextBlock Text="الموردين والمقاولين" FontSize="11" Foreground="#6B7280" HorizontalAlignment="Center" Margin="0,5,0,0"/>
                             </StackPanel>
@@ -600,8 +600,8 @@
                             <Border.Effect>
                                 <DropShadowEffect Color="#000000" Direction="270" ShadowDepth="2" BlurRadius="8" Opacity="0.1"/>
                             </Border.Effect>
-                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20">
-                                <TextBlock Text="🧾" FontSize="32" HorizontalAlignment="Center" Margin="0,0,0,10"/>
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12,8">
+                                <TextBlock Text="🧾" FontSize="20" HorizontalAlignment="Center" Margin="0,0,0,4"/>
                                 <TextBlock Text="فواتير المشتريات" FontSize="14" FontWeight="SemiBold" Foreground="#374151" HorizontalAlignment="Center"/>
                                 <TextBlock Text="إدارة فواتير الشراء" FontSize="11" Foreground="#6B7280" HorizontalAlignment="Center" Margin="0,5,0,0"/>
                             </StackPanel>
@@ -618,8 +618,8 @@
                             <Border.Effect>
                                 <DropShadowEffect Color="#000000" Direction="270" ShadowDepth="2" BlurRadius="8" Opacity="0.1"/>
                             </Border.Effect>
-                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20">
-                                <TextBlock Text="💳" FontSize="32" HorizontalAlignment="Center" Margin="0,0,0,10"/>
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12,8">
+                                <TextBlock Text="💳" FontSize="20" HorizontalAlignment="Center" Margin="0,0,0,4"/>
                                 <TextBlock Text="مدفوعات الموردين" FontSize="14" FontWeight="SemiBold" Foreground="#374151" HorizontalAlignment="Center"/>
                                 <TextBlock Text="تسديد المدفوعات" FontSize="11" Foreground="#6B7280" HorizontalAlignment="Center" Margin="0,5,0,0"/>
                             </StackPanel>
@@ -636,8 +636,8 @@
                             <Border.Effect>
                                 <DropShadowEffect Color="#000000" Direction="270" ShadowDepth="2" BlurRadius="8" Opacity="0.1"/>
                             </Border.Effect>
-                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20">
-                                <TextBlock Text="📋" FontSize="32" HorizontalAlignment="Center" Margin="0,0,0,10"/>
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12,8">
+                                <TextBlock Text="📋" FontSize="20" HorizontalAlignment="Center" Margin="0,0,0,4"/>
                                 <TextBlock Text="كشف حساب الموردين" FontSize="14" FontWeight="SemiBold" Foreground="#374151" HorizontalAlignment="Center"/>
                                 <TextBlock Text="طباعة وتصدير الكشوف" FontSize="11" Foreground="#6B7280" HorizontalAlignment="Center" Margin="0,5,0,0"/>
                             </StackPanel>
@@ -655,8 +655,8 @@
                             <Border.Effect>
                                 <DropShadowEffect Color="#000000" Direction="270" ShadowDepth="2" BlurRadius="8" Opacity="0.1"/>
                             </Border.Effect>
-                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20">
-                                <TextBlock Text="🏠" FontSize="32" HorizontalAlignment="Center" Margin="0,0,0,10"/>
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12,8">
+                                <TextBlock Text="🏠" FontSize="20" HorizontalAlignment="Center" Margin="0,0,0,4"/>
                                 <TextBlock Text="مصروفات المكتب" FontSize="14" FontWeight="SemiBold" Foreground="#374151" HorizontalAlignment="Center"/>
                                 <TextBlock Text="إدارة المصروفات" FontSize="11" Foreground="#6B7280" HorizontalAlignment="Center" Margin="0,5,0,0"/>
                             </StackPanel>
@@ -674,8 +674,8 @@
                             <Border.Effect>
                                 <DropShadowEffect Color="#000000" Direction="270" ShadowDepth="2" BlurRadius="8" Opacity="0.1"/>
                             </Border.Effect>
-                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20">
-                                <TextBlock Text="🏦" FontSize="32" HorizontalAlignment="Center" Margin="0,0,0,10"/>
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12,8">
+                                <TextBlock Text="🏦" FontSize="20" HorizontalAlignment="Center" Margin="0,0,0,4"/>
                                 <TextBlock Text="الخزينة" FontSize="14" FontWeight="SemiBold" Foreground="#374151" HorizontalAlignment="Center"/>
                                 <TextBlock Text="إدارة الخزينة" FontSize="11" Foreground="#6B7280" HorizontalAlignment="Center" Margin="0,5,0,0"/>
                             </StackPanel>
@@ -694,8 +694,8 @@
                             <Border.Effect>
                                 <DropShadowEffect Color="#000000" Direction="270" ShadowDepth="2" BlurRadius="8" Opacity="0.1"/>
                             </Border.Effect>
-                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20">
-                                <TextBlock Text="🤝" FontSize="32" HorizontalAlignment="Center" Margin="0,0,0,10"/>
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12,8">
+                                <TextBlock Text="🤝" FontSize="20" HorizontalAlignment="Center" Margin="0,0,0,4"/>
                                 <TextBlock Text="الشركاء وتوزيع الأرباح" FontSize="14" FontWeight="SemiBold" Foreground="#374151" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center"/>
                                 <TextBlock Text="نسب وأرباح ومسحوبات" FontSize="11" Foreground="#6B7280" HorizontalAlignment="Center" Margin="0,5,0,0"/>
                             </StackPanel>
@@ -713,8 +713,8 @@
                             <Border.Effect>
                                 <DropShadowEffect Color="#000000" Direction="270" ShadowDepth="2" BlurRadius="8" Opacity="0.1"/>
                             </Border.Effect>
-                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20">
-                                <TextBlock Text="📄" FontSize="32" HorizontalAlignment="Center" Margin="0,0,0,10"/>
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12,8">
+                                <TextBlock Text="📄" FontSize="20" HorizontalAlignment="Center" Margin="0,0,0,4"/>
                                 <TextBlock Text="العقود المهنية" FontSize="14" FontWeight="SemiBold" Foreground="#374151" HorizontalAlignment="Center"/>
                                 <TextBlock Text="عقود إشراف وتراخيص" FontSize="11" Foreground="#6B7280" HorizontalAlignment="Center" Margin="0,5,0,0"/>
                             </StackPanel>
@@ -731,8 +731,8 @@
                             <Border.Effect>
                                 <DropShadowEffect Color="#000000" Direction="270" ShadowDepth="2" BlurRadius="8" Opacity="0.1"/>
                             </Border.Effect>
-                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20">
-                                <TextBlock Text="🔄" FontSize="32" HorizontalAlignment="Center" Margin="0,0,0,10"/>
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12,8">
+                                <TextBlock Text="🔄" FontSize="20" HorizontalAlignment="Center" Margin="0,0,0,4"/>
                                 <TextBlock Text="متابعة المعاملات" FontSize="14" FontWeight="SemiBold" Foreground="#374151" HorizontalAlignment="Center"/>
                                 <TextBlock Text="تتبع مسار العمل" FontSize="11" Foreground="#6B7280" HorizontalAlignment="Center" Margin="0,5,0,0"/>
                             </StackPanel>
@@ -749,8 +749,8 @@
                             <Border.Effect>
                                 <DropShadowEffect Color="#000000" Direction="270" ShadowDepth="2" BlurRadius="8" Opacity="0.1"/>
                             </Border.Effect>
-                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20">
-                                <TextBlock Text="🏗️" FontSize="32" HorizontalAlignment="Center" Margin="0,0,0,10"/>
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12,8">
+                                <TextBlock Text="🏗️" FontSize="20" HorizontalAlignment="Center" Margin="0,0,0,4"/>
                                 <TextBlock Text="متابعة المواقع" FontSize="14" FontWeight="SemiBold" Foreground="#374151" HorizontalAlignment="Center"/>
                                 <TextBlock Text="إدارة مشاريع التنفيذ" FontSize="11" Foreground="#6B7280" HorizontalAlignment="Center" Margin="0,5,0,0"/>
                             </StackPanel>
@@ -767,8 +767,8 @@
                             <Border.Effect>
                                 <DropShadowEffect Color="#000000" Direction="270" ShadowDepth="2" BlurRadius="8" Opacity="0.1"/>
                             </Border.Effect>
-                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20">
-                                <TextBlock Text="🔔" FontSize="32" HorizontalAlignment="Center" Margin="0,0,0,10"/>
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12,8">
+                                <TextBlock Text="🔔" FontSize="20" HorizontalAlignment="Center" Margin="0,0,0,4"/>
                                 <TextBlock Text="الإشعارات" FontSize="14" FontWeight="SemiBold" Foreground="#374151" HorizontalAlignment="Center"/>
                                 <TextBlock Text="عرض جميع الإشعارات" FontSize="11" Foreground="#6B7280" HorizontalAlignment="Center" Margin="0,5,0,0"/>
                             </StackPanel>
@@ -786,8 +786,8 @@
                             <Border.Effect>
                                 <DropShadowEffect Color="#000000" Direction="270" ShadowDepth="2" BlurRadius="8" Opacity="0.1"/>
                             </Border.Effect>
-                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20">
-                                <TextBlock Text="📈" FontSize="32" HorizontalAlignment="Center" Margin="0,0,0,10"/>
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12,8">
+                                <TextBlock Text="📈" FontSize="20" HorizontalAlignment="Center" Margin="0,0,0,4"/>
                                 <TextBlock Text="التقارير" FontSize="14" FontWeight="SemiBold" Foreground="#374151" HorizontalAlignment="Center"/>
                                 <TextBlock Text="التقارير والإحصائيات" FontSize="11" Foreground="#6B7280" HorizontalAlignment="Center" Margin="0,5,0,0"/>
                             </StackPanel>
@@ -806,8 +806,8 @@
                             <Border.Effect>
                                 <DropShadowEffect Color="#000000" Direction="270" ShadowDepth="2" BlurRadius="8" Opacity="0.1"/>
                             </Border.Effect>
-                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20">
-                                <TextBlock Text="⚙️" FontSize="32" HorizontalAlignment="Center" Margin="0,0,0,10"/>
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12,8">
+                                <TextBlock Text="⚙️" FontSize="20" HorizontalAlignment="Center" Margin="0,0,0,4"/>
                                 <TextBlock Text="الإعدادات" FontSize="14" FontWeight="SemiBold" Foreground="#374151" HorizontalAlignment="Center"/>
                                 <TextBlock Text="إعدادات النظام" FontSize="11" Foreground="#6B7280" HorizontalAlignment="Center" Margin="0,5,0,0"/>
                             </StackPanel>
@@ -824,8 +824,8 @@
                             <Border.Effect>
                                 <DropShadowEffect Color="#000000" Direction="270" ShadowDepth="2" BlurRadius="8" Opacity="0.1"/>
                             </Border.Effect>
-                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20">
-                                <TextBlock Text="🧱" FontSize="32" HorizontalAlignment="Center" Margin="0,0,0,10"/>
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12,8">
+                                <TextBlock Text="🧱" FontSize="20" HorizontalAlignment="Center" Margin="0,0,0,4"/>
                                 <TextBlock Text="أسعار الخامات والتسعير" FontSize="14" FontWeight="SemiBold" Foreground="#374151" HorizontalAlignment="Center"/>
                                 <TextBlock Text="دفتر أسعار وتسعير استرشادي" FontSize="11" Foreground="#6B7280" HorizontalAlignment="Center" Margin="0,5,0,0"/>
                             </StackPanel>
@@ -843,8 +843,8 @@
                             <Border.Effect>
                                 <DropShadowEffect Color="#000000" Direction="270" ShadowDepth="2" BlurRadius="8" Opacity="0.1"/>
                             </Border.Effect>
-                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20">
-                                <TextBlock Text="💾" FontSize="32" HorizontalAlignment="Center" Margin="0,0,0,10"/>
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12,8">
+                                <TextBlock Text="💾" FontSize="20" HorizontalAlignment="Center" Margin="0,0,0,4"/>
                                 <TextBlock Text="النسخ الاحتياطي" FontSize="14" FontWeight="SemiBold" Foreground="#374151" HorizontalAlignment="Center"/>
                                 <TextBlock Text="نسخ احتياطي ومزامنة" FontSize="11" Foreground="#6B7280" HorizontalAlignment="Center" Margin="0,5,0,0"/>
                             </StackPanel>
@@ -862,8 +862,8 @@
                             <Border.Effect>
                                 <DropShadowEffect Color="#000000" Direction="270" ShadowDepth="2" BlurRadius="8" Opacity="0.1"/>
                             </Border.Effect>
-                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20">
-                                <TextBlock Text="👤" FontSize="32" HorizontalAlignment="Center" Margin="0,0,0,10"/>
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12,8">
+                                <TextBlock Text="👤" FontSize="20" HorizontalAlignment="Center" Margin="0,0,0,4"/>
                                 <TextBlock Text="إدارة الموظفين" FontSize="14" FontWeight="SemiBold" Foreground="#374151" HorizontalAlignment="Center"/>
                                 <TextBlock Text="شؤون العاملين" FontSize="11" Foreground="#6B7280" HorizontalAlignment="Center" Margin="0,5,0,0"/>
                             </StackPanel>
@@ -881,8 +881,8 @@
                             <Border.Effect>
                                 <DropShadowEffect Color="#000000" Direction="270" ShadowDepth="2" BlurRadius="8" Opacity="0.1"/>
                             </Border.Effect>
-                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20">
-                                <TextBlock Text="✅" FontSize="32" HorizontalAlignment="Center" Margin="0,0,0,10"/>
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12,8">
+                                <TextBlock Text="✅" FontSize="20" HorizontalAlignment="Center" Margin="0,0,0,4"/>
                                 <TextBlock Text="قائمة المهام" FontSize="14" FontWeight="SemiBold" Foreground="#374151" HorizontalAlignment="Center"/>
                                 <TextBlock Text="إدارة المهام اليومية" FontSize="11" Foreground="#6B7280" HorizontalAlignment="Center" Margin="0,5,0,0"/>
                             </StackPanel>
@@ -900,8 +900,8 @@
                             <Border.Effect>
                                 <DropShadowEffect Color="#000000" Direction="270" ShadowDepth="2" BlurRadius="8" Opacity="0.1"/>
                             </Border.Effect>
-                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20">
-                                <TextBlock Text="🔐" FontSize="32" HorizontalAlignment="Center" Margin="0,0,0,10"/>
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12,8">
+                                <TextBlock Text="🔐" FontSize="20" HorizontalAlignment="Center" Margin="0,0,0,4"/>
                                 <TextBlock Text="إدارة المستخدمين" FontSize="14" FontWeight="SemiBold" Foreground="#374151" HorizontalAlignment="Center"/>
                                 <TextBlock Text="صلاحيات وأدوار المستخدمين" FontSize="11" Foreground="#6B7280" HorizontalAlignment="Center" Margin="0,5,0,0"/>
                             </StackPanel>
@@ -919,8 +919,8 @@
                             <Border.Effect>
                                 <DropShadowEffect Color="#9333EA" Direction="270" ShadowDepth="3" BlurRadius="12" Opacity="0.3"/>
                             </Border.Effect>
-                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20">
-                                <TextBlock Text="🤖" FontSize="32" HorizontalAlignment="Center" Margin="0,0,0,10"/>
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12,8">
+                                <TextBlock Text="🤖" FontSize="20" HorizontalAlignment="Center" Margin="0,0,0,4"/>
                                 <TextBlock Text="المساعد الذكي" FontSize="14" FontWeight="SemiBold" Foreground="#9333EA" HorizontalAlignment="Center"/>
                                 <TextBlock Text="اسألني عن أي شيء" FontSize="11" Foreground="#6B7280" HorizontalAlignment="Center" Margin="0,5,0,0"/>
                             </StackPanel>
@@ -938,8 +938,8 @@
                             <Border.Effect>
                                 <DropShadowEffect Color="#E67E22" Direction="270" ShadowDepth="3" BlurRadius="12" Opacity="0.3"/>
                             </Border.Effect>
-                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20">
-                                <TextBlock Text="📐" FontSize="32" HorizontalAlignment="Center" Margin="0,0,0,10"/>
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12,8">
+                                <TextBlock Text="📐" FontSize="20" HorizontalAlignment="Center" Margin="0,0,0,4"/>
                                 <TextBlock Text="استيراد من AutoCAD" FontSize="14" FontWeight="SemiBold" Foreground="#E67E22" HorizontalAlignment="Center"/>
                                 <TextBlock Text="استيراد الكميات من DWG" FontSize="11" Foreground="#6B7280" HorizontalAlignment="Center" Margin="0,5,0,0"/>
                             </StackPanel>

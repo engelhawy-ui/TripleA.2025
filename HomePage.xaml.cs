@@ -86,6 +86,13 @@ namespace SimpleAccountingAppNew
                 ToggleFullScreen();
                 e.Handled = true;
             }
+            else if (e.Key == Key.K
+                && (Keyboard.Modifiers & ModifierKeys.Control) != 0)
+            {
+                HomeToolSearchBox.Focus();
+                HomeToolSearchBox.SelectAll();
+                e.Handled = true;
+            }
             else if (e.Key == Key.F1)
             {
                 HomeHelpButton_Click(this, new RoutedEventArgs());
