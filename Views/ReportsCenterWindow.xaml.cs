@@ -14,17 +14,18 @@ using SimpleAccountingAppNew.Views.SiteManagement;
 
 namespace SimpleAccountingAppNew.Views
 {
-    public partial class ReportsCenterWindow : Window
+    public partial class ReportsCenterWindowContent : ReportsAdminContentBase
     {
         private void HomeButton_Click(object sender, System.Windows.RoutedEventArgs e) =>
-            SimpleAccountingAppNew.Views.ReportNavigation.GoHome(this);
+            if (HostWindow is { } hostWindow) SimpleAccountingAppNew.Views.ReportNavigation.GoHome(hostWindow);
 
         private void ExitButton_Click(object sender, System.Windows.RoutedEventArgs e) =>
             SimpleAccountingAppNew.Views.ReportNavigation.ExitApp();
 
-        public ReportsCenterWindow()
+        public ReportsCenterWindowContent()
         {
             InitializeComponent();
+            RegisterShellChrome(HomeButton, ExitButton);
             // قسم التدقيق سطح جديد حساس: للمسؤول والمدير فقط، ولا
             // يغيّر ظهوره أو غيابه أي صلاحية تصدير/طباعة قائمة.
             AuditSection.Visibility =
@@ -46,7 +47,7 @@ namespace SimpleAccountingAppNew.Views
             // SidebarControl), and a WPF owner closing would close the
             // owned window with it. Window state (maximized/size/place)
             // is inherited from the hub via WindowStateService.
-            WindowStateService.Navigate(this, window);
+            NavigateToWindow(window);
         }
 
         // مالي

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
@@ -40,13 +40,13 @@ namespace SimpleAccountingAppNew.Views
     /// - مرآة أتعاب الإشراف (SupervisionFeeAccrual) في المعاملات
     ///   ليست دخلًا ولا مصروفًا — الدخل هو الأتعاب المحصّلة فقط.
     /// </summary>
-    public partial class AdvancedReportsWindow : Window, INotifyPropertyChanged
+    public partial class AdvancedReportsWindowContent : ReportsAdminContentBase, INotifyPropertyChanged
     {
         private void BackToReportsCenter_Click(object sender, RoutedEventArgs e) =>
-            ReportNavigation.GoReportsCenter(this);
+            if (HostWindow is { } hostWindow) ReportNavigation.GoReportsCenter(hostWindow);
 
         private void HomeButton_Click(object sender, RoutedEventArgs e) =>
-            ReportNavigation.GoHome(this);
+            if (HostWindow is { } hostWindow) ReportNavigation.GoHome(hostWindow);
 
         private void ExitButton_Click(object sender, RoutedEventArgs e) =>
             ReportNavigation.ExitApp();
@@ -89,22 +89,27 @@ namespace SimpleAccountingAppNew.Views
             set { _monthlyAnalysisData = value; OnPropertyChanged(); }
         }
 
-        public AdvancedReportsWindow()
+        public AdvancedReportsWindowContent()
         {
             InitializeComponent();
+            RegisterShellChrome(BackButton, HomeButton, ExitButton, ShellSidebar);
             _context = DbContextManager.GetSharedContext();
 
             FromDateDatePicker.SelectedDate = DateTime.Today.AddMonths(-12);
             ToDateDatePicker.SelectedDate = DateTime.Today;
 
             LoadReportData();
-            Closing += AdvancedReportsWindow_Closing;
         }
 
-        private void AdvancedReportsWindow_Closing(object? sender, CancelEventArgs e)
+        // كان في Closing للنافذة المستقلة؛ الآن يستدعيه الـwrapper عند
+        // Closed، وداخل Shell لا يُستدعى إلا عند التخلص الصريح حتى لا
+        // يفقد محتوى مُعاد استخدامه سياقه المشترك بمجرد التنقل.
+        public override void OnHostClosing()
         {
             DbContextManager.DisposeSharedContext();
         }
+
+        public override void RefreshOnActivate() => LoadReportData();
 
         private void RefreshButton_Click(object sender, RoutedEventArgs e)
         {
@@ -120,7 +125,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                ArabicError.Show(this, "تحميل بيانات التقرير", ex);
+                ArabicError.Show(HostWindow, "تحميل بيانات التقرير", ex);
             }
         }
 
@@ -338,11 +343,11 @@ namespace SimpleAccountingAppNew.Views
             {
                 var document = BuildSnapshotDocument();
                 await new ExportService().ShowSaveDialogAndExportAsync(
-                    document, ExportService.TabularFormats, owner: this);
+                    document, ExportService.TabularFormats, owner: HostWindow);
             }
             catch (Exception ex)
             {
-                ArabicError.Show(this, "تصدير التقرير", ex, "خطأ في التصدير");
+                ArabicError.Show(HostWindow, "تصدير التقرير", ex, "خطأ في التصدير");
             }
             finally
             {
@@ -364,11 +369,11 @@ namespace SimpleAccountingAppNew.Views
             try
             {
                 var document = BuildSnapshotDocument();
-                ReportPrintHelper.ShowPrintWindow(document, this);
+                ReportPrintHelper.ShowPrintWindow(document, HostWindow);
             }
             catch (Exception ex)
             {
-                ArabicError.Show(this, "طباعة التقرير", ex, "خطأ في الطباعة");
+                ArabicError.Show(HostWindow, "طباعة التقرير", ex, "خطأ في الطباعة");
             }
             finally
             {

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
@@ -15,13 +15,13 @@ using SimpleAccountingAppNew.Services.Export;
 
 namespace SimpleAccountingAppNew.Views
 {
-    public partial class CustomReportWindow : Window, INotifyPropertyChanged
+    public partial class CustomReportWindowContent : ReportsAdminContentBase, INotifyPropertyChanged
     {
         private void BackToReportsCenter_Click(object sender, System.Windows.RoutedEventArgs e) =>
-            SimpleAccountingAppNew.Views.ReportNavigation.GoReportsCenter(this);
+            if (HostWindow is { } hostWindow) SimpleAccountingAppNew.Views.ReportNavigation.GoReportsCenter(hostWindow);
 
         private void HomeButton_Click(object sender, System.Windows.RoutedEventArgs e) =>
-            SimpleAccountingAppNew.Views.ReportNavigation.GoHome(this);
+            if (HostWindow is { } hostWindow) SimpleAccountingAppNew.Views.ReportNavigation.GoHome(hostWindow);
 
         private void ExitButton_Click(object sender, System.Windows.RoutedEventArgs e) =>
             SimpleAccountingAppNew.Views.ReportNavigation.ExitApp();
@@ -39,9 +39,10 @@ namespace SimpleAccountingAppNew.Views
             }
         }
 
-        public CustomReportWindow()
+        public CustomReportWindowContent()
         {
             InitializeComponent();
+            RegisterShellChrome(BackButton, HomeButton, ExitButton);
             _context = DbContextManager.GetSharedContext();
             DataContext = this;
 
@@ -59,7 +60,10 @@ namespace SimpleAccountingAppNew.Views
             // Load initial data
             LoadData();
 
-            this.Closing += (s, e) => DbContextManager.DisposeSharedContext();
+            // تتبع اتساخ الفلاتر بعد التهيئة الافتراضية والتحميل الأول:
+            // كشف للمضيف فقط، لا يغيّر الحفظ ولا الإنشاء.
+            EnableDirtyTracking();
+            ResetTrackedDirty();
         }
 
 
@@ -105,7 +109,7 @@ namespace SimpleAccountingAppNew.Views
 
         private void ApplyTemplateButton_Click(object sender, RoutedEventArgs e)
         {
-            if (!PermissionService.RequireOrWarn(AppPermission.ViewReports, this))
+            if (!PermissionService.RequireOrWarn(AppPermission.ViewReports, HostWindow))
                 return;
             var template = SelectedTemplate;
             if (template == null)
@@ -143,7 +147,7 @@ namespace SimpleAccountingAppNew.Views
 
         private void SaveTemplateButton_Click(object sender, RoutedEventArgs e)
         {
-            if (!PermissionService.RequireOrWarn(AppPermission.Edit, this))
+            if (!PermissionService.RequireOrWarn(AppPermission.Edit, HostWindow))
                 return;
             string name = TemplateNameTextBox.Text?.Trim() ?? string.Empty;
             if (string.IsNullOrWhiteSpace(name))
@@ -186,7 +190,7 @@ namespace SimpleAccountingAppNew.Views
 
         private void DeleteTemplateButton_Click(object sender, RoutedEventArgs e)
         {
-            if (!PermissionService.RequireOrWarn(AppPermission.Delete, this))
+            if (!PermissionService.RequireOrWarn(AppPermission.Delete, HostWindow))
                 return;
             var template = SelectedTemplate;
             if (template == null)
@@ -288,6 +292,14 @@ namespace SimpleAccountingAppNew.Views
         private void GenerateReportButton_Click(object sender, RoutedEventArgs e)
         {
             GenerateReport(showMessage: true);
+            ResetTrackedDirty();
+        }
+
+        // كان تصريف السياق في Closing للنافذة المستقلة؛ الآن عند
+        // Closed عبر الـwrapper، وداخل Shell عند التخلص الصريح فقط.
+        public override void OnHostClosing()
+        {
+            DbContextManager.DisposeSharedContext();
         }
 
         private void GenerateReport(bool showMessage)
@@ -342,7 +354,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                ArabicError.Show(this, "إنشاء التقرير", ex);
+                ArabicError.Show(HostWindow, "إنشاء التقرير", ex);
             }
         }
 
@@ -392,11 +404,11 @@ namespace SimpleAccountingAppNew.Views
                 // Excel/HTML/PDF وCSV إضافي لا وحيد، باختيار الصيغة
                 // من حوار الحفظ الموحد في نواة التصدير.
                 await new ExportService().ShowSaveDialogAndExportAsync(
-                    document, ExportService.TabularFormats, owner: this);
+                    document, ExportService.TabularFormats, owner: HostWindow);
             }
             catch (Exception ex)
             {
-                ArabicError.Show(this, "تصدير التقرير", ex, "خطأ في التصدير");
+                ArabicError.Show(HostWindow, "تصدير التقرير", ex, "خطأ في التصدير");
             }
         }
 
@@ -410,11 +422,11 @@ namespace SimpleAccountingAppNew.Views
                 // الطباعة من نفس المستند: نافذة معاينة/طباعة موحدة
                 // (طباعة مباشرة على طابعة مختارة وحفظ PDF/HTML/Excel
                 // من النافذة) — لا PDF مؤقت للطابعة الافتراضية.
-                ReportPrintHelper.ShowPrintWindow(document, this);
+                ReportPrintHelper.ShowPrintWindow(document, HostWindow);
             }
             catch (Exception ex)
             {
-                ArabicError.Show(this, "طباعة التقرير", ex, "خطأ في الطباعة");
+                ArabicError.Show(HostWindow, "طباعة التقرير", ex, "خطأ في الطباعة");
             }
         }
 
