@@ -28,6 +28,9 @@ namespace SimpleAccountingAppNew
         // عقد يُحدَّد عند أول تحميل (من البحث الشامل) — بالمصدر مع
         // المعرف لأن معرفات عقود الترخيص والإشراف تتكرر بين الجدولين
         private int? _preselectedContractId;
+        // نطاق عميل من رابط عميق: القائمة مقيدة بعقود هذا العميل
+        // حتى يمسح المستخدم البحث (زر «مسح» يلغي النطاق أيضًا)
+        private int? _clientScopeId;
         private readonly GlobalSearchContractSource? _preselectedContractSource;
         // إلغاء التحميل عند مغادرة الصفحة: التحميل استعلامات متتابعة
         // (ملخص أتعاب لكل عقد إشراف) قد تطول، واكتمالها بعد إغلاق
@@ -50,11 +53,34 @@ namespace SimpleAccountingAppNew
         public ProfessionalContractsPage(HomePage? homePage,
             int? preselectedContractId,
             GlobalSearchContractSource? preselectedContractSource)
+            : this(homePage, preselectedContractId,
+                   preselectedContractSource, null)
+        {
+        }
+
+        /// <summary>
+        /// مدخل Shell/الرابط العميق بلا مرجع للرئيسية: عقد محدد
+        /// بالمعرف+المصدر، و/أو تقييد القائمة بعقود عميل واحد.
+        /// </summary>
+        public ProfessionalContractsPage(
+            int? preselectedContractId,
+            GlobalSearchContractSource? preselectedContractSource,
+            int? clientScopeId)
+            : this(null, preselectedContractId,
+                   preselectedContractSource, clientScopeId)
+        {
+        }
+
+        private ProfessionalContractsPage(HomePage? homePage,
+            int? preselectedContractId,
+            GlobalSearchContractSource? preselectedContractSource,
+            int? clientScopeId)
         {
             InitializeComponent();
             _homePage = homePage;
             _preselectedContractId = preselectedContractId;
             _preselectedContractSource = preselectedContractSource;
+            _clientScopeId = clientScopeId;
             ContractsDataGrid.ItemsSource = Contracts;
             Loaded += async (_, _) => await LoadContractsAsync();
             Unloaded += (_, _) =>
@@ -81,6 +107,7 @@ namespace SimpleAccountingAppNew
                         .Select(c => new
                         {
                             c.ID,
+                            c.ClientId,
                             c.ContractNumber,
                             c.ContractDate,
                             ClientName = c.Client == null ? string.Empty : c.Client.OwnerName,
@@ -109,6 +136,7 @@ namespace SimpleAccountingAppNew
                         .Select(c => new
                         {
                             c.ID,
+                            c.ClientId,
                             c.ContractNumber,
                             c.ContractDate,
                             ClientName = c.Client == null ? string.Empty : c.Client.OwnerName,
@@ -165,6 +193,7 @@ namespace SimpleAccountingAppNew
                         Contracts.Add(new ProfessionalContractRow
                         {
                             ID = contract.ID,
+                            ClientId = contract.ClientId,
                             Source = GlobalSearchContractSource.Supervision,
                             ContractType = "عقد إشراف هندسي",
                             ContractNumber = contract.ContractNumber,
@@ -196,6 +225,7 @@ namespace SimpleAccountingAppNew
                         Contracts.Add(new ProfessionalContractRow
                         {
                             ID = contract.ID,
+                            ClientId = contract.ClientId,
                             Source = GlobalSearchContractSource.License,
                             ContractType = "عقد تراخيص ورسومات",
                             ContractNumber = contract.ContractNumber,
@@ -276,6 +306,8 @@ namespace SimpleAccountingAppNew
             bool showArchived = ShowArchivedCheckBox?.IsChecked == true;
             var universe = _allContracts
                 .Where(r => showArchived || !r.IsArchived)
+                .Where(r => !_clientScopeId.HasValue
+                            || r.ClientId == _clientScopeId.Value)
                 .ToList();
             var filtered = universe
                 .Where(r => GlobalSearchService.MatchesListQuery(
@@ -312,7 +344,12 @@ namespace SimpleAccountingAppNew
 
         private void ClearContractSearchButton_Click(object sender, RoutedEventArgs e)
         {
-            ContractSearchBox.Clear(); // يطلق TextChanged فيعيد القائمة كاملة
+            // المسح يلغي أيضًا نطاق العميل القادم من رابط عميق
+            _clientScopeId = null;
+            if (string.IsNullOrEmpty(ContractSearchBox.Text))
+                ApplyContractSearch(); // لا TextChanged عند مسح فارغ
+            else
+                ContractSearchBox.Clear(); // يطلق TextChanged فيعيد القائمة كاملة
             ContractSearchBox.Focus();
         }
 
@@ -353,6 +390,29 @@ namespace SimpleAccountingAppNew
             catch (Exception ex)
             {
                 ArabicError.Show(Window.GetWindow(this), "فتح عقد تراخيص جديد", ex.InnerException ?? ex);
+            }
+        }
+
+        // بطاقتا نوع العقد بلوحة المفاتيح: Enter/Space كالنقر
+        private void SupervisionContractCard_KeyDown(object sender,
+            System.Windows.Input.KeyEventArgs e)
+        {
+            if (e.Key is System.Windows.Input.Key.Enter
+                or System.Windows.Input.Key.Space)
+            {
+                e.Handled = true;
+                SupervisionContract_Click(sender, e);
+            }
+        }
+
+        private void LicenseContractCard_KeyDown(object sender,
+            System.Windows.Input.KeyEventArgs e)
+        {
+            if (e.Key is System.Windows.Input.Key.Enter
+                or System.Windows.Input.Key.Space)
+            {
+                e.Handled = true;
+                LicenseContract_Click(sender, e);
             }
         }
 
@@ -991,26 +1051,12 @@ namespace SimpleAccountingAppNew
             return cleaned.Length == 0 ? "عقد" : cleaned;
         }
 
-        private void HomeButton_Click(object sender, RoutedEventArgs e)
-        {
-            var currentWindow = Window.GetWindow(this);
-            if (currentWindow != null)
-            {
-                WindowStateService.Navigate(currentWindow, new HomePage());
-            }
-        }
 
-        private void ExitButton_Click(object sender, RoutedEventArgs e)
-        {
-            if (SimpleAccountingAppNew.Services.SafeConfirm.Ask("هل أنت متأكد أنك تريد الخروج من البرنامج؟", "تأكيد الخروج", yesText: "نعم، الخروج"))
-            {
-                Application.Current.Shutdown();
-            }
-        }
 
         public sealed class ProfessionalContractRow
         {
             public int ID { get; init; }
+            public int ClientId { get; init; }
             // مصدر العقد (ترخيص/إشراف) — المعرف وحده يتكرر بين الجدولين
             public GlobalSearchContractSource Source { get; init; }
             public string ContractType { get; init; } = string.Empty;
