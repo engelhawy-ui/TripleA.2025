@@ -27,13 +27,82 @@ namespace SimpleAccountingAppNew
 
         public MaterialPricesPage()
         {
+            _hosting = new ReportsAdminContentBehavior(
+                this, content => Content = content);
             InitializeComponent();
-            PermissionService.GuardPageOnLoad(this, AppPermission.ManageSettings);
+            GuardPagePermissionOnLoad(AppPermission.ManageSettings);
+            EnableDirtyTracking();
             Reload();
+            ResetTrackedDirty();
+            ApplyButtonPermissions();
+            ConfigureShellHosting(
+                unsavedTitle: "أسعار الخامات",
+                hasUnsavedChanges: () => HasUnsavedChanges,
+                saveUnsavedChanges: () =>
+                    System.Threading.Tasks.Task.FromResult(SaveForLeave()),
+                discardUnsavedChanges: DiscardChanges,
+                refreshOnActivate: RefreshOnActivate);
+        }
+
+        public bool HasUnsavedChanges => TrackedDirty;
+
+        public bool CanManageSettings =>
+            PermissionService.CanCurrentUser(AppPermission.ManageSettings);
+
+        private bool RequireManageSettings() =>
+            PermissionService.RequireOrWarn(
+                AppPermission.ManageSettings, Window.GetWindow(this));
+
+        private void ApplyButtonPermissions()
+        {
+            bool canManage = CanManageSettings;
+            SaveItemButton.IsEnabled = canManage;
+            AddItemButton.IsEnabled = canManage;
+            DeleteItemButton.IsEnabled =
+                canManage && SelectedRow?.Item.IsCustom == true;
+        }
+
+        public void RefreshOnActivate()
+        {
+            ApplyButtonPermissions();
+            if (!HasUnsavedChanges)
+            {
+                Reload(SelectedRow?.Item.Key);
+                ResetTrackedDirty();
+            }
+        }
+
+        // حفظ حارس المغادرة: تعديل خامة محددة يُحفظ بمسار الزر؛
+        // كميات الحاسبة وحدها لا تُحفظ أصلًا فلا ادعاء حفظ لها.
+        private bool SaveForLeave()
+        {
+            if (SelectedRow != null && SaveItem())
+                return true;
+            if (SelectedRow == null)
+            {
+                Warn("كميات الحاسبة الاسترشادية لا تُحفظ. اختر التجاهل للمغادرة دونها، أو حدّد خامة واحفظ تعديلها أولًا.");
+                return false;
+            }
+            return false;
+        }
+
+        private void DiscardChanges()
+        {
+            _loading = true;
+            foreach (var row in _calcRows) row.QuantityText = "";
+            _loading = false;
+            Reload(SelectedRow?.Item.Key);
+            ResetTrackedDirty();
         }
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)
-            => SettingsHomeNavigation.GoHome(this);
+        {
+            if (HasUnsavedChanges && !ConfirmDiscardIfDirtyClassic())
+                return;
+            NavigateToRouteOrClassicAction(
+                SimpleAccountingAppNew.Services.Navigation.ShellRoutes.Home,
+                null, () => SettingsHomeNavigation.GoHome(this));
+        }
 
         private sealed class PriceRow
         {
@@ -101,7 +170,11 @@ namespace SimpleAccountingAppNew
                 _calcRows = items.Select(i => new CalcRow
                 {
                     Item = i,
-                    QuantityChanged = Recalculate
+                    QuantityChanged = () =>
+                    {
+                        if (!_loading) MarkTrackedDirty();
+                        Recalculate();
+                    }
                 }).ToList();
                 foreach (var row in _calcRows)
                     if (quantities.TryGetValue(row.Item.Key, out string? q))
@@ -149,6 +222,8 @@ namespace SimpleAccountingAppNew
 
         private void FillFormFromSelection()
         {
+            // تعبئة برمجية من التحديد ليست تعديل مستخدم.
+            using var suspend = SuspendDirtyTracking();
             var item = SelectedRow?.Item;
             NameBox.Text = item?.NameAr ?? "";
             UnitBox.Text = item?.UnitAr ?? "";
@@ -158,7 +233,8 @@ namespace SimpleAccountingAppNew
             SourceBox.Text = item?.Source ?? "";
             UpdatedDatePicker.SelectedDate =
                 item is { UpdatedAt: var d } && d != default ? d : DateTime.Today;
-            DeleteItemButton.IsEnabled = item?.IsCustom == true;
+            DeleteItemButton.IsEnabled =
+                CanManageSettings && item?.IsCustom == true;
         }
 
         private bool TryReadForm(out string name, out string unit,
@@ -193,30 +269,39 @@ namespace SimpleAccountingAppNew
 
         private void SaveItem_Click(object sender, RoutedEventArgs e)
         {
+            SaveItem();
+        }
+
+        private bool SaveItem()
+        {
+            if (!RequireManageSettings()) return false;
             var item = SelectedRow?.Item;
             if (item == null)
             {
                 Warn("اختر خامة من الجدول أولًا، أو استخدم «إضافة كخامة جديدة».");
-                return;
+                return false;
             }
             if (!TryReadForm(out string name, out string unit,
                     out double price, out string source, out DateTime? updatedAt))
-                return;
+                return false;
             if (!_priceBook.UpdateItem(item.Key, name, unit, price, source,
                     price > 0 ? updatedAt ?? DateTime.Today : null))
             {
                 Warn("تعذّر الحفظ: تحقق من الصلاحية والبيانات ثم أعد المحاولة.");
-                return;
+                return false;
             }
             Reload(item.Key);
+            ResetTrackedDirty();
             ToastNotificationWindow.ShowSuccess("أسعار الخامات",
                 price > 0
                     ? $"حُفظ سعر «{name}» بتاريخ تحديثه ومصدره."
                     : $"حُفظ «{name}» بلا سعر — لن يدخل التسعير حتى يُدخل سعره.");
+            return true;
         }
 
         private void AddItem_Click(object sender, RoutedEventArgs e)
         {
+            if (!RequireManageSettings()) return;
             if (!TryReadForm(out string name, out string unit,
                     out double price, out string source, out DateTime? updatedAt))
                 return;
@@ -245,6 +330,7 @@ namespace SimpleAccountingAppNew
 
         private void DeleteItem_Click(object sender, RoutedEventArgs e)
         {
+            if (!RequireManageSettings()) return;
             var item = SelectedRow?.Item;
             if (item == null) { Warn("اختر الخامة المخصصة أولًا."); return; }
             if (!item.IsCustom)

@@ -10,13 +10,16 @@ using System.Windows;
 using System.Windows.Controls;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Services.Navigation;
 
 namespace SimpleAccountingAppNew.Views
 {
-    public partial class AuditTrailWindow : Window
+    public partial class AuditTrailWindowContent : ReportsAdminContentBase
     {
-        private void HomeButton_Click(object sender, RoutedEventArgs e) =>
-            ReportNavigation.GoHome(this);
+        private void HomeButton_Click(object sender, RoutedEventArgs e)
+        {
+            NavigateToRoute(ShellRoutes.Home, null, () => new HomePage());
+        }
 
         private void ExitButton_Click(object sender, RoutedEventArgs e) =>
             ReportNavigation.ExitApp();
@@ -25,9 +28,14 @@ namespace SimpleAccountingAppNew.Views
         public static bool CanViewAuditTrail(UserRole? role)
             => PermissionService.Can(role, AppPermission.ViewExportAudit);
 
-        public AuditTrailWindow()
+        public AuditTrailWindowContent()
         {
             InitializeComponent();
+            RegisterShellChrome(HomeButton, ExitButton);
+            SetUnsavedChangesTitle("سجل التدقيق");
+            GuardPermissionOnLoad(
+                () => CanViewAuditTrail(CurrentUser.LoggedInUser?.Role),
+                () => "سجل التدقيق متاح للمسؤول والمدير فقط.");
             CategoryCombo.Items.Add(new ComboBoxItem
             {
                 Content = "كل الأقسام",
@@ -43,17 +51,15 @@ namespace SimpleAccountingAppNew.Views
 
             Loaded += (_, _) =>
             {
-                if (!CanViewAuditTrail(CurrentUser.LoggedInUser?.Role))
-                {
-                    MessageBox.Show(
-                        "سجل التدقيق متاح للمسؤول والمدير فقط.",
-                        "سجل التدقيق", MessageBoxButton.OK,
-                        MessageBoxImage.Warning);
-                    Close();
-                    return;
-                }
-                Reload();
+                if (CanViewAuditTrail(CurrentUser.LoggedInUser?.Role))
+                    Reload();
             };
+        }
+
+        public override void RefreshOnActivate()
+        {
+            if (CanViewAuditTrail(CurrentUser.LoggedInUser?.Role))
+                Reload();
         }
 
         private string? SelectedCategory =>
@@ -114,13 +120,16 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                ArabicError.Show(this, "التحقق من سلامة سلاسل التدقيق",
+                ArabicError.Show(HostWindow, "التحقق من سلامة سلاسل التدقيق",
                     ex.InnerException ?? ex, "خطأ في التحقق");
             }
         }
 
-        private void ExportAuditButton_Click(object sender, RoutedEventArgs e) =>
-            WindowStateService.Navigate(this, new ExportAuditWindow());
+        private void ExportAuditButton_Click(object sender, RoutedEventArgs e)
+        {
+            NavigateToRoute(ShellRoutes.ExportAudit, null,
+                () => new ExportAuditWindow());
+        }
 
         private void ClearPeriodButton_Click(
             object sender, RoutedEventArgs e)

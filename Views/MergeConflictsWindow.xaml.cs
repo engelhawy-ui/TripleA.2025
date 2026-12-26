@@ -24,7 +24,10 @@ namespace SimpleAccountingAppNew.Views
     /// </summary>
     public partial class MergeConflictsWindowContent : ReportsAdminContentBase
     {
-        private readonly string _dbPath;
+        private string _dbPath;
+
+        /// <summary>مسار القاعدة الحالية (للعقد والاختبار).</summary>
+        public string DbPath => _dbPath;
 
         private sealed class ConflictRow
         {
@@ -50,9 +53,25 @@ namespace SimpleAccountingAppNew.Views
         public MergeConflictsWindowContent(string dbPath)
         {
             InitializeComponent();
+            SetUnsavedChangesTitle("تعارضات المزامنة");
             _dbPath = dbPath;
             LoadConflicts();
         }
+
+        // معامل dbPath (مفتاح نصي موثق في العقد) عند التهيئة وكل
+        // تحديث: قاعدة مختلفة تعني إعادة قراءة تعارضاتها.
+        public override void ApplyShellParameters(
+            SimpleAccountingAppNew.Services.Navigation.NavigationParameters parameters)
+        {
+            string? dbPath = parameters.GetString("dbPath");
+            if (!string.IsNullOrWhiteSpace(dbPath) && dbPath != _dbPath)
+            {
+                _dbPath = dbPath;
+                LoadConflicts();
+            }
+        }
+
+        public override void RefreshOnActivate() => LoadConflicts();
 
         // ---------------------------------------------------------------
         // التحميل والعرض

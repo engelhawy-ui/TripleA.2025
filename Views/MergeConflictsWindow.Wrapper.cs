@@ -17,7 +17,7 @@ namespace SimpleAccountingAppNew.Views
             InitializeComponent();
             HostedContent = new MergeConflictsWindowContent(dbPath);
             Content = HostedContent;
-            Closed += (_, _) => HostedContent.OnHostClosing();
+            Closed += (_, _) => HostedContent.Cleanup();
         }
 
         // يبقى متاحًا على الاسم الأصلي كما تستخدمه الاختبارات القائمة.

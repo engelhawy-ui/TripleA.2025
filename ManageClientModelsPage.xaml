@@ -1,4 +1,4 @@
-﻿<Page x:Class="SimpleAccountingAppNew.ManageClientModelsPage"
+<Page x:Class="SimpleAccountingAppNew.ManageClientModelsPage"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -8,7 +8,8 @@
         mc:Ignorable="d"
         Title="إدارة نماذج العملاء"
         FlowDirection="RightToLeft"
-        Background="{StaticResource PrimaryBackgroundColor}">
+        Background="{StaticResource PrimaryBackgroundColor}"
+        AutomationProperties.AutomationId="W6.ManageClientModelsPage">
 
     <Page.Resources>
         <ResourceDictionary>
@@ -69,8 +70,8 @@
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <StackPanel Orientation="Horizontal">
-                                            <Button Content="تعديل" Click="EditClientModel_Click" Margin="2" Style="{StaticResource SuccessButtonStyle}" Padding="8,4"/>
-                                            <Button Content="حذف" Click="DeleteClientModel_Click" Margin="2" Style="{StaticResource DangerButtonStyle}" Padding="8,4"/>
+                                            <Button Content="تعديل" Click="EditClientModel_Click" IsEnabled="{Binding CanManageSettings, RelativeSource={RelativeSource AncestorType=Page}}" Margin="2" Style="{StaticResource SuccessButtonStyle}" Padding="8,4"/>
+                                            <Button Content="حذف" Click="DeleteClientModel_Click" IsEnabled="{Binding CanManageSettings, RelativeSource={RelativeSource AncestorType=Page}}" Margin="2" Style="{StaticResource DangerButtonStyle}" Padding="8,4"/>
                                         </StackPanel>
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
@@ -78,8 +79,8 @@
                         </DataGrid.Columns>
                     </DataGrid>
                     <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                        <Button Content="إضافة نموذج عميل جديد" Click="AddClientModel_Click" Style="{StaticResource PrimaryButtonStyle}" Height="38" Width="220"/>
-                        <Button Content="نسخ النموذج" Click="CopyClientModel_Click" Margin="10,0,0,0" Style="{StaticResource SecondaryButtonStyle}" Height="38" Width="160"
+                        <Button Content="إضافة نموذج عميل جديد" Click="AddClientModel_Click" IsEnabled="{Binding CanManageSettings, RelativeSource={RelativeSource AncestorType=Page}}" Style="{StaticResource PrimaryButtonStyle}" Height="38" Width="220"/>
+                        <Button Content="نسخ النموذج" Click="CopyClientModel_Click" IsEnabled="{Binding CanManageSettings, RelativeSource={RelativeSource AncestorType=Page}}" Margin="10,0,0,0" Style="{StaticResource SecondaryButtonStyle}" Height="38" Width="160"
                                 ToolTip="ينسخ النموذج المحدد بكل مساحاته إلى نموذج جديد قابل للتعديل"/>
                     </StackPanel>
                 </StackPanel>

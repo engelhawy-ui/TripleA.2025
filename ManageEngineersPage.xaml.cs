@@ -16,7 +16,9 @@ namespace SimpleAccountingAppNew
 {
     public partial class ManageEngineersPage : Page, INotifyPropertyChanged
     {
-        private readonly AppDbContext _context;
+        // السياق المشترك يُقرأ عند كل استعمال ولا يُصرَّف عند
+        // Unloaded حتى لا يُكسر عمل الصفحة التالية.
+        private AppDbContext _context => DbContextManager.GetSharedContext();
         private ObservableCollection<Engineer> _engineers = new();
         private Engineer _selectedEngineer = new();
         private bool _isAddingNewEngineer = false;
@@ -51,17 +53,45 @@ namespace SimpleAccountingAppNew
 
         public ManageEngineersPage()
         {
+            _hosting = new ReportsAdminContentBehavior(
+                this, content => Content = content);
             InitializeComponent();
             // صفحة إعدادات فرعية: Admin/Manager فقط ولو فُتحت مباشرة
-            PermissionService.GuardPageOnLoad(this, AppPermission.ManageSettings);
-            _context = DbContextManager.GetSharedContext();
+            GuardPagePermissionOnLoad(AppPermission.ManageSettings);
             DataContext = this;
 
             LoadEngineers();
             SetInputFieldsReadOnly(true);
-
-            this.Unloaded += (sender, e) => DbContextManager.DisposeSharedContext();
+            AddNewEngineerButton.IsEnabled =
+                PermissionService.CanCurrentUser(AppPermission.ManageSettings);
+            ConfigureShellHosting(
+                unsavedTitle: "بيانات المهندس",
+                hasUnsavedChanges: () => HasUnsavedChanges,
+                saveUnsavedChanges: () =>
+                    System.Threading.Tasks.Task.FromResult(SaveEngineer()),
+                discardUnsavedChanges: () =>
+                {
+                    RevertUnsavedEdits();
+                    ResetForm();
+                },
+                refreshOnActivate: RefreshOnActivate);
         }
+
+        public bool HasUnsavedChanges =>
+            _context.ChangeTracker.Entries<Engineer>()
+                .Any(en => en.State == EntityState.Modified)
+            || (_isAddingNewEngineer
+                && !string.IsNullOrWhiteSpace(SelectedEngineer?.Name));
+
+        public void RefreshOnActivate()
+        {
+            if (!HasUnsavedChanges)
+                LoadEngineers();
+        }
+
+        private bool RequireManageSettings() =>
+            PermissionService.RequireOrWarn(
+                AppPermission.ManageSettings, Window.GetWindow(this));
 
         private void LoadEngineers()
         {
@@ -92,6 +122,7 @@ namespace SimpleAccountingAppNew
 
         private void AddNewEngineer_Click(object sender, RoutedEventArgs e)
         {
+            if (!RequireManageSettings()) return;
             _isAddingNewEngineer = true;
             SelectedEngineer = new Engineer();
             SetInputFieldsReadOnly(false);
@@ -99,6 +130,7 @@ namespace SimpleAccountingAppNew
 
         private void EditEngineer_Click(object sender, RoutedEventArgs e)
         {
+            if (!RequireManageSettings()) return;
             if (SelectedEngineer != null && SelectedEngineer.Id != 0)
             {
                 _isAddingNewEngineer = false;
@@ -112,6 +144,7 @@ namespace SimpleAccountingAppNew
 
         private void DeleteEngineer_Click(object sender, RoutedEventArgs e)
         {
+            if (!RequireManageSettings()) return;
             if (SelectedEngineer != null && SelectedEngineer.Id != 0)
             {
                 int inUse = _context.Workflows.Count(w => w.AssignedTo == SelectedEngineer.Id)
@@ -138,7 +171,7 @@ namespace SimpleAccountingAppNew
                     }
                     catch (Exception ex)
                     {
-                        MessageBox.Show($"حدث خطأ أثناء حذف المهندس: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                        MessageBox.Show(ArabicError.Format("حذف المهندس", ex.InnerException ?? ex), "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                     }
                 }
             }
@@ -150,10 +183,16 @@ namespace SimpleAccountingAppNew
 
         private void SaveEngineer_Click(object sender, RoutedEventArgs e)
         {
+            SaveEngineer();
+        }
+
+        private bool SaveEngineer()
+        {
+            if (!RequireManageSettings()) return false;
             if (string.IsNullOrWhiteSpace(SelectedEngineer.Name))
             {
                 MessageBox.Show("اسم المهندس مطلوب.", "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
+                return false;
             }
             SelectedEngineer.Name = SelectedEngineer.Name.Trim();
 
@@ -164,13 +203,13 @@ namespace SimpleAccountingAppNew
                 !new System.ComponentModel.DataAnnotations.EmailAddressAttribute().IsValid(SelectedEngineer.Email))
             {
                 MessageBox.Show("صيغة البريد الإلكتروني غير صحيحة.", "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
+                return false;
             }
 
             if (_context.Engineers.Any(en => en.Name == SelectedEngineer.Name && en.Id != SelectedEngineer.Id) &&
                 !SimpleAccountingAppNew.Services.SafeConfirm.Ask("يوجد مهندس آخر بنفس الاسم. هل تريد الحفظ على أي حال؟", "اسم مكرر"))
             {
-                return;
+                return false;
             }
 
             try
@@ -187,10 +226,12 @@ namespace SimpleAccountingAppNew
                 LoadEngineers();
                 ResetForm();
                 MessageBox.Show("تم حفظ بيانات المهندس بنجاح.", "حفظ", MessageBoxButton.OK, MessageBoxImage.Information);
+                return true;
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ أثناء حفظ بيانات المهندس: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(ArabicError.Format("حفظ بيانات المهندس", ex.InnerException ?? ex), "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                return false;
             }
         }
 
@@ -223,14 +264,17 @@ namespace SimpleAccountingAppNew
 
             StampImagePathTextBox.IsReadOnly = isReadOnly;
             SignatureImagePathTextBox.IsReadOnly = isReadOnly;
-            BrowseStampButton.IsEnabled = !isReadOnly;
-            BrowseSignatureButton.IsEnabled = !isReadOnly;
-            SaveEngineerButton.IsEnabled = !isReadOnly;
+            bool canManage = PermissionService.CanCurrentUser(
+                AppPermission.ManageSettings);
+            BrowseStampButton.IsEnabled = canManage && !isReadOnly;
+            BrowseSignatureButton.IsEnabled = canManage && !isReadOnly;
+            SaveEngineerButton.IsEnabled = canManage && !isReadOnly;
             CancelEditButton.IsEnabled = !isReadOnly;
         }
 
         private void BrowseStampButton_Click(object sender, RoutedEventArgs e)
         {
+            if (!RequireManageSettings()) return;
             OpenFileDialog openFileDialog = new()
             {
                 Filter = "Image files (*.png;*.jpeg;*.jpg;*.gif;*.bmp)|*.png;*.jpeg;*.jpg;*.gif;*.bmp|All files (*.*)|*.*"
@@ -245,6 +289,7 @@ namespace SimpleAccountingAppNew
 
         private void BrowseSignatureButton_Click(object sender, RoutedEventArgs e)
         {
+            if (!RequireManageSettings()) return;
             OpenFileDialog openFileDialog = new()
             {
                 Filter = "Image files (*.png;*.jpeg;*.jpg;*.gif;*.bmp)|*.png;*.jpeg;*.jpg;*.gif;*.bmp|All files (*.*)|*.*"
@@ -262,8 +307,10 @@ namespace SimpleAccountingAppNew
             UpdateImagePreview(StampImagePreview, SelectedEngineer?.StampImagePath);
             UpdateImagePreview(SignatureImagePreview, SelectedEngineer?.SignatureImagePath);
 
-            EditEngineerButton.IsEnabled = SelectedEngineer != null && SelectedEngineer.Id != 0;
-            DeleteEngineerButton.IsEnabled = SelectedEngineer != null && SelectedEngineer.Id != 0;
+            bool canManage = PermissionService.CanCurrentUser(
+                AppPermission.ManageSettings);
+            EditEngineerButton.IsEnabled = canManage && SelectedEngineer != null && SelectedEngineer.Id != 0;
+            DeleteEngineerButton.IsEnabled = canManage && SelectedEngineer != null && SelectedEngineer.Id != 0;
         }
 
         private static void UpdateImagePreview(Image imgControl, string? imagePath)
@@ -284,7 +331,7 @@ namespace SimpleAccountingAppNew
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show($"حدث خطأ أثناء تحميل معاينة الصورة: {ex.Message}", "خطأ في الصورة", MessageBoxButton.OK, MessageBoxImage.Error);
+                    MessageBox.Show(ArabicError.Format("تحميل معاينة الصورة", ex.InnerException ?? ex), "خطأ في الصورة", MessageBoxButton.OK, MessageBoxImage.Error);
                     imgControl.Source = null;
                 }
             }
@@ -298,6 +345,11 @@ namespace SimpleAccountingAppNew
 
         private void BackToSettingsButton_Click(object sender, RoutedEventArgs e)
         {
+            if (HasUnsavedChanges && !ConfirmDiscardIfDirtyClassic())
+                return;
+            if (TryRequestRoute(
+                    SimpleAccountingAppNew.Services.Navigation.ShellRoutes.Settings))
+                return;
             // البحث عن صفحة الإعادة الأب (SettingsPage) وإعادة إظهار محتواها وإخفاء الـ Frame
             var settingsPage = FindVisualParent<SettingsPage>(this);
             if (settingsPage != null)

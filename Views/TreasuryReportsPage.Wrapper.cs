@@ -17,7 +17,7 @@ namespace SimpleAccountingAppNew.Views
             InitializeComponent();
             HostedContent = new TreasuryReportsPageContent();
             Content = HostedContent;
-            Closed += (_, _) => HostedContent.OnHostClosing();
+            Closed += (_, _) => HostedContent.Cleanup();
         }
     }
 }

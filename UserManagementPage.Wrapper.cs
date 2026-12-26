@@ -18,7 +18,8 @@ namespace SimpleAccountingAppNew
             InitializeComponent();
             HostedContent = new UserManagementPageContent();
             Content = HostedContent;
-            Closed += (_, _) => HostedContent.OnHostClosing();
+            HostedContent.RegisterStandaloneLeaveGuard(this);
+            Closed += (_, _) => HostedContent.Cleanup();
         }
     }
 }

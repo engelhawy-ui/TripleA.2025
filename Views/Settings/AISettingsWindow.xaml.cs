@@ -17,11 +17,14 @@ namespace SimpleAccountingAppNew.Views.Settings
         public AISettingsWindowContent()
         {
             InitializeComponent();
+            SetUnsavedChangesTitle("إعدادات المساعد الذكي");
             // إعدادات (مفتاح API): Admin/Manager فقط؛ لا يُحمَّل
             // المفتاح في الحقل أصلًا عند الرفض
             GuardWindowPermissionOnLoad(AppPermission.ManageSettings);
+            EnableDirtyTracking();
             if (PermissionService.CanCurrentUser(AppPermission.ManageSettings))
                 LoadApiKey();
+            ResetTrackedDirty();
         }
 
         private void LoadApiKey()
@@ -50,16 +53,45 @@ namespace SimpleAccountingAppNew.Views.Settings
             }
         }
 
-        private async void SaveButton_Click(object sender, RoutedEventArgs e)
+        private void SaveButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (SaveApiKey())
+                CloseHost(dialogResult: true);
+        }
+
+        // حفظ حارس المغادرة بمسار زر الحفظ نفسه بلا إغلاق الحوار.
+        public override Task<bool> SaveUnsavedChangesAsync() =>
+            Task.FromResult(SaveApiKey());
+
+        // تجاهل حارس المغادرة: إعادة تحميل المفتاح المحفوظ.
+        public override void DiscardUnsavedChanges()
+        {
+            ApiKeyBox.Password = string.Empty;
+            if (PermissionService.CanCurrentUser(AppPermission.ManageSettings))
+                LoadApiKey();
+            ResetTrackedDirty();
+        }
+
+        public override void RefreshOnActivate()
+        {
+            if (!HasUnsavedChanges
+                && PermissionService.CanCurrentUser(AppPermission.ManageSettings))
+            {
+                LoadApiKey();
+                ResetTrackedDirty();
+            }
+        }
+
+        private bool SaveApiKey()
         {
             if (!PermissionService.RequireOrWarn(AppPermission.ManageSettings, HostWindow))
-                return;
+                return false;
             string apiKey = ApiKeyBox.Password.Trim();
             
             if (string.IsNullOrWhiteSpace(apiKey))
             {
                 MessageBox.Show("الرجاء إدخال مفتاح API صحيح", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
+                return false;
             }
 
             try
@@ -79,16 +111,19 @@ namespace SimpleAccountingAppNew.Views.Settings
                 key.Close();
                 
                 MessageBox.Show("تم حفظ المفتاح بنجاح!", "تم", MessageBoxButton.OK, MessageBoxImage.Information);
-                CloseHost(dialogResult: true);
+                ResetTrackedDirty();
+                return true;
             }
             catch (Exception ex)
             {
                 Services.ArabicError.Show(HostWindow, "حفظ مفتاح المساعد الذكي", ex.InnerException ?? ex);
+                return false;
             }
         }
 
         private void CancelButton_Click(object sender, RoutedEventArgs e)
         {
+            DiscardUnsavedChanges();
             CloseHost(dialogResult: false);
         }
 
@@ -166,7 +201,7 @@ namespace SimpleAccountingAppNew.Views.Settings
                             
                             var content = new StringContent(payload, System.Text.Encoding.UTF8, "application/json");
                             var genResponse = await _httpClient.PostAsync(generateUrl, content);
-                            var genBody = await genResponse.Content.ReadAsStringAsync();
+                            _ = await genResponse.Content.ReadAsStringAsync(); // يُقرأ ولا يُعرض خامًا
                             
                             if (genResponse.IsSuccessStatusCode)
                             {
@@ -184,7 +219,9 @@ namespace SimpleAccountingAppNew.Views.Settings
                                 }
                                 else
                                 {
-                                    lastError = $"خطأ: {statusCode}\n{genBody}";
+                                    // جسم رد الخدمة الخام لا يُعرض:
+                                    // رسالة عربية برقم الخطأ فقط.
+                                    lastError = $"رفضت الخدمة الطلب (خطأ {statusCode}). تأكد من صحة المفتاح وصلاحياته ثم أعد المحاولة.";
                                 }
                             }
                         }
@@ -202,8 +239,10 @@ namespace SimpleAccountingAppNew.Views.Settings
                 }
                 else
                 {
-                    string errorMsg = $"خطأ في الاتصال:\nخطأ: {(int)response.StatusCode}\n{body}";
-                    MessageBox.Show(errorMsg, "فشل", MessageBoxButton.OK, MessageBoxImage.Error);
+                    MessageBox.Show(
+                        $"تعذّر الاتصال بخدمة المساعد الذكي (خطأ {(int)response.StatusCode}). " +
+                        "تأكد من الاتصال بالإنترنت وصحة المفتاح ثم أعد المحاولة.",
+                        "فشل", MessageBoxButton.OK, MessageBoxImage.Error);
                 }
             }
             catch (TaskCanceledException)

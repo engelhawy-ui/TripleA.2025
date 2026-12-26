@@ -18,7 +18,7 @@ namespace SimpleAccountingAppNew
             InitializeComponent();
             HostedContent = new AboutWindowContent();
             Content = HostedContent;
-            Closed += (_, _) => HostedContent.OnHostClosing();
+            Closed += (_, _) => HostedContent.Cleanup();
         }
 
         public string Version

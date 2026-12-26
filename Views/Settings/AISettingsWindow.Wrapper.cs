@@ -17,7 +17,8 @@ namespace SimpleAccountingAppNew.Views.Settings
             InitializeComponent();
             HostedContent = new AISettingsWindowContent();
             Content = HostedContent;
-            Closed += (_, _) => HostedContent.OnHostClosing();
+            HostedContent.RegisterStandaloneLeaveGuard(this);
+            Closed += (_, _) => HostedContent.Cleanup();
         }
     }
 }

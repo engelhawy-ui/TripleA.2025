@@ -13,17 +13,20 @@ using System.Windows.Controls;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.Export;
+using SimpleAccountingAppNew.Services.Navigation;
 
 namespace SimpleAccountingAppNew.Views
 {
-    public partial class ExportAuditWindow : Window
+    public partial class ExportAuditWindowContent : ReportsAdminContentBase
     {
         private readonly ExportAuditLog _log = ExportAuditLog.Default;
         private IReadOnlyList<ExportAuditEntry> _shown = Array.Empty<ExportAuditEntry>();
         private bool _exporting;
 
-        private void HomeButton_Click(object sender, RoutedEventArgs e) =>
-            ReportNavigation.GoHome(this);
+        private void HomeButton_Click(object sender, RoutedEventArgs e)
+        {
+            NavigateToRoute(ShellRoutes.Home, null, () => new HomePage());
+        }
 
         private void ExitButton_Click(object sender, RoutedEventArgs e) =>
             ReportNavigation.ExitApp();
@@ -33,9 +36,14 @@ namespace SimpleAccountingAppNew.Views
         public static bool CanViewAuditLog(UserRole? role)
             => PermissionService.Can(role, AppPermission.ViewExportAudit);
 
-        public ExportAuditWindow()
+        public ExportAuditWindowContent()
         {
             InitializeComponent();
+            RegisterShellChrome(HomeButton, ExitButton);
+            SetUnsavedChangesTitle("سجل تدقيق التصدير");
+            GuardPermissionOnLoad(
+                () => CanViewAuditLog(CurrentUser.LoggedInUser?.Role),
+                () => "سجل تدقيق التصدير والطباعة متاح للمسؤول والمدير فقط.");
 
             ActionCombo.Items.Add(new ComboBoxItem { Content = "كل العمليات", Tag = null });
             foreach (var action in Enum.GetValues<ExportAuditAction>())
@@ -57,16 +65,15 @@ namespace SimpleAccountingAppNew.Views
 
             Loaded += (_, _) =>
             {
-                if (!CanViewAuditLog(CurrentUser.LoggedInUser?.Role))
-                {
-                    MessageBox.Show(
-                        "سجل تدقيق التصدير والطباعة متاح للمسؤول والمدير فقط.",
-                        "سجل التدقيق", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    Close();
-                    return;
-                }
-                Reload();
+                if (CanViewAuditLog(CurrentUser.LoggedInUser?.Role))
+                    Reload();
             };
+        }
+
+        public override void RefreshOnActivate()
+        {
+            if (CanViewAuditLog(CurrentUser.LoggedInUser?.Role))
+                Reload();
         }
 
         private ExportAuditAction? SelectedAction =>
@@ -125,13 +132,13 @@ namespace SimpleAccountingAppNew.Views
                     CurrentUser.LoggedInUser?.Username ?? App.CurrentUsername,
                     filters);
                 await new ExportService().ShowSaveDialogAndExportAsync(
-                    document, ExportService.TabularFormats, owner: this);
+                    document, ExportService.TabularFormats, owner: HostWindow);
                 // تصدير السجل نفسه سُجّل؛ حدّث العرض ليظهر سطره.
                 Reload();
             }
             catch (Exception ex)
             {
-                ArabicError.Show(this, "تصدير سجل التدقيق", ex.InnerException ?? ex, "خطأ في التصدير");
+                ArabicError.Show(HostWindow, "تصدير سجل التدقيق", ex.InnerException ?? ex, "خطأ في التصدير");
             }
             finally
             {

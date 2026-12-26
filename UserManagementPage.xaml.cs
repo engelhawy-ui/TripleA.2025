@@ -16,7 +16,13 @@ namespace SimpleAccountingAppNew
 {
     public partial class UserManagementPageContent : ReportsAdminContentBase, INotifyPropertyChanged
     {
-        private readonly AppDbContext _context;
+        // السياق المشترك يُقرأ عند كل استعمال لا يُلتقط مرة واحدة
+        // حتى لا يصرفه إغلاق شاشة سابقة تحت هذه الشاشة.
+        private AppDbContext _context => DbContextManager.GetSharedContext();
+
+        /// <summary>صلاحية إدارة المستخدمين لأزرار الصفوف.</summary>
+        public bool CanManageUsers =>
+            PermissionService.CanCurrentUser(AppPermission.ManageUsers);
         private ObservableCollection<User> _users = new();
 
         // تهيئة SelectedUser بقيم غير null لتجنب تحذيرات Nullability
@@ -60,7 +66,7 @@ namespace SimpleAccountingAppNew
         {
             InitializeComponent();
             RegisterShellChrome(HomeButton, ExitButton, ShellSidebar);
-            _context = DbContextManager.GetSharedContext();
+            SetUnsavedChangesTitle("بيانات المستخدم");
             DataContext = this;
 
             // تعيين مصدر البيانات لـ RoleComboBox
@@ -90,11 +96,11 @@ namespace SimpleAccountingAppNew
             ResetTrackedDirty();
         }
 
-        // كان في Closing للنافذة المستقلة؛ الآن عند Closed عبر
-        // الـwrapper، وداخل Shell عند التخلص الصريح فقط.
+        // لا تصريف للسياق المشترك هنا: إغلاق هذه الشاشة مستضافةً
+        // أو كلاسيكيةً لا يجب أن يصرّف سياقًا تعمل عليه شاشة تالية
+        // بُنيت أصلًا؛ GetSharedContext يعيد إنشاءه عند الحاجة.
         public override void OnHostClosing()
         {
-            DbContextManager.DisposeSharedContext();
         }
 
         public override void RefreshOnActivate()
@@ -140,18 +146,36 @@ namespace SimpleAccountingAppNew
             ConfirmPasswordBox.IsEnabled = !isReadOnly;
             RoleComboBox.IsEnabled = !isReadOnly;
 
-            SaveButton.IsEnabled = !isReadOnly;
+            bool canManage = CanManageUsers;
+            SaveButton.IsEnabled = canManage && !isReadOnly;
             CancelButton.IsEnabled = !isReadOnly;
-            NewButton.IsEnabled = isReadOnly;
-            // تم إزالة هذه الأسطر لأن EditButton و DeleteButton لا يمكن الوصول إليهما مباشرةً
-            // EditButton.IsEnabled = isReadOnly && SelectedUser?.Id != 0;
-            // DeleteButton.IsEnabled = isReadOnly && SelectedUser?.Id != 0;
+            NewButton.IsEnabled = canManage && isReadOnly;
+            // أزرار الصفوف (تعديل/حذف/تعطيل) مربوطة بـCanManageUsers
+            // في XAML، ومعالجاتها تتحقق من ManageUsers أيضًا.
         }
 
         private void SaveUser_Click(object sender, RoutedEventArgs e)
         {
+            SaveUser();
+        }
+
+        // حفظ حارس المغادرة بمسار زر الحفظ نفسه؛ true فقط إن
+        // حُفظ فعلًا، وأي تحقق فاشل يعني البقاء للتصحيح.
+        public override System.Threading.Tasks.Task<bool>
+            SaveUnsavedChangesAsync() =>
+            System.Threading.Tasks.Task.FromResult(SaveUser());
+
+        // تجاهل حارس المغادرة = زر الإلغاء نفسه.
+        public override void DiscardUnsavedChanges()
+        {
+            CancelEdit();
+            ResetTrackedDirty();
+        }
+
+        private bool SaveUser()
+        {
             if (!PermissionService.RequireOrWarn(AppPermission.ManageUsers, HostWindow))
-                return;
+                return false;
             string username = UsernameRules.Normalize(UsernameTextBox.Text);
             string password = PasswordBox.Password.Trim();
             string confirmPassword = ConfirmPasswordBox.Password.Trim();
@@ -159,7 +183,7 @@ namespace SimpleAccountingAppNew
             if (string.IsNullOrWhiteSpace(username))
             {
                 MessageBox.Show("الرجاء إدخال اسم المستخدم.", "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
+                return false;
             }
 
             // قاعدة الاسم الجديد الواحدة (كأول تشغيل): تحكم
@@ -169,7 +193,7 @@ namespace SimpleAccountingAppNew
             if (usernameChanged && !UsernameRules.IsValidNew(username))
             {
                 MessageBox.Show(UsernameRules.InvalidNewMessage, "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
+                return false;
             }
 
             if (_isAddingNewUser || (!string.IsNullOrEmpty(password) || !string.IsNullOrEmpty(confirmPassword)))
@@ -177,19 +201,19 @@ namespace SimpleAccountingAppNew
                 if (string.IsNullOrWhiteSpace(password) || string.IsNullOrWhiteSpace(confirmPassword))
                 {
                     MessageBox.Show("الرجاء إدخال وتأكيد كلمة المرور.", "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    return;
+                    return false;
                 }
 
                 if (password.Length < 8)
                 {
                     MessageBox.Show("كلمة المرور يجب أن تكون 8 أحرف على الأقل.", "خطأ في الإدخال", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    return;
+                    return false;
                 }
 
                 if (password != confirmPassword)
                 {
                     MessageBox.Show("كلمة المرور وتأكيدها غير متطابقين.", "خطأ في الإدخال", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    return;
+                    return false;
                 }
             }
 
@@ -200,7 +224,7 @@ namespace SimpleAccountingAppNew
                     if (_context.Users.AsEnumerable().Any(u => UsernameRules.Equals(u.Username, username)))
                     {
                         MessageBox.Show("اسم المستخدم هذا موجود بالفعل.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                        return;
+                        return false;
                     }
 
                     var newUser = new User // تبسيط تعبير new
@@ -227,13 +251,13 @@ namespace SimpleAccountingAppNew
                                 _context.Users.ToList(), userToUpdate))
                         {
                             MessageBox.Show("لا يمكن تخفيض صلاحية آخر مدير نظام — أنشئ مديراً آخر أولاً حتى لا تُقفل الإدارة.", "حماية الإدارة", MessageBoxButton.OK, MessageBoxImage.Warning);
-                            return;
+                            return false;
                         }
 
                         if (!UsernameRules.Equals(userToUpdate.Username, username) && _context.Users.AsEnumerable().Any(u => UsernameRules.Equals(u.Username, username) && u.Id != userToUpdate.Id))
                         {
                             MessageBox.Show("اسم المستخدم هذا موجود بالفعل لمستخدم آخر.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                            return;
+                            return false;
                         }
 
                         userToUpdate.Username = username;
@@ -258,11 +282,15 @@ namespace SimpleAccountingAppNew
             catch (DbUpdateException ex)
             {
                 ArabicError.Show(HostWindow, "حفظ المستخدم", ex.InnerException ?? ex);
+                return false;
             }
             catch (Exception ex)
             {
                 ArabicError.Show(HostWindow, "حفظ المستخدم", ex.InnerException ?? ex);
+                return false;
             }
+            ResetTrackedDirty();
+            return true;
         }
 
         private void EditUser_Click(object sender, RoutedEventArgs e)
@@ -407,6 +435,12 @@ namespace SimpleAccountingAppNew
 
         private void CancelEdit_Click(object sender, RoutedEventArgs e)
         {
+            CancelEdit();
+            ResetTrackedDirty();
+        }
+
+        private void CancelEdit()
+        {
             _isAddingNewUser = false;
             ResetForm();
             LoadUsers();
@@ -474,7 +508,9 @@ namespace SimpleAccountingAppNew
 
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
-            NavigateToWindow(new HomePage());
+            NavigateToRoute(
+                SimpleAccountingAppNew.Services.Navigation.ShellRoutes.Home,
+                null, () => new HomePage());
         }
 
         private void ExitButton_Click(object sender, RoutedEventArgs e)
@@ -485,8 +521,31 @@ namespace SimpleAccountingAppNew
             }
         }
 
+        private bool _suppressSelectionChanged;
+
         private void UsersDataGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (_suppressSelectionChanged) return;
+            // تبديل الصف أثناء تعديل غير محفوظ لا يفقده صامتًا.
+            if (HasUnsavedChanges
+                && !SimpleAccountingAppNew.Services.SafeConfirm.Ask(
+                    HostWindow,
+                    "توجد بيانات مستخدم معدّلة لم تُحفظ. تجاهلها والانتقال للمستخدم المحدد؟",
+                    "تغييرات غير محفوظة",
+                    yesText: "نعم، تجاهل", noText: "لا، البقاء"))
+            {
+                _suppressSelectionChanged = true;
+                try
+                {
+                    UsersDataGrid.SelectedItem =
+                        e.RemovedItems.Count > 0 ? e.RemovedItems[0] : null;
+                }
+                finally
+                {
+                    _suppressSelectionChanged = false;
+                }
+                return;
+            }
             if (UsersDataGrid.SelectedItem is User selectedUser)
             {
                 SelectedUser = selectedUser;
