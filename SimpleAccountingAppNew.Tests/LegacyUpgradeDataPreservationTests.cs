@@ -117,7 +117,7 @@ namespace SimpleAccountingAppNew.Tests
                 ItemName = "الهيكل الخرساني",
                 ExpectedCost = 800000m,
                 FeeType = SupervisionFeeType.Percentage,
-                FeePercentage = 4.5,
+                FeePercentage = 4.5m,
                 CalculatedFee = 36000m,
                 Order = 1
             });

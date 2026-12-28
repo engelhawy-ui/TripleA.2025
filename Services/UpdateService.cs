@@ -556,8 +556,13 @@ namespace SimpleAccountingAppNew.Services
             // التوقيع. قبل التفعيل (لا مفاتيح إنتاج مضمّنة بعد)
             // المسار الحالي كما هو حتى لا ينكسر الانتقال.
             _descriptorVerdict = await FetchDescriptorVerdictAsync(release);
-            if (_descriptorVerdict.IsRefused)
-                return Refuse(_descriptorVerdict.Error);
+            // بوابة صريحة واحدة قبل أي تنزيل أصل: مسلّح/ناقص
+            // التهيئة بلا حكم Verified = رفض مغلق، ولا يصل
+            // التنفيذ للجزئي أو الكامل أو أي بصمة مرافقة.
+            if (!UpdateSignature.EnsureInstallAllowed(
+                    UpdateSignature.ProductionState,
+                    _descriptorVerdict, out string gateError))
+                return Refuse(gateError);
             if (_descriptorVerdict.Outcome
                     == UpdateSignature.DescriptorOutcome.NotArmed)
                 // صراحة لا صمت: حتى مراسم مفاتيح الجذر وتضمينها
@@ -733,6 +738,14 @@ namespace SimpleAccountingAppNew.Services
                         return (DeltaOutcome.FallbackToFull,
                             "بيان الإصدار الموقّع لا يغطي بيان التحديث الجزئي.");
                 }
+                else if (!UpdateSignature.MayUseChecksumOnly(
+                        UpdateSignature.ProductionState,
+                        _descriptorVerdict))
+                {
+                    // مسلّح بلا بيان موقّع: لا بصمة مرافقة بديلًا
+                    return (DeltaOutcome.FallbackToFull,
+                        "توقيع التحديثات مفعَّل وبيان التحديث الجزئي غير مغطى ببيان إصدار موقّع، فلا يُعتمد على بصمته المرافقة وحدها.");
+                }
                 else
                 {
                     string manifestShaContent =
@@ -779,6 +792,13 @@ namespace SimpleAccountingAppNew.Services
                             deltaAsset.Name, out deltaSha, out _))
                         return (DeltaOutcome.FallbackToFull,
                             "بيان الإصدار الموقّع لا يغطي حزمة التحديث الجزئي.");
+                }
+                else if (!UpdateSignature.MayUseChecksumOnly(
+                        UpdateSignature.ProductionState,
+                        _descriptorVerdict))
+                {
+                    return (DeltaOutcome.FallbackToFull,
+                        "توقيع التحديثات مفعَّل وحزمة التحديث الجزئي غير مغطاة ببيان إصدار موقّع، فلا يُعتمد على بصمتها المرافقة وحدها.");
                 }
                 else
                 {
@@ -912,6 +932,14 @@ namespace SimpleAccountingAppNew.Services
                             setupAsset.Name, out expectedSha256, out _))
                         return Refuse(
                             "بيان الإصدار الموقّع لا يغطي ملف المثبّت، فرفض البرنامج تثبيته.");
+                }
+                else if (!UpdateSignature.MayUseChecksumOnly(
+                        UpdateSignature.ProductionState,
+                        _descriptorVerdict))
+                {
+                    // القلب: بعد التسليح لا مثبّت ببصمة مرافقة فقط
+                    return Refuse(
+                        "توقيع التحديثات مفعَّل وهذا الإصدار بلا بيان موقّع يغطي المثبّت، فرفض البرنامج تثبيته. بصمة SHA-256 المرافقة وحدها لا تكفي بعد التفعيل.");
                 }
                 else
                 {

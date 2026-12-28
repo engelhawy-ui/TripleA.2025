@@ -160,6 +160,13 @@ namespace SimpleAccountingAppNew.Models
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
         }
 
+        // نقطة Claude 4 (مرحلة أولى): توكن تزامن متفائل.
+        // يزيد مركزيًا عند كل تعديل (RowVersionBump)، وشرطه
+        // في WHERE يجعل آخر حفظ متزامن يُرفض بدل أن يمسح
+        // حفظًا سابقًا صامتًا على قاعدة مشتركة. الصفوف
+        // القائمة تبدأ 0 من الترحيل بلا إعادة كتابة.
+        public long RowVersion { get; set; }
+
         // حقول المزامنة (فنية فقط - لا تؤثر على التواريخ التجارية)
         public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
 

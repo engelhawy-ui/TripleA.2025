@@ -15,10 +15,14 @@ namespace SimpleAccountingAppNew.Tests
     /// القائمة معدودة بسقف لا يزيد، فأي عمود REAL أو
     /// decimal(p,s) (ألفة NUMERIC = تخزين REAL فعلي) أو
     /// double مال جديد يكسر الاختبار بدل المرور صامتًا.
-    /// خط الأساس المقاس من الـSnapshot في هذا التاريخ:
+    /// خط الأساس الأصلي المقاس من الـSnapshot:
     /// decimal ‏216 (TEXT مضبوط 145، decimal(p,s) ‏68،
     /// REAL صريح 3) وdouble ‏27 (نسب أتعاب 3، هندسة 24)
-    /// وfloat صفر. السقف ينقص فقط مع ترحيل معتمد
+    /// وfloat صفر. نقطة Claude 9 (2026-12-28) حوّلت
+    /// الثلاثة REAL ونسب الأتعاب الثلاث إلى decimal
+    /// ‏TEXT: صار REAL المالي صفرًا، ونسب double نسبتَي
+    /// الهندسة فقط، وسقف الـ68 كما هو. السقف ينقص فقط
+    /// مع ترحيل معتمد
     /// (docs/PLAN4-45-46-MODEL-AUDIT.md) ولا يُرفع أبدًا
     /// لاستيعاب عمود جديد: الجديد decimal مخزن TEXT.
     /// </summary>
@@ -80,33 +84,26 @@ namespace SimpleAccountingAppNew.Tests
                 .ToArray();
 
         [Fact]
-        public void LegacyRealMoney_IsExactlyTheKnownThree()
+        public void LegacyRealMoney_IsZeroAfterClaudePoint9()
         {
+            // خزينة وراتبا موظف: TEXT مضبوط بعد نقطة 9،
+            // فلا عمود مال decimal مخزن REAL إطلاقًا.
             var findings = ClassifyModel();
-            Assert.Equal(
-                new[]
-                {
-                    "Employees.BaseSalary",
-                    "Employees.NetSalary",
-                    "TreasuryTransactions.Amount"
-                },
-                Names(findings,
-                    MoneyColumnStorageVerdict.DecimalStoredAsReal));
+            Assert.Empty(Names(findings,
+                MoneyColumnStorageVerdict.DecimalStoredAsReal));
         }
 
         [Fact]
-        public void PercentDouble_IsExactlyTheKnownFive()
+        public void PercentDouble_IsOnlyTheTwoEngineeringOnes()
         {
-            // ثلاث نسب أتعاب مال-مجاورة + نسبتا هندسة
-            // (هالك/خصم) يصنفهما المصنّف نسبةً بالاسم.
+            // نسب الأتعاب الثلاث صارت decimal في نقطة 9؛
+            // الباقي نسبتا هندسة (هالك/خصم) يصنفهما
+            // المصنّف نسبةً بالاسم، خارج نطاق المال.
             var findings = ClassifyModel();
             Assert.Equal(
                 new[]
                 {
                     "BrickMaterials.DefaultWastePercentage",
-                    "ContractPayments.OfficeFeePercentage",
-                    "SupervisionItems.FeePercentage",
-                    "SupplierPayments.OfficeFeePercentage",
                     "WallDeductions.DeductionPercentage"
                 },
                 Names(findings,

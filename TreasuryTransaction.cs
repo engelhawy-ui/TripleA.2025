@@ -48,7 +48,7 @@ namespace SimpleAccountingAppNew.Models
         [Display(Name = "استحقاق أتعاب إشراف")]
         SupervisionFeeAccrual
     }
-    public class TreasuryTransaction
+    public class TreasuryTransaction : IReversibleFinancialEntry
     {
         [Key]
         [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
@@ -61,8 +61,13 @@ namespace SimpleAccountingAppNew.Models
         public DateTime Date { get; set; }
 
         // المبلغ بالجنيه دائمًا كما كان (رصيد الخزينة به).
+        // نقطة Claude 9 (2026-12-28): decimal مضبوط بلا نوع
+        // عمود صريح — SQLite يخزّنه TEXT بكامل دقته (لا
+        // REAL ولا decimal(p,s) ذا ألفة NUMERIC)، واتفاقية
+        // PostgreSQL في AppDbContext تجعله numeric(18,4)
+        // كما كان. لا تقريب لمنزلتين عند التحويل أو الحفظ:
+        // قيمة بأكثر من منزلتين تُحفظ كما هي حرفيًا.
         [Required]
-        [Column(TypeName = "REAL")]
         public decimal Amount { get; set; }
 
         // مرآة دفع عميل بعملة أخرى: نفس حقول حركة العميل
@@ -98,6 +103,25 @@ namespace SimpleAccountingAppNew.Models
 
         [NotMapped]
         public decimal BalanceAfterTransaction { get; set; }
+
+        // نقطة Claude 4 (مرحلة أولى): توكن تزامن متفائل.
+        // يزيد مركزيًا عند كل تعديل (RowVersionBump)، وشرطه
+        // في WHERE يجعل آخر حفظ متزامن يُرفض بدل أن يمسح
+        // حفظًا سابقًا صامتًا على قاعدة مشتركة. الصفوف
+        // القائمة تبدأ 0 من الترحيل بلا إعادة كتابة.
+        public long RowVersion { get; set; }
+
+
+        // --- العكس بدل الحذف (نقطة Claude 2) ---
+        // صف مقابل مرتبط بمبلغ سالب بتاريخ يوم العكس؛
+        // انظر IReversibleFinancialEntry. فارغة = غير معكوسة.
+        public int? ReversalOfId { get; set; }
+        public int? ReversedById { get; set; }
+        [MaxLength(1000)]
+        public string? ReversalReason { get; set; }
+        public DateTime? ReversedAtUtc { get; set; }
+        [MaxLength(200)]
+        public string? ReversedByUsername { get; set; }
 
         // حقول المزامنة (فنية فقط - لا تؤثر على التواريخ التجارية)
         public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;

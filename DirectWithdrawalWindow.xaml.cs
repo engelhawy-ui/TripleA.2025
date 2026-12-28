@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
 using System.Collections.ObjectModel;
@@ -149,11 +149,39 @@ namespace SimpleAccountingAppNew.Views
                 return;
             }
 
-            // تحذير عند عدم كفاية الرصيد مع إمكانية المتابعة (الأرصدة قد تكون سالبة تاريخيًا)
-            decimal currentBalance = await GetAccountBalance(_dbContext.TreasuryTransactions, SelectedTreasuryAccount);
-            if (currentBalance < WithdrawalAmount &&
-                !SimpleAccountingAppNew.Services.SafeConfirm.Ask($"رصيد حساب {SelectedTreasuryAccount} الحالي {currentBalance:N2} ج.م وهو أقل من مبلغ السحب، وسيصبح الرصيد {currentBalance - WithdrawalAmount:N2} ج.م. هل تريد المتابعة؟", "رصيد غير كافٍ"))
+            // نقطة 8: سحب فوق الرصيد ليس تحذير متابعة؛ يحتاج
+            // اعتماد صاحب صلاحية ApproveBalanceOverrun بسبب
+            // مصنّف ومكتوب داخل الحد السالب الصلب (عهدة صفر)،
+            // وإلا رفض بلا حفظ. حساب «عهدة» هنا مجموع العهد
+            // كما كان (النافذة لا تختار صاحب عهدة بعينه).
+            async Task<IReadOnlyList<OverrunCheck>> ComputeChecksAsync()
             {
+                decimal balance = await GetAccountBalance(
+                    _dbContext.TreasuryTransactions,
+                    SelectedTreasuryAccount);
+                return new[]
+                {
+                    OverrunPolicyService.TreasuryCheck(
+                        SelectedTreasuryAccount, balance,
+                        WithdrawalAmount,
+                        OverrunPolicyService.TreasuryHardFloorFor(
+                            SelectedTreasuryAccount))
+                };
+            }
+            var overrunChecks = await ComputeChecksAsync();
+            var overrunApproval = OverrunApprovalDialog.TryApprove(
+                this, overrunChecks, "السحب المباشر");
+            if (!overrunApproval.CanProceed)
+                return;
+            // إعادة حساب قبل الحفظ مباشرة: تغيّر الرصيد بعد
+            // الاعتماد بما يزيد التجاوز أو يكسر الحد يلغي الاعتماد.
+            if (!OverrunPolicyService.ApprovalStillCovers(
+                    overrunChecks, await ComputeChecksAsync()))
+            {
+                AppDialogs.Show(
+                    "تغيّر رصيد الحساب بعد اعتماد التجاوز فلم يعد الاعتماد يغطي السحب الحالي، لذلك لم يُحفظ السحب. راجع الرصيد ثم احفظ من جديد.",
+                    "تجاوز رصيد تغيّر", MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
                 return;
             }
 
@@ -174,11 +202,22 @@ namespace SimpleAccountingAppNew.Views
 
             try
             {
-                await _dbContext.SaveChangesAsync();
+                // سبب اعتماد التجاوز يدخل التدقيق في حفظ الحركة
+                // نفسه؛ فشل التدقيق يفشل الحفظ كله.
+                using var overrunAuditScope =
+                    overrunApproval.AuditReason == null
+                        ? null
+                        : DataAuditService.BeginReasonScope(
+                            overrunApproval.AuditReason);
+                await ConcurrencyConflictPresenter.SaveChangesOrThrowArabicAsync(_dbContext);
                 // إرسال إشعار بتحديث المعاملات لتحديث صفحة الخزينة الرئيسية
                 SharedServices.TreasuryEvents.RaiseTransactionUpdated();
 
-                AppDialogs.Show("تم حفظ السحب بنجاح.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                AppDialogs.Show(
+                    overrunApproval.AuditReason == null
+                        ? "تم حفظ السحب بنجاح."
+                        : "تم حفظ السحب بنجاح — تجاوز معتمد مسجل بسببه في سجل التدقيق.",
+                    "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
                 this.Close(); // إغلاق النافذة بعد الحفظ الناجح
             }
             catch (Exception ex)

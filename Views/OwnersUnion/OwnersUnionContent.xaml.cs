@@ -67,9 +67,38 @@ namespace SimpleAccountingAppNew.Views.OwnersUnion
             {
                 // الشجرة البصرية تكتمل عند التحميل.
                 ApplyBoardReadOnly();
-                await RefreshAsync();
+                await RefreshAsync(PreselectAssociationId);
             };
         }
+
+        /// <summary>
+        /// اتحاد يُفتح عليه عند أول تحميل (منتقي الشاشة
+        /// الموحدة المشترك/رابط عميق) — نقطة 11.
+        /// </summary>
+        public int? PreselectAssociationId { get; set; }
+
+        /// <summary>الاتحاد المختار حاليًا في هذه الشاشة.</summary>
+        public int? SelectedAssociationId => AssociationId;
+
+        /// <summary>اسم الاتحاد المختار (لتقارير القسم).</summary>
+        public string? SelectedAssociationName =>
+            (AssociationCombo.SelectedItem as OwnersAssociation)?.Name;
+
+        /// <summary>
+        /// يُرفع بعد حفظ اتحاد (إنشاء/تعديل) حتى يعيد منتقي
+        /// الشاشة الموحدة المشترك تحميل قائمته بنفس الاختيار.
+        /// </summary>
+        public event EventHandler? AssociationsChanged;
+
+        /// <summary>
+        /// وضع المنتقي المشترك: إخفاء منتقي هذه الشاشة
+        /// الداخلي لأن الحاوية الموحدة تعرض منتقيًا واحدًا
+        /// يغذّي الطبقتين؛ حقول إنشاء/تعديل الاتحاد تبقى هنا.
+        /// </summary>
+        public void SetSharedSelectorMode(bool shared) =>
+            AssociationPickerPanel.Visibility = shared
+                ? Visibility.Collapsed
+                : Visibility.Visible;
 
         /// <summary>
         /// مهمة 60 (إكمال): عضو المجلس في الشاشة القائمة
@@ -256,6 +285,7 @@ namespace SimpleAccountingAppNew.Views.OwnersUnion
                 await RefreshAsync();
                 AssociationCombo.SelectedValue = saved.Id;
                 await LoadAssociationDataAsync();
+                AssociationsChanged?.Invoke(this, EventArgs.Empty);
             }
             catch (Exception ex) { ShowError("حفظ الاتحاد", ex); }
         }

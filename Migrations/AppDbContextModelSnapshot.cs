@@ -420,6 +420,108 @@ namespace SimpleAccountingAppNew.Migrations
                     b.ToTable("LicenseCostItems", (string)null);
                 });
 
+            modelBuilder.Entity("SimpleAccountingAppNew.Models.AccountingPeriod", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("ClosedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ClosedByUsername")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LastReopenReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Month")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ReopenCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("RowVersion")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("SyncId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Year")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SyncId")
+                        .HasDatabaseName("IX_AccountingPeriods_SyncId");
+
+                    b.HasIndex("Year", "Month")
+                        .IsUnique()
+                        .HasDatabaseName("UX_AccountingPeriods_Year_Month");
+
+                    b.ToTable("AccountingPeriods", (string)null);
+                });
+
+            modelBuilder.Entity("SimpleAccountingAppNew.Models.AccountingPeriodEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ApprovedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CorrelationId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("FromStatus")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("OccurredAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("PeriodId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RequestedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("ToStatus")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CorrelationId")
+                        .HasDatabaseName("IX_AccountingPeriodEvents_CorrelationId");
+
+                    b.HasIndex("PeriodId")
+                        .HasDatabaseName("IX_AccountingPeriodEvents_PeriodId");
+
+                    b.ToTable("AccountingPeriodEvents", (string)null);
+                });
+
             modelBuilder.Entity("SimpleAccountingAppNew.Models.AuditEntry", b =>
                 {
                     b.Property<string>("Id")
@@ -631,8 +733,8 @@ namespace SimpleAccountingAppNew.Migrations
                     b.Property<decimal>("OfficeFeeAmount")
                         .HasColumnType("TEXT");
 
-                    b.Property<double>("OfficeFeePercentage")
-                        .HasColumnType("REAL");
+                    b.Property<decimal>("OfficeFeePercentage")
+                        .HasColumnType("TEXT");
 
                     b.Property<DateTime>("PaymentDate")
                         .HasColumnType("TEXT");
@@ -826,7 +928,7 @@ namespace SimpleAccountingAppNew.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<decimal>("BaseSalary")
-                        .HasColumnType("REAL");
+                        .HasColumnType("TEXT");
 
                     b.Property<DateTime?>("ContractEndDate")
                         .HasColumnType("TEXT");
@@ -857,7 +959,7 @@ namespace SimpleAccountingAppNew.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<decimal>("NetSalary")
-                        .HasColumnType("REAL");
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Notes")
                         .HasColumnType("TEXT");
@@ -7409,6 +7511,10 @@ namespace SimpleAccountingAppNew.Migrations
                     b.Property<int>("Payer")
                         .HasColumnType("INTEGER");
 
+                    b.Property<long>("RowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER");
+
                     b.Property<int?>("SiteProjectId")
                         .HasColumnType("INTEGER");
 
@@ -10216,8 +10322,8 @@ namespace SimpleAccountingAppNew.Migrations
                     b.Property<decimal>("ExpectedCost")
                         .HasColumnType("decimal(18,2)");
 
-                    b.Property<double>("FeePercentage")
-                        .HasColumnType("REAL");
+                    b.Property<decimal>("FeePercentage")
+                        .HasColumnType("TEXT");
 
                     b.Property<int>("FeeType")
                         .HasColumnType("INTEGER");
@@ -10282,8 +10388,8 @@ namespace SimpleAccountingAppNew.Migrations
                     b.Property<decimal>("OfficeFeeAmount")
                         .HasColumnType("TEXT");
 
-                    b.Property<double>("OfficeFeePercentage")
-                        .HasColumnType("REAL");
+                    b.Property<decimal>("OfficeFeePercentage")
+                        .HasColumnType("TEXT");
 
                     b.Property<DateTime>("PaymentDate")
                         .HasColumnType("TEXT");
@@ -10294,6 +10400,10 @@ namespace SimpleAccountingAppNew.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<int?>("PurchaseInvoiceId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("RowVersion")
+                        .IsConcurrencyToken()
                         .HasColumnType("INTEGER");
 
                     b.Property<int?>("SupervisionItemId")
@@ -10314,6 +10424,23 @@ namespace SimpleAccountingAppNew.Migrations
                     b.Property<DateTime>("UpdatedAtUtc")
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("ReversalOfId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ReversalReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("ReversedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("ReversedById")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ReversedByUsername")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
                     b.HasKey("ID");
 
                     b.HasIndex("ContractId");
@@ -10332,6 +10459,14 @@ namespace SimpleAccountingAppNew.Migrations
 
                     b.HasIndex("SupplierOrContractorId", "PurchaseInvoiceId", "Amount")
                         .HasDatabaseName("IX_SupplierPayments_Supplier_Invoice_Amount");
+
+                    b.HasIndex("ReversalOfId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_SupplierPayments_ReversalOfId");
+
+                    b.HasIndex("ReversedById")
+                        .IsUnique()
+                        .HasDatabaseName("UX_SupplierPayments_ReversedById");
 
                     b.ToTable("SupplierPayments", (string)null);
                 });
@@ -10706,7 +10841,7 @@ namespace SimpleAccountingAppNew.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<decimal>("Amount")
-                        .HasColumnType("REAL");
+                        .HasColumnType("TEXT");
 
                     b.Property<int?>("CreatedByUserId")
                         .HasColumnType("INTEGER");
@@ -10739,6 +10874,10 @@ namespace SimpleAccountingAppNew.Migrations
                     b.Property<int?>("RelatedAccountId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<long>("RowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("SyncId")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -10752,6 +10891,23 @@ namespace SimpleAccountingAppNew.Migrations
                     b.Property<DateTime>("UpdatedAtUtc")
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("ReversalOfId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ReversalReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("ReversedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("ReversedById")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ReversedByUsername")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CreatedByUserId");
@@ -10762,6 +10918,14 @@ namespace SimpleAccountingAppNew.Migrations
 
                     b.HasIndex("RelatedAccountId", "Type", "Amount")
                         .HasDatabaseName("IX_TreasuryTransactions_Account_Type_Amount");
+
+                    b.HasIndex("ReversalOfId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_TreasuryTransactions_ReversalOfId");
+
+                    b.HasIndex("ReversedById")
+                        .IsUnique()
+                        .HasDatabaseName("UX_TreasuryTransactions_ReversedById");
 
                     b.ToTable("TreasuryTransactions", (string)null);
                 });
@@ -12243,6 +12407,10 @@ namespace SimpleAccountingAppNew.Migrations
                     b.Property<string>("Receiver")
                         .HasColumnType("TEXT");
 
+                    b.Property<long>("RowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("SyncId")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -12250,7 +12418,32 @@ namespace SimpleAccountingAppNew.Migrations
                     b.Property<DateTime>("UpdatedAtUtc")
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("ReversalOfId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ReversalReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("ReversedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("ReversedById")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ReversedByUsername")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
                     b.HasKey("ID");
+
+                    b.HasIndex("ReversalOfId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_OfficeExpenses_ReversalOfId");
+
+                    b.HasIndex("ReversedById")
+                        .IsUnique()
+                        .HasDatabaseName("UX_OfficeExpenses_ReversedById");
 
                     b.ToTable("OfficeExpenses", (string)null);
                 });
@@ -12409,6 +12602,10 @@ namespace SimpleAccountingAppNew.Migrations
                     b.Property<int?>("PurchaseInvoiceId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<long>("RowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER");
+
                     b.Property<int?>("SiteProjectExpenseId")
                         .HasColumnType("INTEGER");
 
@@ -12427,6 +12624,23 @@ namespace SimpleAccountingAppNew.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("ReversalOfId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ReversalReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("ReversedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("ReversedById")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ReversedByUsername")
+                        .HasMaxLength(200)
                         .HasColumnType("TEXT");
 
                     b.HasKey("ID");
@@ -12451,6 +12665,14 @@ namespace SimpleAccountingAppNew.Migrations
 
                     b.HasIndex("ClientId", "Type", "Amount")
                         .HasDatabaseName("IX_Transactions_Client_Type_Amount");
+
+                    b.HasIndex("ReversalOfId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Transactions_ReversalOfId");
+
+                    b.HasIndex("ReversedById")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Transactions_ReversedById");
 
                     b.ToTable("Transactions", (string)null);
                 });

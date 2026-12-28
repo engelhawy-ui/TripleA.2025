@@ -25,12 +25,14 @@ namespace SimpleAccountingAppNew.Models
 
         public string? JobTitle { get; set; }
 
-        // تم تعديل اسم الخاصية من Salary إلى BaseSalary
-        [Column(TypeName = "REAL")]  // ✅ التعديل هنا
+        // تم تعديل اسم الخاصية من Salary إلى BaseSalary.
+        // نقطة Claude 9 (2026-12-28): بلا نوع عمود صريح —
+        // SQLite ‏TEXT بكامل الدقة (لا REAL)، وPostgreSQL
+        // ‏numeric(18,4) بالاتفاقية القائمة. لا تقريب صامت
+        // لمنزلتين: ما زاد عنهما يُحفظ كما هو.
         public decimal BaseSalary { get; set; }
 
-        // خاصية جديدة للراتب الصافي
-        [Column(TypeName = "REAL")]  // ✅ التعديل هنا
+        // خاصية جديدة للراتب الصافي (نفس سياسة الدقة أعلاه)
         public decimal NetSalary { get; set; }
 
         // تم تعديل اسم الخاصية من DateOfJoining إلى HireDate

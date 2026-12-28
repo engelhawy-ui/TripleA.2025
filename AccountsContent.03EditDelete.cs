@@ -1,4 +1,4 @@
-﻿// تكرار الحركة وخامات العميل المباشرة وتعديل الحركة وحذفها.
+// تكرار الحركة وخامات العميل المباشرة وتعديل الحركة وحذفها.
 // تفكيك معماري فقط (partial) — الأسطر منقولة حرفيًا بلا تغيير سلوك أو واجهة؛
 // التبني الوحيد: AppDialogs بدل النداء المباشر ومصنع السياق حيث وُجدا.
 using System.Collections.ObjectModel;
@@ -382,7 +382,7 @@ namespace SimpleAccountingAppNew
                                     _context.TreasuryTransactions.RemoveRange(mirrors.Skip(1));
                             }
                         }
-                        await _context.SaveChangesAsync();
+                        await ConcurrencyConflictPresenter.SaveChangesOrThrowArabicAsync(_context);
                         await transactionScope.CommitAsync();
                         if (ClientComboBox.SelectedItem is Client selectedClient)
                         {
@@ -413,39 +413,48 @@ namespace SimpleAccountingAppNew
 
         private async void DeleteTransaction_Click(object sender, RoutedEventArgs e)
         {
-            if (!PermissionService.RequireOrWarn(AppPermission.Delete, Window.GetWindow(this)))
+            // نقطة Claude 2: لا حذف نهائي لحركة مسجلة؛ الزر
+            // يعكس بصف مقابل مرتبط بسبب إلزامي وصلاحية عكس.
+            if (!PermissionService.RequireOrWarn(AppPermission.ReverseFinancialEntry, Window.GetWindow(this)))
                 return;
             if (((Button)sender).DataContext is not Transaction transaction) return;
 
             if (transaction.Type == TransactionType.SupervisionFeeAccrual)
             {
-                AppDialogs.Show("هذه الحركة أتعاب إشراف مستحقة تُدار من فاتورة الخامات التي دفعها العميل مباشرة، ولا تُحذف يدويًا من حسابات العملاء حتى لا تنفصل عن الفاتورة. احذف الفاتورة نفسها أو ألغِ اعتمادها من صفحة المشتريات.",
+                AppDialogs.Show("هذه الحركة أتعاب إشراف مستحقة تُدار من فاتورة الخامات التي دفعها العميل مباشرة، ولا تُعكس يدويًا من حسابات العملاء حتى لا تنفصل عن الفاتورة. اعكس الفاتورة نفسها أو ألغِ اعتمادها من صفحة المشتريات.",
                     "أتعاب إشراف مستحقة", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
             if (transaction.PurchaseInvoiceId.HasValue)
             {
-                AppDialogs.Show("هذه المعاملة مرتبطة بفاتورة مشتريات ولا يمكن حذفها من هنا حتى لا تنفصل الفاتورة عن حساب العميل. احذف الفاتورة نفسها من صفحة المشتريات.",
+                AppDialogs.Show("هذه المعاملة مرتبطة بفاتورة مشتريات ولا يمكن عكسها من هنا حتى لا تنفصل الفاتورة عن حساب العميل. اعكس الفاتورة نفسها من صفحة المشتريات.",
                     "معاملة مرتبطة بفاتورة", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
-            var confirm = SimpleAccountingAppNew.Services.SafeConfirm.Ask($"هل أنت متأكد من حذف المعاملة «{transaction.Item}» بمبلغ {transaction.Amount:N2} ج.م بتاريخ {transaction.Date:yyyy-MM-dd}؟\nسيتم حذف حركة الخزينة المرتبطة بها أيضًا.", "تأكيد الحذف", yesText: "نعم، احذف");
-            if (!confirm) return;
+            string? reason = ReversalReasonDialog.Ask(
+                Window.GetWindow(this),
+                $"المعاملة «{transaction.Item}» بمبلغ {transaction.Amount:N2} ج.م بتاريخ {transaction.Date:yyyy-MM-dd}");
+            if (reason == null) return;
 
             IDbContextTransaction? transactionScope = null;
             try
             {
                 transactionScope = await _context.Database.BeginTransactionAsync();
-                // مرايا العميل فقط (وارد/مصروف) — RelatedAccountId مشترك مع مرايا أخرى
+                // مرايا العميل فقط (وارد/مصروف) تُعكس مع أصلها
+                // حتى تتوازن الخزينة؛ RelatedAccountId مشترك
+                // مع مرايا أخرى فالفلترة بالنوع لازمة.
                 var mirrors = await _context.TreasuryTransactions
                     .Where(t => t.RelatedAccountId == transaction.ID &&
-                        (t.Type == TransactionType.Income || t.Type == TransactionType.Expense))
+                        (t.Type == TransactionType.Income || t.Type == TransactionType.Expense) &&
+                        t.ReversalOfId == null && t.ReversedById == null)
                     .ToListAsync();
-                _context.TreasuryTransactions.RemoveRange(mirrors);
-                _context.Transactions.Remove(transaction);
-                await _context.SaveChangesAsync();
+                var reversal = new FinancialReversalService(_context);
+                string actor = ReversalReasonDialog.Actor();
+                reversal.ReverseTransaction(transaction.ID, reason, actor);
+                foreach (var mirror in mirrors)
+                    reversal.ReverseTreasuryTransaction(mirror.Id, reason, actor);
                 await transactionScope.CommitAsync();
 
                 if (ClientComboBox.SelectedItem is Client selectedClient)
@@ -454,12 +463,12 @@ namespace SimpleAccountingAppNew
                     CalculateBalances();
                 }
                 SharedServices.TreasuryEvents.RaiseTransactionUpdated();
-                AppDialogs.Show("تم حذف المعاملة بنجاح.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                AppDialogs.Show("تم عكس المعاملة بصف مقابل مرتبط، والأصل باقٍ موسومًا بسبب العكس.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
             {
                 transactionScope?.Rollback();
-                ArabicError.Show(Window.GetWindow(this), "حذف الحركة", ex.InnerException ?? ex);
+                ArabicError.Show(Window.GetWindow(this), "عكس الحركة", ex.InnerException ?? ex);
             }
         }
     }

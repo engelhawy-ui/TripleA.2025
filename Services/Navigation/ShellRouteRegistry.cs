@@ -253,7 +253,7 @@ namespace SimpleAccountingAppNew.Services.Navigation
             // ومسدد وبيان، بلا لمس حسابات العملاء أو الخزينة
             Route(ShellRoutes.OwnersUnion, "اتحاد الملاك", ShellGroups.Accounts, "🏢",
                 AppPermission.ViewFinancialRecords, ShellRouteKind.Hosted,
-                "اتحاد ملاك وحدات شقق أقساط صيانة عمارة بيع وحدة", 7),
+                "اتحاد ملاك وحدات شقق أقساط صيانة عمارة بيع وحدة صناديق حوكمة إيصالات اجتماعات أعمار", 7),
             // عروض الموردين (بند 13): مسجلة للبحث والرابط
             // العميق وزر صفحة الموردين، بلا ظهور في الشريط؛
             // أسعارها بصلاحية السجلات المالية.
@@ -379,9 +379,16 @@ namespace SimpleAccountingAppNew.Services.Navigation
                 AppPermission.ViewReports, ShellRouteKind.Hosted,
                 "قيد مزدوج شجرة حسابات دفتر أستاذ ميزان مراجعة قوائم إقفال", 0,
                 additional: AppPermission.ViewFinancialRecords),
-            Route(ShellRoutes.Plan4Owners, "اتحاد الملاك — قسم كامل", ShellGroups.Plan4, "🏢",
+            // نقطة 11: مدخل مرئي واحد «اتحاد الملاك» في
+            // الحسابات بمنتقي مشترك وتبويبين؛ هذا المسار
+            // يبقى مسجلًا رابطًا عميقًا مخفيًا من الشريط
+            // يفتح الشاشة الموحدة على تبويب الصناديق
+            // والحوكمة، فلا تنكسر روابط/بحث قديم ولا
+            // صلاحية عضو المجلس.
+            Route(ShellRoutes.Plan4Owners, "اتحاد الملاك — الصناديق والحوكمة", ShellGroups.Plan4, "🏢",
                 AppPermission.ViewFinancialRecords, ShellRouteKind.Hosted,
-                "اتحاد ملاك صناديق إيصالات اجتماعات صيانة أعمار", 1),
+                "اتحاد ملاك صناديق إيصالات اجتماعات صيانة أعمار", 1,
+                sidebar: false),
             Route(ShellRoutes.Plan4Crm, "CRM وعميل 360", ShellGroups.Plan4, "🎯",
                 AppPermission.View, ShellRouteKind.Hosted,
                 "فرص عروض متابعة عميل 360", 2),

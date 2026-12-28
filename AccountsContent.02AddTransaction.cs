@@ -1,4 +1,4 @@
-﻿// إضافة حركة واقتراح ربط عقد الترخيص.
+// إضافة حركة واقتراح ربط عقد الترخيص.
 // تفكيك معماري فقط (partial) — الأسطر منقولة حرفيًا بلا تغيير سلوك أو واجهة؛
 // التبني الوحيد: AppDialogs بدل النداء المباشر ومصنع السياق حيث وُجدا.
 using System.Collections.ObjectModel;
@@ -176,7 +176,7 @@ namespace SimpleAccountingAppNew
             {
                 transactionScope = await _context.Database.BeginTransactionAsync();
                 _context.Transactions.Add(newTransaction);
-                await _context.SaveChangesAsync();
+                await ConcurrencyConflictPresenter.SaveChangesOrThrowArabicAsync(_context);
                 var client = await _context.Clients.FindAsync(selectedClient.ID);
                 if (client != null)
                 {
@@ -222,7 +222,7 @@ namespace SimpleAccountingAppNew
                         mirror, foreignPayment);
                     _context.TreasuryTransactions.Add(mirror);
                 }
-                await _context.SaveChangesAsync();
+                await ConcurrencyConflictPresenter.SaveChangesOrThrowArabicAsync(_context);
                 await transactionScope.CommitAsync();
                 UpdateTransactionsDataGrid(selectedClient.ID);
                 CalculateBalances();

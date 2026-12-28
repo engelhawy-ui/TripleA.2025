@@ -1,4 +1,4 @@
-﻿// تفكيك معماري فقط (partial/نقل نوع): الأسطر منقولة حرفيًا من SupplierPaymentsContent.xaml.cs
+// تفكيك معماري فقط (partial/نقل نوع): الأسطر منقولة حرفيًا من SupplierPaymentsContent.xaml.cs
 // بلا تغيير سلوك أو أرقام أو واجهة؛ التبني الوحيد AppDialogs
 // بدل نداء MessageBox المباشر (نفس النص والعنوان والزر والأيقونة).
 using Microsoft.EntityFrameworkCore;
@@ -328,8 +328,10 @@ namespace SimpleAccountingAppNew
                 SelectedSupplierPayment.Client = null;
             }
 
-            // تحذير عند تجاوز المتبقي على الفاتورة المرتبطة (قد يكون مقصودًا كدفعة مقدمة)
+            // فاتورة مرتبطة: تحقق الربط أولًا، وحكم التجاوز
+            // نفسه لسياسة نقطة 8 أدناه لا لتأكيد متابعة وحده
             bool correctedPaymentClient = false;
+            PurchaseInvoice? linkedInvoiceForOverrun = null;
             if (SelectedSupplierPayment.PurchaseInvoiceId.HasValue)
             {
                 var linkedInvoice = await _dbContext.PurchaseInvoices
@@ -370,18 +372,35 @@ namespace SimpleAccountingAppNew
                             .FirstOrDefault(c => c.ID == linkedInvoice.ClientId.Value);
                         correctedPaymentClient = true;
                     }
-                    decimal paidByOthers = await _dbContext.SupplierPayments
-                        .Where(sp => sp.PurchaseInvoiceId == linkedInvoice.ID &&
-                                     sp.ID != SelectedSupplierPayment.ID)
-                        .SumAsync(sp => (decimal?)sp.Amount) ?? 0m;
-                    decimal remaining = linkedInvoice.TotalAmount - paidByOthers;
-                    if (SelectedSupplierPayment.Amount > remaining &&
-                        !SimpleAccountingAppNew.Services.SafeConfirm.Ask($"المبلغ المدخل ({SelectedSupplierPayment.Amount:N2}) أكبر من المتبقي على الفاتورة {linkedInvoice.InvoiceNumber} ({remaining:N2} ج.م).\n" + "هل تريد الحفظ رغم ذلك (كدفعة مقدمة للمورد مثلاً)؟", "تجاوز متبقي الفاتورة"))
-                    {
-                        return;
-                    }
+                    linkedInvoiceForOverrun = linkedInvoice;
                 }
             }
+
+            // نقطة 8: تجاوز متبقي الفاتورة — أو رصيد المورد
+            // المفتوح الكلي إن لم ترتبط الدفعة بفاتورة — وتجاوز
+            // رصيد حساب الخزينة المصدر (لم يكن يُفحص أصلًا رغم
+            // مرآة الخزينة الخارجة) حكمها واحد: اعتماد صاحب
+            // صلاحية ApproveBalanceOverrun بسبب مصنّف ومكتوب
+            // داخل الحد السالب الصلب، وإلا رفض بلا حفظ وبيانات
+            // النموذج كما هي.
+            if (SelectedSupplierPayment.PaymentMethod == "عهدة"
+                && SelectedSupplierPayment.Employee == null
+                && SelectedSupplierPayment.EmployeeId.HasValue)
+            {
+                SelectedSupplierPayment.Employee = await _dbContext
+                    .Employees.FindAsync(
+                        SelectedSupplierPayment.EmployeeId.Value);
+            }
+            string overrunFromAccount =
+                SelectedSupplierPayment.PaymentMethod == "عهدة"
+                    ? $"عهدة {(SelectedSupplierPayment.Employee?.Name ?? "غير محدد")}"
+                    : SelectedSupplierPayment.PaymentMethod ?? "غير محدد";
+            var overrunChecks = await ComputeSupplierOverrunChecksAsync(
+                linkedInvoiceForOverrun, overrunFromAccount);
+            var overrunApproval = OverrunApprovalDialog.TryApprove(
+                Window.GetWindow(this), overrunChecks, "دفعة المورد");
+            if (!overrunApproval.CanProceed)
+                return;
 
             SelectedSupplierPayment.SupplierOrContractor = await _dbContext.SuppliersOrContractors.FindAsync(SelectedSupplierPayment.SupplierOrContractorId);
 
@@ -389,6 +408,36 @@ namespace SimpleAccountingAppNew
             try
             {
                 transactionScope = await _dbContext.Database.BeginTransactionAsync();
+
+                // إعادة حساب التجاوز داخل معاملة الحفظ قبل أي
+                // كتابة: رصيد تغيّر بعد الاعتماد فزاد التجاوز
+                // أو كسر الحد الصلب لا يغطيه الاعتماد السابق.
+                var recomputedOverrunChecks =
+                    await ComputeSupplierOverrunChecksAsync(
+                        linkedInvoiceForOverrun, overrunFromAccount);
+                if (!OverrunPolicyService.ApprovalStillCovers(
+                        overrunChecks, recomputedOverrunChecks))
+                {
+                    transactionScope.Rollback();
+                    AppDialogs.Show(
+                        "تغيّرت الأرصدة بعد اعتماد التجاوز فلم يعد الاعتماد يغطي الحفظ الحالي، لذلك لم تُحفظ الدفعة.\n" +
+                        OverrunPolicyService.DescribeChecks(
+                            recomputedOverrunChecks.Where(
+                                c => c.IsOverrun)) +
+                        "\nراجع المبلغ والأرصدة ثم احفظ من جديد ليُعتمد التجاوز الحالي بسبب جديد إن لزم.",
+                        "تجاوز رصيد تغيّر", MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                    return;
+                }
+
+                // سبب الاعتماد يدخل سجل التدقيق (AuditEntry)
+                // في معاملة حفظ الدفعة ومرآة الخزينة نفسها:
+                // فشل أي جزء يلغي الكل فلا تجاوز بلا سجل.
+                using var overrunAuditScope =
+                    overrunApproval.AuditReason == null
+                        ? null
+                        : DataAuditService.BeginReasonScope(
+                            overrunApproval.AuditReason);
 
                 int? oldInvoiceId = null;
                 if (!_isNewEntry)
@@ -409,7 +458,7 @@ namespace SimpleAccountingAppNew
                     _dbContext.SupplierPayments.Update(SelectedSupplierPayment);
                 }
 
-                await _dbContext.SaveChangesAsync();
+                await ConcurrencyConflictPresenter.SaveChangesOrThrowArabicAsync(_dbContext);
 
                 string fromAccountName = SelectedSupplierPayment.PaymentMethod == "عهدة"
                     ? $"عهدة {(SelectedSupplierPayment.Employee?.Name ?? "غير محدد")}"
@@ -448,13 +497,13 @@ namespace SimpleAccountingAppNew
                 foreach (var duplicate in existingTreasuryTransactions.Skip(1))
                     _dbContext.TreasuryTransactions.Remove(duplicate);
 
-                await _dbContext.SaveChangesAsync();
+                await ConcurrencyConflictPresenter.SaveChangesOrThrowArabicAsync(_dbContext);
 
                 // مزامنة حالة سداد الفاتورة (الحالية والسابقة إن تغيّرت)
                 await UpdateInvoicePaymentStatusAsync(SelectedSupplierPayment.PurchaseInvoiceId);
                 if (oldInvoiceId.HasValue && oldInvoiceId != SelectedSupplierPayment.PurchaseInvoiceId)
                     await UpdateInvoicePaymentStatusAsync(oldInvoiceId);
-                await _dbContext.SaveChangesAsync();
+                await ConcurrencyConflictPresenter.SaveChangesOrThrowArabicAsync(_dbContext);
 
                 await transactionScope.CommitAsync();
 
@@ -486,6 +535,9 @@ namespace SimpleAccountingAppNew
                     + (correctedPaymentClient
                         ? " صُحّح عميل الدفعة ليطابق عميل الفاتورة المرتبطة."
                         : string.Empty)
+                    + (overrunApproval.AuditReason != null
+                        ? " تجاوز معتمد مسجل بسببه في سجل التدقيق."
+                        : string.Empty)
                     + (saveAndAddAnother
                         ? " — جاهز لدفعة أخرى بنفس المورد وطريقة الدفع والتاريخ."
                         : string.Empty),
@@ -509,6 +561,79 @@ namespace SimpleAccountingAppNew
                 App.LogException(ex, "SupplierPayments.Save");
                 ArabicError.Show(Window.GetWindow(this), "حفظ دفعة المورد", ex.InnerException ?? ex);
             }
+        }
+
+        // فحوص تجاوز دفعة المورد الحالية (نقطة 8) من قاعدة
+        // البيانات مباشرة، مستبعدة الدفعة نفسها ومرآة خزينتها
+        // عند التعديل: مرتبطة بفاتورة تُقاس على متبقيها، وغير
+        // المرتبطة على رصيد المورد المفتوح الكلي (فواتيره على
+        // المكتب ناقص دفعاته الأخرى — مورد بلا فواتير رصيده
+        // صفر فالدفعة كلها مقدمة تحتاج اعتمادًا قصدًا)، ودائمًا
+        // أثرها في حساب الخزينة المصدر بحدّه الصلب (عهدة
+        // صاحبها بعينه لا مجموع العهد).
+        private async Task<IReadOnlyList<OverrunCheck>>
+            ComputeSupplierOverrunChecksAsync(
+                PurchaseInvoice? linkedInvoice, string fromAccount)
+        {
+            var payment = SelectedSupplierPayment!;
+            var checks = new List<OverrunCheck>();
+
+            if (linkedInvoice != null)
+            {
+                decimal paidByOthers = await _dbContext.SupplierPayments
+                    .AsNoTracking()
+                    .Where(sp => sp.PurchaseInvoiceId == linkedInvoice.ID &&
+                                 sp.ID != payment.ID)
+                    .SumAsync(sp => (decimal?)sp.Amount) ?? 0m;
+                checks.Add(OverrunPolicyService.InvoiceCheck(
+                    linkedInvoice.InvoiceNumber,
+                    linkedInvoice.TotalAmount,
+                    linkedInvoice.TotalAmount - paidByOthers,
+                    payment.Amount));
+            }
+            else
+            {
+                decimal invoicesTotal = await _dbContext.PurchaseInvoices
+                    .AsNoTracking()
+                    .Where(pi => pi.SupplierOrContractorId
+                                     == payment.SupplierOrContractorId
+                                 && pi.Payer == PurchaseInvoicePayer.Office)
+                    .SumAsync(pi => (decimal?)pi.TotalAmount) ?? 0m;
+                decimal otherPayments = await _dbContext.SupplierPayments
+                    .AsNoTracking()
+                    .Where(sp => sp.SupplierOrContractorId
+                                     == payment.SupplierOrContractorId
+                                 && sp.ID != payment.ID)
+                    .SumAsync(sp => (decimal?)sp.Amount) ?? 0m;
+                checks.Add(
+                    OverrunPolicyService.SupplierOpenBalanceCheck(
+                        payment.SupplierOrContractor?.Name
+                            ?? "المورد المختار",
+                        invoicesTotal - otherPayments,
+                        payment.Amount));
+            }
+
+            decimal treasuryBalance =
+                await OverrunPolicyService.GetExactAccountBalanceAsync(
+                    _dbContext.TreasuryTransactions.AsNoTracking(),
+                    fromAccount);
+            if (!_isNewEntry)
+            {
+                // مرآة هذه الدفعة القائمة مخصومة من الرصيد
+                // فعلًا: تُردّ قبل القياس حتى لا يُحسب تعديلها
+                // خروجًا مزدوجًا.
+                decimal ownMirror = await _dbContext.TreasuryTransactions
+                    .AsNoTracking()
+                    .Where(t => t.RelatedAccountId == payment.ID
+                                && t.Type == TransactionType.PaySupplier
+                                && t.FromAccount == fromAccount)
+                    .SumAsync(t => (decimal?)t.Amount) ?? 0m;
+                treasuryBalance += ownMirror;
+            }
+            checks.Add(OverrunPolicyService.TreasuryCheck(
+                fromAccount, treasuryBalance, payment.Amount,
+                OverrunPolicyService.TreasuryHardFloorFor(fromAccount)));
+            return checks;
         }
     }
 }

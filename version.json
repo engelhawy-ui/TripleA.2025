@@ -1,5 +1,5 @@
-﻿{
-  "Version": "v3.5.0",
+{
+  "Version": "v3.5.1",
   "ReleaseDate": "2026-12-28",
-  "ReleaseNotes": "إصدار تجريبي v3.5.0 غير منشور — انظر docs/changelogs/CHANGELOG-3.5.0.md"
+  "ReleaseNotes": "إصدار تجريبي v3.5.1 — إصلاحات مراجعة Claude الـ12 — انظر docs/changelogs/CHANGELOG-3.5.1.md"
 }

@@ -138,6 +138,64 @@ namespace SimpleAccountingAppNew.Services
             StatusText(ProductionState);
 
         /// <summary>
+        /// بوابة التثبيت الصريحة (نقطة 7): الحكم الوحيد الذي
+        /// يمرّ به أي مسار تنزيل/تثبيت قبل لمس أي أصل.
+        /// - مسلّح (Armed) أو تهيئة ناقصة (Misconfigured):
+        ///   لا تثبيت إلا بحكم Verified كامل؛ غير الموقّع أو
+        ///   بصمة SHA-256 وحدها أو حكم NotArmed متناقض مع
+        ///   التسليح = رفض مغلق (fail-closed) بلا رجوع لأي
+        ///   مسار انتقالي.
+        /// - غير مسلّح (NotArmed، مفاتيح الجذر فارغة قبل
+        ///   مراسم المفاتيح): المسار الانتقالي الحالي وحده،
+        ///   وحكمه يجب أن يكون NotArmed صراحة؛ أي حكم آخر
+        ///   تناقض يُرفض ولا يُفسَّر لصالح التثبيت.
+        /// هذه البوابة لا تفعّل التوقيع ولا تولّد مفاتيح:
+        /// التفعيل لحظة تضمين مفاتيح الجذر العامة في المراسم.
+        /// </summary>
+        internal static bool EnsureInstallAllowed(
+            SigningState state, DescriptorVerdict? verdict,
+            out string error)
+        {
+            error = string.Empty;
+            if (state == SigningState.NotArmed)
+            {
+                if (verdict?.Outcome == DescriptorOutcome.NotArmed)
+                    return true;
+                error = verdict?.IsRefused == true
+                    && !string.IsNullOrWhiteSpace(verdict.Error)
+                    ? verdict.Error
+                    : "حكم التحقق من توقيع التحديث غير متسق مع حالة التهيئة، فرفض البرنامج التثبيت.";
+                return false;
+            }
+            if (state == SigningState.Misconfigured)
+            {
+                error = "تهيئة مفاتيح توقيع التحديثات ناقصة أو غير آمنة؛ سيُرفض أي تحديث حتى تُصحَّح التهيئة وتكتمل مراسم المفاتيح.";
+                return false;
+            }
+            // Armed: سلسلة توقيع متحقق منها وحدها تمرّ
+            if (verdict?.IsVerified == true) return true;
+            error = verdict?.IsRefused == true
+                && !string.IsNullOrWhiteSpace(verdict.Error)
+                ? verdict.Error
+                : "توقيع التحديثات مفعَّل وهذا الإصدار بلا سلسلة توقيع متحقق منها، فرفض البرنامج تثبيته. بصمة SHA-256 وحدها لا تكفي بعد التفعيل.";
+            return false;
+        }
+
+        /// <summary>
+        /// هل يجوز الاعتماد على ملف بصمة .sha256 المرافق وحده
+        /// مرجعًا لأصل؟ قبل التفعيل فقط (انتقالي معلن)، وبشرط
+        /// حكم NotArmed صريح. بعد التسليح أو عند تهيئة ناقصة:
+        /// لا أبدًا — مرجع كل أصل بيانُ الإصدار الموقّع وحده،
+        /// وغياب الأصل من البيان رفض لا رجوع للبصمة المرافقة.
+        /// يُفحص عند كل استهلاك بصمة (بيان جزئي/حزمة/مثبّت)
+        /// دفاعًا بعمق، لا عند بوابة الدخول وحدها.
+        /// </summary>
+        internal static bool MayUseChecksumOnly(
+            SigningState state, DescriptorVerdict? verdict)
+            => state == SigningState.NotArmed
+               && verdict?.Outcome == DescriptorOutcome.NotArmed;
+
+        /// <summary>
         /// سلامة مجموعة الجذر المضمّنة: 3 مفاتيح على الأقل،
         /// عتبة بين 2 و(العدد-1) حتى ينجو النظام من فقدان
         /// مفتاح واحد ولا يكفي اختراق واحد، أدوار جذر فقط،
@@ -683,9 +741,29 @@ namespace SimpleAccountingAppNew.Services
         internal static bool VerifyStagedDescriptor(
             string stagingDir, string expectedTag, string assetName,
             string expectedAssetSha256, out string error)
+            => VerifyStagedDescriptor(
+                stagingDir, expectedTag, assetName,
+                expectedAssetSha256, ProductionRootKeys,
+                ProductionRootThreshold,
+                ProductionRevokedRootKeyIds,
+                CurrentInstalledVersion(), out error);
+
+        /// <summary>
+        /// نفس إعادة الفحص بمجموعة جذر صريحة (للاختبار بمفاتيح
+        /// مؤقتة، ولأي مستدعٍ مستقبلي): مسلّح وملفات السلسلة
+        /// غائبة من المرحلي — كأن بقيت بصمة فقط — = رفض،
+        /// وتهيئة ناقصة = رفض، ولا يمرّ بلا فحص إلا غير
+        /// المسلّح أصلًا (انتقالي قبل المراسم).
+        /// </summary>
+        internal static bool VerifyStagedDescriptor(
+            string stagingDir, string expectedTag, string assetName,
+            string expectedAssetSha256,
+            IReadOnlyList<TrustedKey> rootKeys, int rootThreshold,
+            IReadOnlyList<string> revokedRootKeyIds,
+            string currentVersion, out string error)
         {
             error = string.Empty;
-            if (!IsArmed(ProductionRootKeys)) return true;
+            if (!IsArmed(rootKeys)) return true;
             byte[]? ReadBytes(string name)
             {
                 string path = Path.Combine(stagingDir, name);
@@ -699,11 +777,10 @@ namespace SimpleAccountingAppNew.Services
             DescriptorVerdict verdict = Verify(
                 ReadBytes(DescriptorAssetName), ReadText(SignatureAssetName),
                 ReadBytes(KeyringAssetName), ReadText(KeyringSignatureAssetName),
-                expectedTag, CurrentInstalledVersion(),
+                expectedTag, currentVersion,
                 UpdateRollbackFloor.Default.Read(),
                 UpdateKeyringFloor.Default.Read(), DateTime.UtcNow,
-                ProductionRootKeys, ProductionRootThreshold,
-                ProductionRevokedRootKeyIds);
+                rootKeys, rootThreshold, revokedRootKeyIds);
             if (!verdict.IsVerified)
             {
                 error = verdict.Error;

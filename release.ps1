@@ -405,8 +405,13 @@ $signingVarsSet = -not [string]::IsNullOrWhiteSpace($env:TRIPLEA_UPDATE_SIGNING_
     -and -not [string]::IsNullOrWhiteSpace($env:TRIPLEA_UPDATE_KEYRING_SIG)
 $updateSignatureSource = Get-Content -Raw -Encoding UTF8 `
     (Join-Path $projectPath "Services\UpdateSignature.cs")
-$signingArmed = $updateSignatureSource -notmatch `
-    'ProductionRootKeys\s*=\s*Array\.Empty'
+# كشف التسليح مغلق عند الشك: مسلّح إن لم تكن القائمة فارغة
+# صراحة، أو وُجد أي مفتاح جذر مضمّن (new TrustedKey) مهما
+# كانت صياغة التهيئة بعد المراسم — فلا يخرج إصدار غير موقّع
+# بعد التفعيل بسبب اختلاف تنسيق.
+$signingArmed = ($updateSignatureSource -notmatch `
+    'ProductionRootKeys\s*=\s*Array\.Empty') `
+    -or ($updateSignatureSource -match 'new\s+TrustedKey\s*\(')
 if ($signingVarsSet) {
     foreach ($requiredFile in @($env:TRIPLEA_UPDATE_SIGNING_KEY,
             $env:TRIPLEA_UPDATE_KEYRING, $env:TRIPLEA_UPDATE_KEYRING_SIG)) {

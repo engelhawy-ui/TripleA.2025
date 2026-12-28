@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
 using System.Collections.ObjectModel;
@@ -226,11 +226,42 @@ namespace SimpleAccountingAppNew.Views
                     finalFromAccount = $"عهدة {SelectedEmployee.Name.Trim()}";
             }
 
-            // تحذير عند عدم كفاية الرصيد مع إمكانية المتابعة (الأرصدة قد تكون سالبة تاريخيًا)
-            decimal currentBalance = await GetAccountBalance(_dbContext.TreasuryTransactions, SelectedFromAccount);
-            if (currentBalance < TransferAmount &&
-                !SimpleAccountingAppNew.Services.SafeConfirm.Ask($"رصيد حساب {SelectedFromAccount} الحالي {currentBalance:N2} ج.م وهو أقل من مبلغ التحويل، وسيصبح الرصيد {currentBalance - TransferAmount:N2} ج.م. هل تريد المتابعة؟", "رصيد غير كافٍ"))
+            // نقطة 8: تحويل فوق رصيد المصدر نفس باب السحب؛
+            // يحتاج اعتماد صاحب صلاحية ApproveBalanceOverrun
+            // بسبب مصنّف ومكتوب داخل الحد السالب الصلب، وإلا
+            // رفض بلا حفظ. المصدر عهدة يُقاس برصيد صاحبها
+            // بعينه (الاسم الحرفي) لا مجموع كل العهد، وحدّها
+            // الصلب صفر.
+            async Task<IReadOnlyList<OverrunCheck>> ComputeChecksAsync()
             {
+                decimal balance =
+                    await OverrunPolicyService
+                        .GetExactAccountBalanceAsync(
+                            _dbContext.TreasuryTransactions
+                                .AsNoTracking(),
+                            finalFromAccount);
+                return new[]
+                {
+                    OverrunPolicyService.TreasuryCheck(
+                        finalFromAccount, balance, TransferAmount,
+                        OverrunPolicyService.TreasuryHardFloorFor(
+                            finalFromAccount))
+                };
+            }
+            var overrunChecks = await ComputeChecksAsync();
+            var overrunApproval = OverrunApprovalDialog.TryApprove(
+                this, overrunChecks, "التحويل المباشر");
+            if (!overrunApproval.CanProceed)
+                return;
+            // إعادة حساب قبل الحفظ مباشرة: تغيّر الرصيد بعد
+            // الاعتماد بما يزيد التجاوز أو يكسر الحد يلغي الاعتماد.
+            if (!OverrunPolicyService.ApprovalStillCovers(
+                    overrunChecks, await ComputeChecksAsync()))
+            {
+                AppDialogs.Show(
+                    "تغيّر رصيد حساب المصدر بعد اعتماد التجاوز فلم يعد الاعتماد يغطي التحويل الحالي، لذلك لم يُحفظ التحويل. راجع الرصيد ثم احفظ من جديد.",
+                    "تجاوز رصيد تغيّر", MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
                 return;
             }
 
@@ -251,11 +282,22 @@ namespace SimpleAccountingAppNew.Views
 
             try
             {
-                await _dbContext.SaveChangesAsync();
+                // سبب اعتماد التجاوز يدخل التدقيق في حفظ الحركة
+                // نفسه؛ فشل التدقيق يفشل الحفظ كله.
+                using var overrunAuditScope =
+                    overrunApproval.AuditReason == null
+                        ? null
+                        : DataAuditService.BeginReasonScope(
+                            overrunApproval.AuditReason);
+                await ConcurrencyConflictPresenter.SaveChangesOrThrowArabicAsync(_dbContext);
                 // إرسال إشعار بتحديث المعاملات لتحديث صفحة الخزينة الرئيسية
                 SharedServices.TreasuryEvents.RaiseTransactionUpdated();
 
-                AppDialogs.Show("تم حفظ التحويل بنجاح.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                AppDialogs.Show(
+                    overrunApproval.AuditReason == null
+                        ? "تم حفظ التحويل بنجاح."
+                        : "تم حفظ التحويل بنجاح — تجاوز معتمد مسجل بسببه في سجل التدقيق.",
+                    "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
                 this.Close(); // إغلاق النافذة بعد الحفظ الناجح
             }
             catch (Exception ex)

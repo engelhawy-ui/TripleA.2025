@@ -58,7 +58,17 @@ namespace SimpleAccountingAppNew.Services
         /// <summary>اعتمادات قسم اتحاد الملاك وجسر أتعاب إدارته الوحيد إلى إيراد المكتب — مسؤول ومدير فقط (خطة 4 مهمة 60).</summary>
         ApproveOwnersUnion,
         /// <summary>عرض قسم اتحاد الملاك لعضو مجلس مرتبط باتحاده وحده — قراءة مقيدة بالربط، لا سجلات مالية عامة (خطة 4 مهمة 60).</summary>
-        ViewOwnersUnionBoard
+        ViewOwnersUnionBoard,
+        /// <summary>إرسال ETA لبيئة ما قبل الإنتاج (preprod) واستعلام حالتها — مسؤول ومدير فقط؛ الإنتاج ليس بهذه الصلاحية ومقفل أصلًا في الخدمة (نقطة 10).</summary>
+        SubmitEtaPreProduction,
+        /// <summary>اعتماد تجاوز دفع مورد/سحب/تحويل فوق المتاح بسبب مكتوب وداخل الحد السالب الصلب — مسؤول ومدير فقط (نقطة 8)؛ ليست AdminOnly فالمدير يعتمد عمله اليومي، والمحاسب والموظف والعارض وعضو المجلس لا يملكونها.</summary>
+        ApproveBalanceOverrun,
+        /// <summary>إقفال فترة محاسبية مبدئيًا ونهائيًا — مسؤول ومدير فقط (نقطة Claude 1).</summary>
+        CloseAccountingPeriod,
+        /// <summary>إعادة فتح فترة مقفلة بسبب ومعتمِد آخر — مسؤول ومدير فقط (نقطة Claude 1).</summary>
+        ReopenAccountingPeriod,
+        /// <summary>عكس حركة مالية مسجلة بصف مقابل مرتبط بدل حذفها — مسؤول ومدير فقط (نقطة Claude 2).</summary>
+        ReverseFinancialEntry
     }
 
     /// <summary>
@@ -227,6 +237,11 @@ namespace SimpleAccountingAppNew.Services
             AppPermission.ApproveCertificates => "اعتماد مستخلصات المقاولين",
             AppPermission.ApproveOwnersUnion => "اعتماد قسم اتحاد الملاك وجسر أتعاب إدارته",
             AppPermission.ViewOwnersUnionBoard => "عرض اتحاد الملاك المرتبط بعضو المجلس",
+            AppPermission.SubmitEtaPreProduction => "إرسال ETA لبيئة ما قبل الإنتاج",
+            AppPermission.CloseAccountingPeriod => "إقفال فترة محاسبية",
+            AppPermission.ReopenAccountingPeriod => "إعادة فتح فترة مقفلة",
+            AppPermission.ReverseFinancialEntry => "عكس حركة مالية",
+            AppPermission.ApproveBalanceOverrun => "اعتماد تجاوز الرصيد",
             _ => "هذا الإجراء"
         };
 

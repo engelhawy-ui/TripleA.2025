@@ -42,8 +42,10 @@ namespace SimpleAccountingAppNew.Models
         [ForeignKey("SupervisionItemId")]
         public SupervisionItem? SupervisionItem { get; set; }
 
-        // نسبة أتعاب المكتب لهذا البند
-        public double OfficeFeePercentage { get; set; }
+        // نسبة أتعاب المكتب لهذا البند. نقطة Claude 9:
+        // decimal مضبوط (SQLite ‏TEXT كامل الدقة،
+        // PostgreSQL ‏numeric(18,6) باتفاقية النسب) لا double.
+        public decimal OfficeFeePercentage { get; set; }
 
         // مبلغ أتعاب المكتب المحسوب
         public decimal OfficeFeeAmount { get; set; }

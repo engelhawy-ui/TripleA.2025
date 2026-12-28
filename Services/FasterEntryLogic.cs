@@ -278,7 +278,7 @@ namespace SimpleAccountingAppNew.Services
                 SupervisionItemId = null,
                 Notes = null,
                 TransactionNumber = transactionNumber ?? string.Empty,
-                OfficeFeePercentage = 0,
+                OfficeFeePercentage = 0m,
                 OfficeFeeAmount = 0m,
                 DeductedFromClient = false,
                 CreatedDate = DateTime.Now,

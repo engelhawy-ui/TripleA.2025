@@ -5,7 +5,7 @@ using System.ComponentModel.DataAnnotations.Schema;
 
 namespace SimpleAccountingAppNew
 {
-    public class Transaction
+    public class Transaction : IReversibleFinancialEntry
     {
         [Key]
         public int ID { get; set; }
@@ -92,6 +92,25 @@ namespace SimpleAccountingAppNew
 
         // حالة الأرشفة: true إذا كانت معملة مؤرشفة
         public bool IsArchived { get; set; } = false;
+
+        // نقطة Claude 4 (مرحلة أولى): توكن تزامن متفائل.
+        // يزيد مركزيًا عند كل تعديل (RowVersionBump)، وشرطه
+        // في WHERE يجعل آخر حفظ متزامن يُرفض بدل أن يمسح
+        // حفظًا سابقًا صامتًا على قاعدة مشتركة. الصفوف
+        // القائمة تبدأ 0 من الترحيل بلا إعادة كتابة.
+        public long RowVersion { get; set; }
+
+
+        // --- العكس بدل الحذف (نقطة Claude 2) ---
+        // صف مقابل مرتبط بمبلغ سالب بتاريخ يوم العكس؛
+        // انظر IReversibleFinancialEntry. فارغة = غير معكوسة.
+        public int? ReversalOfId { get; set; }
+        public int? ReversedById { get; set; }
+        [MaxLength(1000)]
+        public string? ReversalReason { get; set; }
+        public DateTime? ReversedAtUtc { get; set; }
+        [MaxLength(200)]
+        public string? ReversedByUsername { get; set; }
 
         // حقول المزامنة (فنية فقط - لا تؤثر على التواريخ التجارية)
         public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;

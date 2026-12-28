@@ -31,6 +31,9 @@
   بـowner ولا superuser أبدًا (superuser يتجاوز كل حماية،
   والسلسلة تكشف ولا تمنع — حساب إداري واحد محمي وتصدير
   تدقيق خارج السيرفر دوريًا).
+- أمان الصلاحيات الخادمية (مجموعات أدوار لكل دور تطبيق،
+  FORCE RLS بـ`app.user_id`، وسيط API كهدف جذري، ترتيب
+  التطبيق والتحقق): `docs/CLAUDE-FIX-5-SERVER-SECURITY.md`.
 - `pg_hba.conf`: ‏`hostssl ... scram-sha-256` فقط + سطر
   `replication` لحساب النسخ، و`ALTER ROLE backup_login
   REPLICATION` (الصفة لا تُورث من المجموعة). شهادة خادم

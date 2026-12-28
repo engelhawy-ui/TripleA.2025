@@ -268,6 +268,9 @@ namespace SimpleAccountingAppNew
         public DbSet<Plan4PortalAnnouncementEntity> Plan4PortalAnnouncements { get; set; }
         // مهمة 46: تسلسلات الترقيم التجاري بدل Max+1.
         public DbSet<Plan4NumberSequenceEntity> Plan4NumberSequences { get; set; }
+        // نقطتا Claude 1+2: فترات محاسبية فعلية وأحداثها الإلحاقية.
+        public DbSet<AccountingPeriod> AccountingPeriods { get; set; }
+        public DbSet<AccountingPeriodEvent> AccountingPeriodEvents { get; set; }
 
         protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
         {
@@ -351,6 +354,13 @@ namespace SimpleAccountingAppNew
                 .Configure(modelBuilder);
             modelBuilder.ConfigurePlan4PortalEntities();
             modelBuilder.ConfigurePlan4NumberSequences();
+            // نقطة Claude 4 مرحلة أولى: RowVersion توكن
+            // تزامن على الجداول المالية القديمة الخمسة.
+            LegacyFinancialConcurrencyConfiguration
+                .Configure(modelBuilder);
+            // نقطتا Claude 1+2: قفل فترات فعلي وعكس بدل حذف.
+            AccountingPeriodAndReversalConfiguration
+                .Configure(modelBuilder);
 
             // PostgreSQL: تواريخ البرنامج ساعة حائط محلية كما
             // كانت في SQLite (DateTime.Now في كل مكان)، فالنوع

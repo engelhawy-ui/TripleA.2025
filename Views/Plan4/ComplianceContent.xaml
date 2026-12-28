@@ -13,13 +13,13 @@
                        FontSize="13" Foreground="{DynamicResource UiTextSecondaryBrush}"
                        Margin="0,4,0,12" TextWrapping="Wrap"/>
 
-            <!-- تنبيه صريح: لا إرسال فعلي -->
+            <!-- تنبيه صريح: إنتاج مقفل، وpreprod مقفل افتراضيًا -->
             <Border Background="{DynamicResource UiSurfaceBrush}"
                     BorderBrush="{DynamicResource UiWarningBrush}" BorderThickness="2"
                     CornerRadius="10" Padding="14" Margin="0,0,0,14">
                 <TextBlock FontSize="14" FontWeight="Bold" TextWrapping="Wrap"
                            Foreground="{DynamicResource UiDangerTextBrush}"
-                           Text="تنبيه صريح: هذه الصفحة لا ترسل أي مستند فعليًا إلى منظومة الفاتورة الإلكترونية ETA، ولا توقّع إلكترونيًا، ولا تتصل بأي بوابة أو شبكة. أزرار «تسجيل» هنا تدوّن فقط مراجع ونتائج حدثت خارج البرنامج (أداة التوقيع/بوابة المنظومة) وتمنع الانتقالات غير المشروعة وتكرار الإرسال. مستندات ETA وانتقالاتها وإيصالات عدم التكرار تُحفظ دائمًا في كيانات Plan4 بقاعدة البرنامج وتُحمَّل عند فتح الصفحة. الأكواد الضريبية بنسبها المدخلة وأسطر الفترة اليدوية محفوظة دائمًا في قاعدة البرنامج وتعود عند إعادة فتح الصفحة، وأسطر الفترة المشتقة تُعاد اشتقاقها من فواتير الشراء وحركات العملاء القائمة بكود تدخله أنت."/>
+                           Text="تنبيه صريح: الإنتاج في منظومة الفاتورة الإلكترونية ETA مقفل ولا زر له في هذه الصفحة. قسم «ما قبل الإنتاج» أدناه مقفل افتراضيًا ولا يتصل بأي شبكة إلا بصلاحية مستقلة (مسؤول/مدير) وتفعيل صريح على الجهاز واعتماد ERP وختم مضبوطين خارج البرنامج وتأكيد صريح، ويرسل لبيئة ما قبل الإنتاج فقط. أزرار «تسجيل» هنا تدوّن فقط مراجع ونتائج حدثت خارج البرنامج (أداة التوقيع/بوابة المنظومة) وتمنع الانتقالات غير المشروعة وتكرار الإرسال، وزر المحاكاة لا يتصل بشبكة ولا يمس المستند الحقيقي. مستندات ETA وانتقالاتها وإيصالات عدم التكرار تُحفظ دائمًا في كيانات Plan4 بقاعدة البرنامج وتُحمَّل عند فتح الصفحة. الأكواد الضريبية بنسبها المدخلة وأسطر الفترة اليدوية محفوظة دائمًا في قاعدة البرنامج وتعود عند إعادة فتح الصفحة، وأسطر الفترة المشتقة تُعاد اشتقاقها من فواتير الشراء وحركات العملاء القائمة بكود تدخله أنت."/>
             </Border>
 
             <!-- مستندات ETA -->
@@ -109,6 +109,48 @@
                     <TextBlock x:Name="EtaStatusText" FontSize="13" TextWrapping="Wrap"
                                Foreground="{DynamicResource UiTextBrush}" Margin="0,6,0,0"
                                Text="لا مستندات بعد — أنشئ مسودة برقمها الداخلي وإجماليها وبصمة حمولتها."/>
+                </StackPanel>
+            </Border>
+
+            <!-- إرسال ETA لما قبل الإنتاج فقط: مقفل افتراضيًا -->
+            <Border Background="{DynamicResource UiSurfaceBrush}"
+                    BorderBrush="{DynamicResource UiWarningBrush}" BorderThickness="1"
+                    CornerRadius="10" Padding="16" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="إرسال ETA — بيئة ما قبل الإنتاج فقط (preprod)"
+                               FontSize="16" FontWeight="Bold"
+                               Foreground="{DynamicResource UiTextBrush}" Margin="0,0,0,4"/>
+                    <TextBlock Text="منفصل عن المحاكاة وعن أزرار «تسجيل»: بصلاحية مستقلة للمسؤول/المدير، وتفعيل صريح على الجهاز واعتماد ERP وختم على توكن/HSM مضبوطين خارج البرنامج، وتأكيد افتراضه «لا». الإنتاج مقفل ولا يُفتح من هنا. الصق حمولة JSON غير موقّع كما بُنيت؛ لا بيانات تُخترع، ومسودات فواتير الشراء لا تُرسل لأن المورد مصدّرها."
+                               FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}"
+                               Margin="0,0,0,10" TextWrapping="Wrap"/>
+                    <TextBlock Text="حمولة المستند (JSON غير موقّع برقمه الداخلي)"/>
+                    <TextBox x:Name="EtaPreprodPayloadBox" Height="90" Padding="5"
+                             Margin="0,4,0,10" AcceptsReturn="True"
+                             TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+                             FlowDirection="LeftToRight"/>
+                    <WrapPanel>
+                        <Button x:Name="SubmitEtaPreprodButton"
+                                Content="توقيع وإرسال لما قبل الإنتاج فقط"
+                                Height="32" Width="280" Margin="0,0,8,8"
+                                Background="{DynamicResource UiWarningBrush}"
+                                Foreground="{DynamicResource UiOnColorBrush}" FontWeight="Bold"
+                                Click="SubmitEtaPreprod_Click"/>
+                        <Button Content="فحص جاهزية ما قبل الإنتاج"
+                                Height="32" Width="220" Margin="0,0,8,8"
+                                Click="RefreshEtaPreprodStatus_Click"/>
+                        <StackPanel Margin="0,0,8,8">
+                            <TextBlock Text="معرّف مستند ETA للاستعلام"/>
+                            <TextBox x:Name="EtaPreprodUuidBox" Width="300" Height="32" Padding="5"
+                                     FlowDirection="LeftToRight"/>
+                        </StackPanel>
+                        <Button x:Name="QueryEtaPreprodStatusButton"
+                                Content="استعلام حالة ما قبل الإنتاج"
+                                Height="32" Width="230" Margin="0,18,0,8"
+                                Click="QueryEtaPreprodStatus_Click"/>
+                    </WrapPanel>
+                    <TextBlock x:Name="EtaPreprodStatusText" FontSize="13" TextWrapping="Wrap"
+                               Foreground="{DynamicResource UiTextBrush}" Margin="0,6,0,0"
+                               Text="مقفل افتراضيًا: اضغط «فحص جاهزية ما قبل الإنتاج» لعرض ما ينقص هذا الجهاز، بلا أي اتصال وبلا أسرار."/>
                 </StackPanel>
             </Border>
 

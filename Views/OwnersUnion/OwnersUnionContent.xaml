@@ -13,7 +13,7 @@
                 <StackPanel>
                     <TextBlock Text="الاتحاد" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}" Margin="0,0,0,8"/>
                     <WrapPanel>
-                        <StackPanel Margin="0,0,12,8">
+                        <StackPanel x:Name="AssociationPickerPanel" Margin="0,0,12,8">
                             <TextBlock Text="اختر اتحادًا"/>
                             <ComboBox x:Name="AssociationCombo" Width="280" Height="34"
                                       DisplayMemberPath="Name" SelectedValuePath="Id"

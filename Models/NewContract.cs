@@ -88,8 +88,10 @@ namespace SimpleAccountingAppNew.Models
         // مبلغ الاتعاب الثابت (إذا كان من النوع الثابت)
         public decimal FixedFeeAmount { get; set; }
 
-        // نسبة الاتعاب (إذا كان من النوع المئوي)
-        public double FeePercentage { get; set; }
+        // نسبة الاتعاب (إذا كان من النوع المئوي). نقطة
+        // Claude 9: decimal مضبوط لا double (SQLite ‏TEXT
+        // كامل الدقة، PostgreSQL ‏numeric(18,6)).
+        public decimal FeePercentage { get; set; }
 
         // الاتعاب المحسوبة
         public decimal CalculatedFee { get; set; }

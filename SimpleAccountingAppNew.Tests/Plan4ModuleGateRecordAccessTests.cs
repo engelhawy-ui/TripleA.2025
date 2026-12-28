@@ -377,7 +377,12 @@ namespace SimpleAccountingAppNew.Tests
             Assert.All(routes, r =>
             {
                 Assert.Equal(ShellRouteKind.Hosted, r.Kind);
-                Assert.True(r.ShowInSidebar, r.Key);
+                // نقطة 11: اتحاد الملاك مدخل مرئي واحد في
+                // الحسابات؛ مسار Plan4 رابط عميق مخفي
+                // للشاشة الموحدة، والثمانية الباقية ظاهرة.
+                Assert.Equal(
+                    r.Key != ShellRoutes.Plan4Owners,
+                    r.ShowInSidebar);
                 Assert.Equal("plan4",
                     ModuleShellGate.OwnerModuleKeyOf(r.Key));
             });

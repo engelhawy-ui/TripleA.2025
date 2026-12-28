@@ -8,6 +8,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Services.AccountingPeriod;
 using SimpleAccountingAppNew.Services.Export;
 using Xunit;
 
@@ -128,8 +129,16 @@ namespace SimpleAccountingAppNew.Tests
             transaction.Amount = 6500m;
             context.SaveChanges();
 
-            context.Transactions.Remove(transaction);
-            context.SaveChanges();
+            // نقطة Claude 2: الحذف الفيزيائي محظور افتراضيًا
+            // (العكس هو الطريق)؛ هذا الاختبار يفحص التقاط
+            // التدقيق للحذف نفسه فيستخدم نطاق الاستثناء
+            // النظامي المسمى بسبب صريح.
+            using (FinancialDeleteExceptionScope.Begin(
+                "اختبار التقاط تدقيق الحذف — بيانات وهمية"))
+            {
+                context.Transactions.Remove(transaction);
+                context.SaveChanges();
+            }
 
             var entries = context.AuditEntries.AsNoTracking()
                 .OrderBy(a => a.Sequence).ToList();

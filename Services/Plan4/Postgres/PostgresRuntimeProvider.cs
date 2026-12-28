@@ -472,17 +472,19 @@ namespace SimpleAccountingAppNew.Services.Plan4.Postgres
         /// idempotent أدناه، لا بحفظ قد يتكرر أثره.
         /// </summary>
         public static DbContextOptions<TContext> CreateDbContextOptions<
-            TContext>(PostgresDeviceSettings settings, string secret)
+            TContext>(PostgresDeviceSettings settings, string secret,
+            Func<PostgresSessionIdentity?>? sessionIdentity = null)
             where TContext : DbContext
         {
             var builder = new DbContextOptionsBuilder<TContext>();
-            Configure(builder, settings, secret);
+            Configure(builder, settings, secret, sessionIdentity);
             return builder.Options;
         }
 
         public static void Configure(
             DbContextOptionsBuilder builder,
-            PostgresDeviceSettings settings, string secret)
+            PostgresDeviceSettings settings, string secret,
+            Func<PostgresSessionIdentity?>? sessionIdentity = null)
         {
             ArgumentNullException.ThrowIfNull(builder);
             builder.UseNpgsql(
@@ -494,6 +496,17 @@ namespace SimpleAccountingAppNew.Services.Plan4.Postgres
                     npgsql.MigrationsHistoryTable(
                         "__EFMigrationsHistory", "triplea");
                 });
+            // نقطة 5: هوية الجلسة (app.user_id/الدور/الاتحاد)
+            // تُكتب في كل اتصال فتقرأها سياسات RLS والتدقيق.
+            // اختيارية هنا حتى لا تنكسر نداءات قائمة، لكن
+            // تطبيق RLS على السيرفر قبل تمريرها يغلق العمل
+            // (فشل مغلق مقصود): التوصيل في AppDbContext من
+            // CurrentUser خطوة لازمة قبل أي سكربت RLS — انظر
+            // docs/CLAUDE-FIX-5-SERVER-SECURITY.md.
+            if (sessionIdentity != null)
+                builder.AddInterceptors(
+                    new PostgresSessionContextInterceptor(
+                        sessionIdentity));
         }
 
         /// <summary>

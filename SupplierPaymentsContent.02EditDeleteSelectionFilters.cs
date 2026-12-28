@@ -1,4 +1,4 @@
-﻿// تفكيك معماري فقط (partial/نقل نوع): الأسطر منقولة حرفيًا من SupplierPaymentsContent.xaml.cs
+// تفكيك معماري فقط (partial/نقل نوع): الأسطر منقولة حرفيًا من SupplierPaymentsContent.xaml.cs
 // بلا تغيير سلوك أو أرقام أو واجهة؛ التبني الوحيد AppDialogs
 // بدل نداء MessageBox المباشر (نفس النص والعنوان والزر والأيقونة).
 using Microsoft.EntityFrameworkCore;
@@ -134,49 +134,52 @@ namespace SimpleAccountingAppNew
 
         private async void DeletePaymentButton_Click(object sender, RoutedEventArgs e)
         {
-            // الحذف Admin/Manager فقط بقرار الأدوار
-            if (!PermissionService.RequireOrWarn(AppPermission.Delete, Window.GetWindow(this)))
+            // نقطة Claude 2: لا حذف نهائي لدفعة مسجلة؛ الزر
+            // يعكس بصف مقابل مرتبط بسبب إلزامي وصلاحية عكس،
+            // ومرآة الخزينة تُعكس معها حتى تتوازن الخزينة.
+            if (!PermissionService.RequireOrWarn(AppPermission.ReverseFinancialEntry, Window.GetWindow(this)))
                 return;
 
             if (SelectedSupplierPayment == null)
             {
-                AppDialogs.Show("الرجاء تحديد دفعة لحذفها.", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppDialogs.Show("الرجاء تحديد دفعة لعكسها.", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
-            if (SimpleAccountingAppNew.Services.SafeConfirm.Ask("هل أنت متأكد من أنك تريد حذف هذه الدفعة؟", "تأكيد الحذف", yesText: "نعم، احذف"))
+            string? reason = ReversalReasonDialog.Ask(
+                Window.GetWindow(this),
+                $"دفعة المورد بمبلغ {SelectedSupplierPayment.Amount:N2} ج.م بتاريخ {SelectedSupplierPayment.PaymentDate:yyyy-MM-dd}");
+            if (reason == null) return;
+
+            IDbContextTransaction? transactionScope = null;
+            try
             {
-                IDbContextTransaction? transactionScope = null;
-                try
-                {
-                    transactionScope = await _dbContext.Database.BeginTransactionAsync();
+                transactionScope = await _dbContext.Database.BeginTransactionAsync();
+                int paymentId = SelectedSupplierPayment.ID;
+                int? invoiceId = SelectedSupplierPayment.PurchaseInvoiceId;
+                var mirrors = await _dbContext.TreasuryTransactions
+                    .Where(t => t.RelatedAccountId == paymentId
+                        && t.Type == TransactionType.PaySupplier
+                        && t.ReversalOfId == null && t.ReversedById == null)
+                    .ToListAsync();
+                var reversal = new FinancialReversalService(_dbContext);
+                string actor = ReversalReasonDialog.Actor();
+                reversal.ReverseSupplierPayment(paymentId, reason, actor);
+                foreach (var mirror in mirrors)
+                    reversal.ReverseTreasuryTransaction(mirror.Id, reason, actor);
+                await UpdateInvoicePaymentStatusAsync(invoiceId);
+                await ConcurrencyConflictPresenter.SaveChangesOrThrowArabicAsync(_dbContext);
+                await transactionScope.CommitAsync();
 
-                    var treasuryTransactions = _dbContext.TreasuryTransactions
-                        .Where(t => t.RelatedAccountId == SelectedSupplierPayment.ID && t.Type == TransactionType.PaySupplier);
-                    _dbContext.TreasuryTransactions.RemoveRange(treasuryTransactions);
-
-                    string fromAccountName = SelectedSupplierPayment.PaymentMethod == "عهدة"
-                        ? $"عهدة {(SelectedSupplierPayment.Employee?.Name ?? "غير محدد")}"
-                        : SelectedSupplierPayment.PaymentMethod ?? "غير محدد";
-
-                    int? deletedPaymentInvoiceId = SelectedSupplierPayment.PurchaseInvoiceId;
-                    _dbContext.SupplierPayments.Remove(SelectedSupplierPayment);
-
-                    await _dbContext.SaveChangesAsync();
-                    await UpdateInvoicePaymentStatusAsync(deletedPaymentInvoiceId);
-                    await _dbContext.SaveChangesAsync();
-                    await transactionScope.CommitAsync();
-
-                    AppDialogs.Show("تم حذف الدفعة بنجاح.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
-                    ClearFields();
-                    await ReloadSupplierPayments();
-                }
-                catch (Exception ex)
-                {
-                    transactionScope?.Rollback();
-                    App.LogException(ex, "SupplierPayments.Delete");
-                    ArabicError.Show(Window.GetWindow(this), "حذف دفعة المورد", ex.InnerException ?? ex);
-                }
+                AppDialogs.Show("تم عكس الدفعة بصف مقابل مرتبط، والأصل باقٍ موسومًا بسبب العكس.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                ClearFields();
+                await ReloadSupplierPayments();
+            }
+            catch (Exception ex)
+            {
+                transactionScope?.Rollback();
+                App.LogException(ex, "SupplierPayments.Reverse");
+                ArabicError.Show(Window.GetWindow(this), "عكس دفعة المورد", ex.InnerException ?? ex);
             }
         }
 

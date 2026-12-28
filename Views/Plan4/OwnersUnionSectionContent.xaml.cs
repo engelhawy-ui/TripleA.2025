@@ -207,6 +207,33 @@ namespace SimpleAccountingAppNew.Views.Plan4
                 await LoadOperationalAsync();
         }
 
+        /// <summary>
+        /// الاتحاد القائم المطلوب عرضه من منتقي الشاشة
+        /// الموحدة المشترك (نقطة 11)؛ null = الأول نشطًا
+        /// بترتيب الخدمة كما كان قبل التوحيد.
+        /// </summary>
+        public int? RequestedAssociationId { get; set; }
+
+        /// <summary>الاتحاد القائم المعروض حاليًا إن وُجد.</summary>
+        public int? CurrentExistingAssociationId =>
+            _existingAssociationId;
+
+        /// <summary>اسم الاتحاد المعروض (لتقارير القسم).</summary>
+        public string? CurrentAssociationName =>
+            _snapshot?.AssociationName;
+
+        /// <summary>
+        /// إعادة تحميل طبقة الحوكمة لاتحاد بعينه بطلب منتقي
+        /// الشاشة الموحدة؛ المال يبقى قراءة فقط من جداول
+        /// الاتحاد القائمة عبر المحوّل كما هو.
+        /// </summary>
+        public async Task RefreshForAssociationAsync(
+            int? existingAssociationId)
+        {
+            RequestedAssociationId = existingAssociationId;
+            await LoadOperationalAsync();
+        }
+
         // ---------- الوضع الفعلي: قراءة فقط عبر المحوّل ----------
         private async Task LoadOperationalAsync()
         {
@@ -222,16 +249,22 @@ namespace SimpleAccountingAppNew.Views.Plan4
                 if (associations.Count == 0)
                 {
                     LoadEmpty();
+                    _existingAssociationId = null;
                     _operationalNote =
                         "لا اتحاد ملاك مسجل بعد في البيانات " +
-                        "الفعلية — أنشئه من شاشة الاتحاد القائمة، " +
-                        "ويظهر هنا بصناديقه وحوكمته المحفوظة.";
+                        "الفعلية — أنشئه من تبويب «التشغيل " +
+                        "والمال»، ويظهر هنا بصناديقه وحوكمته " +
+                        "المحفوظة فورًا.";
                     Refresh();
                     return;
                 }
-                // بلا منتقي اتحادات في هذه الشاشة بعد: الأول
-                // بحسب ترتيب الخدمة (النشط أولًا) مع إعلان ذلك.
-                var association = associations[0];
+                // منتقي الشاشة الموحدة المشترك يطلب اتحادًا
+                // بعينه (نقطة 11)؛ بلا طلب أو بطلب خارج
+                // القائمة المسموحة يقع للأول بترتيب الخدمة
+                // (النشط أولًا) كما كان.
+                var association = associations.FirstOrDefault(
+                        a => a.Id == RequestedAssociationId)
+                    ?? associations[0];
                 var units = await service.ListUnitsAsync(
                     association.Id);
                 var charges = await service.ListChargesAsync(
@@ -247,9 +280,9 @@ namespace SimpleAccountingAppNew.Views.Plan4
                 _existingAssociationId = association.Id;
                 _operationalNote = associations.Count > 1
                     ? $"يوجد {associations.Count} اتحاد مسجل؛ " +
-                      "يعرض هذا القسم الأول نشطًا بحسب ترتيب " +
-                      "الخدمة، والتبديل بين الاتحادات من شاشة " +
-                      "الاتحاد القائمة حتى يضاف منتقي هنا."
+                      "المعروض «{association.Name}» من منتقي " +
+                      "الاتحاد المشترك أعلى الشاشة الموحدة، " +
+                      "وتبديله يبدّل التشغيل والحوكمة معًا."
                     : null;
                 _ledger = new OwnersUnionFundLedger("operational");
                 _unitLabels = _snapshot.UnitLabels;

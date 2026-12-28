@@ -60,8 +60,10 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Contains("EtaSimulationGateway", code);
             Assert.Contains("EtaSimulationSigner", code);
             Assert.Contains("لم يُمس المستند الحقيقي", code);
-            // التنبيه الأصلي بعدم الإرسال الفعلي باقٍ.
-            Assert.Contains("لا ترسل أي مستند فعليًا", xaml);
+            // بعد نقطة 10: التنبيه صار إنتاجًا مقفلًا
+            // وpreprod مقفلًا افتراضيًا، والمحاكاة باقية موسومة.
+            Assert.Contains("الإنتاج في منظومة الفاتورة الإلكترونية ETA مقفل", xaml);
+            Assert.Contains("SubmitEtaPreprod_Click", xaml);
         }
 
         [Fact]

@@ -18,6 +18,7 @@ using SimpleAccountingAppNew.Views.Workflow;
 using SimpleAccountingAppNew.Views.Accounting;
 using SimpleAccountingAppNew.Views.ProfessionalDrafts;
 using SimpleAccountingAppNew.Views.Plan4;
+using SimpleAccountingAppNew.Views.Ui;
 
 namespace SimpleAccountingAppNew.Services.Navigation
 {
@@ -130,16 +131,30 @@ namespace SimpleAccountingAppNew.Services.Navigation
                     ReportsAdminPage(
                         new ManageTemplatePlaceholdersPage(),
                         page => page.IsShellHosted = true),
-                // خطة 4
-                ShellRoutes.Plan4Gl => Wrap(new GlContent()),
-                ShellRoutes.Plan4Owners => Wrap(new OwnersUnionSectionContent()),
-                ShellRoutes.Plan4Crm => Wrap(new CrmContent()),
-                ShellRoutes.Plan4Compliance => Wrap(new ComplianceContent()),
-                ShellRoutes.Plan4Hr => Wrap(new HrPartnersContent()),
-                ShellRoutes.Plan4Site => Wrap(new SiteControlContent()),
-                ShellRoutes.Plan4Finance => Wrap(new FinanceControlContent()),
-                ShellRoutes.Plan4Modules => Wrap(new ModulesContent()),
-                ShellRoutes.Plan4Postgres => Wrap(new PostgresContent()),
+                // خطة 4 — كل قسم بشريط طباعة/تصدير موحد
+                // (نقطة 11) يلتقط جداوله المعروضة؛ اتحاد
+                // الملاك شاشته الموحدة بتبويبيها وشريطيها،
+                // ومساره القديم رابط عميق لتبويب الحوكمة.
+                ShellRoutes.Plan4Gl => Plan4Section(
+                    new GlContent(), ShellRoutes.Plan4Gl),
+                ShellRoutes.Plan4Owners => OwnersUnionUnified(
+                    parameters, openGovernanceTab: true),
+                ShellRoutes.Plan4Crm => Plan4Section(
+                    new CrmContent(), ShellRoutes.Plan4Crm),
+                ShellRoutes.Plan4Compliance => Plan4Section(
+                    new ComplianceContent(),
+                    ShellRoutes.Plan4Compliance),
+                ShellRoutes.Plan4Hr => Plan4Section(
+                    new HrPartnersContent(), ShellRoutes.Plan4Hr),
+                ShellRoutes.Plan4Site => Plan4Section(
+                    new SiteControlContent(), ShellRoutes.Plan4Site),
+                ShellRoutes.Plan4Finance => Plan4Section(
+                    new FinanceControlContent(),
+                    ShellRoutes.Plan4Finance),
+                ShellRoutes.Plan4Modules => Plan4Section(
+                    new ModulesContent(), ShellRoutes.Plan4Modules),
+                ShellRoutes.Plan4Postgres => Plan4Section(
+                    new PostgresContent(), ShellRoutes.Plan4Postgres),
                 _ => throw new InvalidOperationException(
                     $"المسار {route.Key} ليس محتوى مستضافًا.")
             };
@@ -185,6 +200,10 @@ namespace SimpleAccountingAppNew.Services.Navigation
             TreasuryHistoryContent history => TreasuryHistory(history),
             PartnersContent partners => Partners(partners),
             OwnersUnionContent owners => OwnersUnion(owners),
+            OwnersUnionSectionContent ownersSection =>
+                OwnersUnionGovernance(ownersSection),
+            OwnersUnionUnifiedContent ownersUnified =>
+                OwnersUnionUnified(ownersUnified),
             ServiceProviderContent provider => ServiceProvider(provider),
             DashboardPageContent dashboard => ReportsAdmin(dashboard),
             ReportsCenterWindowContent center => ReportsAdmin(center),
@@ -256,6 +275,8 @@ namespace SimpleAccountingAppNew.Services.Navigation
                 TreasuryHistoryContent => ShellRoutes.TreasuryHistory,
                 PartnersContent => ShellRoutes.Partners,
                 OwnersUnionContent => ShellRoutes.OwnersUnion,
+                OwnersUnionSectionContent => ShellRoutes.Plan4Owners,
+                OwnersUnionUnifiedContent => ShellRoutes.OwnersUnion,
                 ServiceProviderContent => ShellRoutes.ServiceProvider,
                 DashboardPageContent => ShellRoutes.Dashboard,
                 ReportsCenterWindowContent => ShellRoutes.ReportsCenter,
@@ -574,12 +595,22 @@ namespace SimpleAccountingAppNew.Services.Navigation
             return Lifecycle(content, content, content);
         }
 
+        // نقطة 11: مدخلا اتحاد الملاك وجهة واحدة موحدة
+        // بمنتقي مشترك وتبويبين؛ owners-union يفتح التشغيل
+        // والمال، وplan4-owners-union (رابط عميق مخفي)
+        // يفتح الصناديق والحوكمة على نفس الشاشة والاتحاد.
         private static ShellHostedContent OwnersUnion(
-            NavigationParameters parameters)
+            NavigationParameters parameters) =>
+            OwnersUnionUnified(parameters, openGovernanceTab: false);
+
+        private static ShellHostedContent OwnersUnionUnified(
+            NavigationParameters parameters,
+            bool openGovernanceTab)
         {
-            var content = new OwnersUnionContent();
             int? associationId =
                 parameters.GetInt(ShellParameterKeys.AssociationId);
+            var content = new OwnersUnionUnifiedContent(
+                openGovernanceTab, associationId);
             return new ShellHostedContent(content,
                 refresh: () => content.RefreshAsync(associationId),
                 cleanup: content.DisposeContent);
@@ -588,10 +619,34 @@ namespace SimpleAccountingAppNew.Services.Navigation
         private static ShellHostedContent OwnersUnion(
             OwnersUnionContent existing)
         {
-            return new ShellHostedContent(existing,
+            var content = new OwnersUnionUnifiedContent(
+                existingOperations: existing);
+            return new ShellHostedContent(content,
+                refresh: () => content.RefreshAsync(),
+                cleanup: content.DisposeContent);
+        }
+
+        private static ShellHostedContent OwnersUnionGovernance(
+            OwnersUnionSectionContent existing)
+        {
+            var content = new OwnersUnionUnifiedContent(
+                openGovernanceTab: true,
+                existingGovernance: existing);
+            return new ShellHostedContent(content,
+                refresh: () => content.RefreshAsync(),
+                cleanup: content.DisposeContent);
+        }
+
+        private static ShellHostedContent OwnersUnionUnified(
+            OwnersUnionUnifiedContent existing) =>
+            new(existing,
                 refresh: () => existing.RefreshAsync(),
                 cleanup: existing.DisposeContent);
-        }
+
+        /// <summary>قسم خطة 4 بشريط طباعة/تصديره الموحد.</summary>
+        private static ShellHostedContent Plan4Section(
+            FrameworkElement content, string routeKey) =>
+            Wrap(SectionReportToolbar.Wrap(content, routeKey));
 
         private static ShellHostedContent ServiceProvider() =>
             ServiceProvider(new ServiceProviderContent());

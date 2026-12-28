@@ -40,14 +40,16 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Contains("FlowDirection=\"RightToLeft\"", xaml);
             Assert.Contains("الامتثال — الفاتورة الإلكترونية ETA والضرائب",
                 xaml);
-            // التنبيه الصريح: لا إرسال ولا توقيع ولا اتصال،
-            // لكن التسجيل نفسه محفوظ دائمًا ويُحمَّل عند الفتح؛
+            // التنبيه الصريح بعد نقطة 10: الإنتاج مقفل ولا زر
+            // له، وpreprod مقفل افتراضيًا بصلاحية وتفعيل
+            // وتأكيد، والتسجيل محفوظ دائمًا ويُحمَّل عند الفتح؛
             // مهمتا 27 و30: الأكواد الضريبية والأسطر
             // اليدوية محفوظة دائمًا وتعود عند إعادة الفتح.
             Assert.Contains("تنبيه صريح", xaml);
-            Assert.Contains("لا ترسل أي مستند فعليًا", xaml);
-            Assert.Contains("ولا توقّع إلكترونيًا", xaml);
-            Assert.Contains("ولا تتصل بأي بوابة أو شبكة", xaml);
+            Assert.Contains("الإنتاج في منظومة الفاتورة الإلكترونية ETA مقفل", xaml);
+            Assert.Contains("مقفل افتراضيًا", xaml);
+            Assert.Contains("بيئة ما قبل الإنتاج فقط", xaml);
+            Assert.Contains("SubmitEtaPreprod_Click", xaml);
             Assert.Contains(
                 "تُحفظ دائمًا في كيانات Plan4 بقاعدة البرنامج", xaml);
             Assert.Contains("إعادة تحميل المحفوظ من القاعدة", xaml);
@@ -55,9 +57,10 @@ namespace SimpleAccountingAppNew.Tests
                 "الأكواد الضريبية بنسبها المدخلة وأسطر الفترة اليدوية محفوظة دائمًا",
                 xaml);
             Assert.Contains("تدوّن فقط مراجع ونتائج حدثت خارج البرنامج", xaml);
-            // لا زر يدّعي إرسالًا فعليًا: كل الأزرار تسجيل/حساب.
+            // لا زر إرسال إنتاج: الإرسال الوحيد preprod موسوم.
             Assert.Contains("تسجيل مرسلة", xaml);
-            Assert.DoesNotContain("إرسال إلى المنظومة", xaml);
+            Assert.Contains("توقيع وإرسال لما قبل الإنتاج فقط", xaml);
+            Assert.DoesNotContain("إرسال إلى الإنتاج", xaml);
             Assert.DoesNotContain("أرسل الآن", xaml);
         }
 

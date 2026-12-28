@@ -167,6 +167,7 @@ namespace SimpleAccountingAppNew
             GuardSavePermissions();
             GuardAppendOnlyRecords();
             GuardContractArchiveState();
+            GuardPeriodsAndReversals();
             // مهمة 46: RowVersion يزيد مركزيًا إن نسيه مسار
             // الكتابة؛ من زاده يدويًا لا يُزاد ثانية.
             RowVersionBump.BumpModified(this);
@@ -277,6 +278,8 @@ namespace SimpleAccountingAppNew
             GuardSavePermissions();
             GuardAppendOnlyRecords();
             await GuardContractArchiveStateAsync(cancellationToken)
+                .ConfigureAwait(false);
+            await GuardPeriodsAndReversalsAsync(cancellationToken)
                 .ConfigureAwait(false);
             RowVersionBump.BumpModified(this);
             if (!DataAuditService.HasAuditedChanges(this))

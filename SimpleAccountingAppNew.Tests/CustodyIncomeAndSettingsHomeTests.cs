@@ -334,10 +334,14 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Contains("ExistingCustodyAccount(", edit);
             Assert.Contains("mirrors.Skip(1)", edit); // لا مرآة ثانية
 
+            // نقطة Claude 2: زر الحذف صار عكسًا بصف مقابل
+            // مرتبط (الأصل ومرآته) لا حذفًا فيزيائيًا.
             string delete = ExtractMethod(code, "DeleteTransaction_Click");
             Assert.Contains(
-                "_context.TreasuryTransactions.RemoveRange(mirrors)", delete);
+                "reversal.ReverseTransaction(transaction.ID, reason, actor)", delete);
             Assert.Contains(
+                "reversal.ReverseTreasuryTransaction(mirror.Id, reason, actor)", delete);
+            Assert.DoesNotContain(
                 "_context.Transactions.Remove(transaction)", delete);
 
             string duplicate = ExtractMethod(

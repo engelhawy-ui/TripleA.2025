@@ -7,12 +7,31 @@ namespace SimpleAccountingAppNew.Services.Plan4.Gl
     /// حرفيًا (اختبار Plan4ModelHygiene46Tests): جدول
     /// Plan4 جديد بلا توكن ولا إعفاء مصنّف، أو فجوة ترقيم
     /// جديدة بلا قرار مسجل، يكسر الاختبار بدل أن يتسلل.
-    /// الجداول القديمة (104) كلها بلا توكن: حمايتها دمج
-    /// المزامنة الثلاثي، وإضافة RowVersion لها ترحيل +
-    /// تغيير دلالة دمج بقرار بنية — لا إعفاء فرديًا هنا.
+    /// الجداول القديمة كانت 104 بلا توكن؛ نقطة Claude 4
+    /// مرحلة أولى (2026-12-28) أضافت RowVersion للجداول
+    /// المالية الخمسة في LegacyFinancialVersionProtectedTables
+    /// فبقي 99 بلا توكن حمايتها دمج المزامنة الثلاثي.
+    /// التوسيع مراحل بتصنيف صريح لكل جدول (توكن / إلحاقي
+    /// معفى / ابن أب حامل توكن) واختبار يطابق النموذج،
+    /// فلا ادعاء حماية لجدول لم يدخل بعد.
     /// </summary>
     public static class ModelHygieneRegistries
     {
+        /// <summary>
+        /// الجداول المالية القديمة حاملة توكن التزامن حتى
+        /// الآن (نقطة 4 مرحلة أولى). اختبار نقطة 4 يطابقها
+        /// بالنموذج حرفيًا.
+        /// </summary>
+        public static readonly string[]
+            LegacyFinancialVersionProtectedTables =
+        {
+            "Transactions",
+            "TreasuryTransactions",
+            "SupplierPayments",
+            "OfficeExpenses",
+            "PurchaseInvoices",
+        };
+
         public enum VersionExemptionKind
         {
             /// <summary>إلحاقي: لا يُعدَّل بعد الإنشاء.</summary>

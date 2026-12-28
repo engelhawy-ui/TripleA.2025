@@ -447,6 +447,110 @@ namespace SimpleAccountingAppNew.Migrations.Postgres
                     b.ToTable("LicenseCostItems", "triplea");
                 });
 
+            modelBuilder.Entity("SimpleAccountingAppNew.Models.AccountingPeriod", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime?>("ClosedAtUtc")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<string>("ClosedByUsername")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<string>("LastReopenReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<int>("Month")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ReopenCount")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("RowVersion")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("SyncId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<int>("Year")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SyncId")
+                        .HasDatabaseName("IX_AccountingPeriods_SyncId");
+
+                    b.HasIndex("Year", "Month")
+                        .IsUnique()
+                        .HasDatabaseName("UX_AccountingPeriods_Year_Month");
+
+                    b.ToTable("AccountingPeriods", "triplea");
+                });
+
+            modelBuilder.Entity("SimpleAccountingAppNew.Models.AccountingPeriodEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ApprovedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("CorrelationId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int>("FromStatus")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("OccurredAtUtc")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<int>("PeriodId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("RequestedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int>("ToStatus")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CorrelationId")
+                        .HasDatabaseName("IX_AccountingPeriodEvents_CorrelationId");
+
+                    b.HasIndex("PeriodId")
+                        .HasDatabaseName("IX_AccountingPeriodEvents_PeriodId");
+
+                    b.ToTable("AccountingPeriodEvents", "triplea");
+                });
+
             modelBuilder.Entity("SimpleAccountingAppNew.Models.AuditEntry", b =>
                 {
                     b.Property<string>("Id")
@@ -663,8 +767,9 @@ namespace SimpleAccountingAppNew.Migrations.Postgres
                         .HasPrecision(18, 4)
                         .HasColumnType("numeric(18,4)");
 
-                    b.Property<double>("OfficeFeePercentage")
-                        .HasColumnType("double precision");
+                    b.Property<decimal>("OfficeFeePercentage")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)");
 
                     b.Property<DateTime>("PaymentDate")
                         .HasColumnType("timestamp without time zone");
@@ -7671,6 +7776,10 @@ namespace SimpleAccountingAppNew.Migrations.Postgres
                     b.Property<int>("Payer")
                         .HasColumnType("integer");
 
+                    b.Property<long>("RowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
                     b.Property<int?>("SiteProjectId")
                         .HasColumnType("integer");
 
@@ -10608,8 +10717,9 @@ namespace SimpleAccountingAppNew.Migrations.Postgres
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
 
-                    b.Property<double>("FeePercentage")
-                        .HasColumnType("double precision");
+                    b.Property<decimal>("FeePercentage")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)");
 
                     b.Property<int>("FeeType")
                         .HasColumnType("integer");
@@ -10679,8 +10789,9 @@ namespace SimpleAccountingAppNew.Migrations.Postgres
                         .HasPrecision(18, 4)
                         .HasColumnType("numeric(18,4)");
 
-                    b.Property<double>("OfficeFeePercentage")
-                        .HasColumnType("double precision");
+                    b.Property<decimal>("OfficeFeePercentage")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)");
 
                     b.Property<DateTime>("PaymentDate")
                         .HasColumnType("timestamp without time zone");
@@ -10692,6 +10803,10 @@ namespace SimpleAccountingAppNew.Migrations.Postgres
 
                     b.Property<int?>("PurchaseInvoiceId")
                         .HasColumnType("integer");
+
+                    b.Property<long>("RowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
 
                     b.Property<int?>("SupervisionItemId")
                         .HasColumnType("integer");
@@ -10711,6 +10826,23 @@ namespace SimpleAccountingAppNew.Migrations.Postgres
                     b.Property<DateTime>("UpdatedAtUtc")
                         .HasColumnType("timestamp without time zone");
 
+                    b.Property<int?>("ReversalOfId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ReversalReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<DateTime?>("ReversedAtUtc")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<int?>("ReversedById")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ReversedByUsername")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.HasKey("ID");
 
                     b.HasIndex("ContractId");
@@ -10727,6 +10859,14 @@ namespace SimpleAccountingAppNew.Migrations.Postgres
 
                     b.HasIndex("SupplierOrContractorId", "PurchaseInvoiceId", "Amount")
                         .HasDatabaseName("IX_SupplierPayments_Supplier_Invoice_Amount");
+
+                    b.HasIndex("ReversalOfId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_SupplierPayments_ReversalOfId");
+
+                    b.HasIndex("ReversedById")
+                        .IsUnique()
+                        .HasDatabaseName("UX_SupplierPayments_ReversedById");
 
                     b.ToTable("SupplierPayments", "triplea");
                 });
@@ -11155,6 +11295,10 @@ namespace SimpleAccountingAppNew.Migrations.Postgres
                     b.Property<int?>("RelatedAccountId")
                         .HasColumnType("integer");
 
+                    b.Property<long>("RowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
                     b.Property<string>("SyncId")
                         .IsRequired()
                         .HasColumnType("text");
@@ -11168,6 +11312,23 @@ namespace SimpleAccountingAppNew.Migrations.Postgres
                     b.Property<DateTime>("UpdatedAtUtc")
                         .HasColumnType("timestamp without time zone");
 
+                    b.Property<int?>("ReversalOfId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ReversalReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<DateTime?>("ReversedAtUtc")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<int?>("ReversedById")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ReversedByUsername")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CreatedByUserId");
@@ -11178,6 +11339,14 @@ namespace SimpleAccountingAppNew.Migrations.Postgres
 
                     b.HasIndex("RelatedAccountId", "Type", "Amount")
                         .HasDatabaseName("IX_TreasuryTransactions_Account_Type_Amount");
+
+                    b.HasIndex("ReversalOfId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_TreasuryTransactions_ReversalOfId");
+
+                    b.HasIndex("ReversedById")
+                        .IsUnique()
+                        .HasDatabaseName("UX_TreasuryTransactions_ReversedById");
 
                     b.ToTable("TreasuryTransactions", "triplea");
                 });
@@ -12695,6 +12864,10 @@ namespace SimpleAccountingAppNew.Migrations.Postgres
                     b.Property<string>("Receiver")
                         .HasColumnType("text");
 
+                    b.Property<long>("RowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
                     b.Property<string>("SyncId")
                         .IsRequired()
                         .HasColumnType("text");
@@ -12702,7 +12875,32 @@ namespace SimpleAccountingAppNew.Migrations.Postgres
                     b.Property<DateTime>("UpdatedAtUtc")
                         .HasColumnType("timestamp without time zone");
 
+                    b.Property<int?>("ReversalOfId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ReversalReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<DateTime?>("ReversedAtUtc")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<int?>("ReversedById")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ReversedByUsername")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.HasKey("ID");
+
+                    b.HasIndex("ReversalOfId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_OfficeExpenses_ReversalOfId");
+
+                    b.HasIndex("ReversedById")
+                        .IsUnique()
+                        .HasDatabaseName("UX_OfficeExpenses_ReversedById");
 
                     b.ToTable("OfficeExpenses", "triplea");
                 });
@@ -12870,6 +13068,10 @@ namespace SimpleAccountingAppNew.Migrations.Postgres
                     b.Property<int?>("PurchaseInvoiceId")
                         .HasColumnType("integer");
 
+                    b.Property<long>("RowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
                     b.Property<int?>("SiteProjectExpenseId")
                         .HasColumnType("integer");
 
@@ -12889,6 +13091,23 @@ namespace SimpleAccountingAppNew.Migrations.Postgres
 
                     b.Property<DateTime>("UpdatedAtUtc")
                         .HasColumnType("timestamp without time zone");
+
+                    b.Property<int?>("ReversalOfId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ReversalReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<DateTime?>("ReversedAtUtc")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<int?>("ReversedById")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ReversedByUsername")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.HasKey("ID");
 
@@ -12910,6 +13129,14 @@ namespace SimpleAccountingAppNew.Migrations.Postgres
 
                     b.HasIndex("ClientId", "Type", "Amount")
                         .HasDatabaseName("IX_Transactions_Client_Type_Amount");
+
+                    b.HasIndex("ReversalOfId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Transactions_ReversalOfId");
+
+                    b.HasIndex("ReversedById")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Transactions_ReversedById");
 
                     b.ToTable("Transactions", "triplea");
                 });

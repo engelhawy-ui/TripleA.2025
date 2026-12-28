@@ -1,4 +1,11 @@
 param([Parameter(Mandatory=$true)][string]$SetupExe,[Parameter(Mandatory=$true)][string]$ArtifactDir)
+
+# SAFETY (Claude point 6): this script deletes/reseeds %LOCALAPPDATA%\TripleA_UserData
+# and installs over the real app. It must only run on a disposable CI machine.
+if ($env:GITHUB_ACTIONS -ne 'true' -and $env:TRIPLEA_CI_DISPOSABLE -ne '1') {
+    throw 'Refusing to run: disposable CI only. Set TRIPLEA_CI_DISPOSABLE=1 only on a throwaway machine/VM, never on the office PC.'
+}
+
 $ErrorActionPreference='Stop'
 New-Item -ItemType Directory -Force -Path $ArtifactDir | Out-Null
 $log=Join-Path $ArtifactDir 'installer-smoke.log'
