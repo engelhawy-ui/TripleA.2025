@@ -1,9 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models.Workflow;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading.Tasks;
+using SimpleAccountingAppNew.Services.Navigation;
+using SimpleAccountingAppNew.Services.Plan4.Modules;
 
 namespace SimpleAccountingAppNew.Services
 {
@@ -18,6 +16,12 @@ namespace SimpleAccountingAppNew.Services
 
         public async Task<WorkflowMovement> AddMovementAsync(WorkflowMovement movement)
         {
+            // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل الكتابة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Workflow, "workflow",
+                (movement.WorkflowId).ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                RecordAction.Create);
             movement.RecordedAt = DateTime.UtcNow;
             _context.WorkflowMovements.Add(movement);
             await _context.SaveChangesAsync();
@@ -26,6 +30,12 @@ namespace SimpleAccountingAppNew.Services
 
         public async Task<List<WorkflowMovement>> GetWorkflowMovementsAsync(int workflowId)
         {
+            // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل القراءة الحساسة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Workflow, "workflow",
+                (workflowId).ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                RecordAction.View);
             return await _context.WorkflowMovements
                 .Include(m => m.Authority)
                 .Include(m => m.Step)
@@ -36,39 +46,5 @@ namespace SimpleAccountingAppNew.Services
                 .ToListAsync();
         }
 
-        public async Task<WorkflowMovement?> GetLastMovementAsync(int workflowId)
-        {
-            return await _context.WorkflowMovements
-                .Include(m => m.Authority)
-                .Where(m => m.WorkflowId == workflowId)
-                .OrderByDescending(m => m.OccurredAt)
-                .ThenByDescending(m => m.Id)
-                .FirstOrDefaultAsync();
-        }
-
-        public async Task<string?> GetCurrentLocationAsync(int workflowId)
-        {
-            var lastMovement = await GetLastMovementAsync(workflowId);
-            
-            if (lastMovement == null)
-                return "مكتب المهندس";
-
-            // إذا كان آخر حركة "استلام" من جهة، فالملف عند المكتب
-            if (lastMovement.MovementType == MovementType.Receipt && lastMovement.AuthorityId != null)
-                return "مكتب المهندس";
-
-            return lastMovement.AuthorityName ?? lastMovement.Authority?.Name ?? "غير محدد";
-        }
-
-        public async Task<int> GetCorrectionCountAsync(int workflowId, int? stepId = null)
-        {
-            var query = _context.WorkflowMovements
-                .Where(m => m.WorkflowId == workflowId && m.MovementType == MovementType.Correction);
-
-            if (stepId.HasValue)
-                query = query.Where(m => m.StepId == stepId);
-
-            return await query.CountAsync();
-        }
     }
 }

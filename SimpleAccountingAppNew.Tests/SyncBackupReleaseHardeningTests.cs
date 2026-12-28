@@ -297,14 +297,14 @@ namespace SimpleAccountingAppNew.Tests
         private static string RepoRoot()
         {
             var dir = new DirectoryInfo(AppContext.BaseDirectory);
-            while (dir != null && !File.Exists(Path.Combine(dir.FullName, "Setup.iss")))
+            while (dir != null && !File.Exists(Path.Combine(dir.FullName, "release.ps1")))
                 dir = dir.Parent;
             Assert.NotNull(dir);
             return dir!.FullName;
         }
 
         [Fact]
-        public void ReleaseScripts_RelativePathsAndPaddedVersionFormats()
+        public void ReleaseScripts_RelativePathsAndUnifiedVersionFormat()
         {
             string root = RepoRoot();
             foreach (string name in new[]
@@ -315,20 +315,22 @@ namespace SimpleAccountingAppNew.Tests
             }
 
             string release = File.ReadAllText(Path.Combine(root, "release.ps1"));
-            // مجلد النشر بالنسخة المبطّنة، وأسماء الأصول بـ
-            // DisplayVersion (v + المبطّنة) لا بصيغة خام
-            Assert.Contains("$DisplayVersion = \"v$PaddedVersion\"", release);
-            Assert.Contains("publish_v$PaddedVersion", release);
+            // صيغة عرض موحدة غير مبطّنة (v3.1.5)؛ المبطّنة
+            // مرشح احتياطي لوسم الإصدار السابق فقط
+            Assert.Contains("$DisplayVersion = \"v$NumericVersion\"", release);
+            Assert.Contains("$PreviousPaddedTag", release);
+            Assert.Contains("publish_v$NumericVersion", release);
             Assert.Contains("triplea.$DisplayVersion.exe", release);
             Assert.Contains("triplea.$DisplayVersion.delta.zip", release);
             Assert.DoesNotContain("publish_v$Version", release);
             Assert.DoesNotContain("triplea.v$Version", release);
             Assert.DoesNotContain("triplea.$Version", release);
 
+            // Setup.iss مهجور/مؤرشف: لا بناء Inno بعد اليوم
             string setup = File.ReadAllText(Path.Combine(root, "Setup.iss"));
-            Assert.Contains(@"Source: ""publish_v{#MyAppVersion}\*""", setup);
-            Assert.Contains("OutputDir=Releases", setup);
-            Assert.Contains(@"#define MyAppExeName ""TRIPLE.A.exe""", setup);
+            Assert.Contains("مهجور/مؤرشف", setup);
+            Assert.DoesNotContain("ISCC", release);
+            Assert.Contains("Installer\\TRIPLE.A-Setup.csproj", release);
         }
     }
 }

@@ -1,11 +1,10 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models.SiteManagement;
 using SimpleAccountingAppNew.Services.SiteManagement;
-using System;
-using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Views.Ui;
 
 namespace SimpleAccountingAppNew.Views.SiteManagement
 {
@@ -21,27 +20,50 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         private readonly int? _licenseContractId;
         private readonly SiteProjectExpense? _editing;
         private bool _isSaving;
+        private readonly System.Action _attachDraft;
 
         public SiteExpenseWindow(int projectId, SiteProjectExpense? editing = null)
         {
             InitializeComponent();
-            _context = new AppDbContext();
+            _context = AppDbContextFactory.Default.CreateDbContext();
             _expenseService = new SiteProjectExpenseService(_context);
             _projectId = projectId;
             _editing = editing;
             Loaded += SiteExpenseWindow_Loaded;
+            // مسودة مصروف بمفتاح الكيان: تعديل برقمه، وجديد
+            // بمشروعه/عقده؛ الربط بعد اكتمال التعبئة غير
+            // المتزامنة حتى لا تُلتقط لقطة قبل ملء القوائم.
+            _attachDraft = FormDraftAutosave.AttachToWindow(
+                this, nameof(SiteExpenseWindow),
+                () => _editing is not null
+                    ? $"expense-{_editing.Id}"
+                    : _projectId.HasValue
+                        ? $"new-project-{_projectId.Value}"
+                        : $"new-license-{_licenseContractId}",
+                attachOnLoaded: false);
         }
 
         public SiteExpenseWindow(int licenseContractId, bool isLicenseContract, SiteProjectExpense? editing = null)
         {
             InitializeComponent();
-            _context = new AppDbContext();
+            _context = AppDbContextFactory.Default.CreateDbContext();
             _expenseService = new SiteProjectExpenseService(_context);
             _licenseContractId = licenseContractId;
             _editing = editing;
             StagePanel.Visibility = Visibility.Collapsed;
             FeeItemPanel.Visibility = Visibility.Collapsed;
             Loaded += SiteExpenseWindow_Loaded;
+            // مسودة مصروف بمفتاح الكيان: تعديل برقمه، وجديد
+            // بمشروعه/عقده؛ الربط بعد اكتمال التعبئة غير
+            // المتزامنة حتى لا تُلتقط لقطة قبل ملء القوائم.
+            _attachDraft = FormDraftAutosave.AttachToWindow(
+                this, nameof(SiteExpenseWindow),
+                () => _editing is not null
+                    ? $"expense-{_editing.Id}"
+                    : _projectId.HasValue
+                        ? $"new-project-{_projectId.Value}"
+                        : $"new-license-{_licenseContractId}",
+                attachOnLoaded: false);
         }
 
         private async void SiteExpenseWindow_Loaded(object sender, RoutedEventArgs e)
@@ -118,6 +140,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                     if (_editing.StageId.HasValue)
                         StageComboBox.SelectedValue = _editing.StageId.Value;
                 }
+                _attachDraft();
             }
             catch (Exception ex)
             {
@@ -160,22 +183,22 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             {
                 if (!DatePicker.SelectedDate.HasValue)
                 {
-                    MessageBox.Show("تاريخ المصروف مطلوب — اختر التاريخ صراحة", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    AppDialogs.Show("تاريخ المصروف مطلوب — اختر التاريخ صراحة", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
                 if (string.IsNullOrWhiteSpace(DescriptionTextBox.Text))
                 {
-                    MessageBox.Show("البيان مطلوب", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    AppDialogs.Show("البيان مطلوب", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
                 if (!decimal.TryParse(AmountTextBox.Text, out var amount) || amount <= 0)
                 {
-                    MessageBox.Show("أدخل مبلغًا صحيحًا أكبر من صفر", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    AppDialogs.Show("أدخل مبلغًا صحيحًا أكبر من صفر", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
                 if (_projectId.HasValue && StageComboBox.SelectedValue == null)
                 {
-                    MessageBox.Show("اختر المرحلة المرتبطة بالمصروف", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    AppDialogs.Show("اختر المرحلة المرتبطة بالمصروف", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
 

@@ -3,7 +3,6 @@
 // itself is MergeConflictsWindowContent (hostable inside the Shell); this wrapper keeps
 // every existing entry point working unchanged (new MergeConflictsWindow(...) +
 // Show/ShowDialog/Owner, WindowStateService transitions, title/size).
-using System;
 using System.Windows;
 
 namespace SimpleAccountingAppNew.Views

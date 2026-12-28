@@ -1,0 +1,446 @@
+<!--
+  خطة 4 — صفحة CRM وملف العميل 360 (عرض فقط).
+  عربية RTL، ألوانها كلها رموز ثيم دلالية (DynamicResource Ui*)
+  فتعمل بالوضعين الفاتح والداكن، وجداولها بلا تظليل متناوب:
+  خلفية الصف والصف المتناوب نفس رمز السطح صراحة في كل جدول.
+  الافتراضي بيانات حقيقية من AppDbContext عبر كيانات Plan4
+  (فرص/متابعات/عروض) قراءة وحفظًا دائمًا، وحالة فارغة صادقة
+  عند غيابها أو تعذر التحميل — لا تجريبي افتراضيًا.
+-->
+<UserControl x:Class="SimpleAccountingAppNew.Views.Plan4.CrmContent"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        mc:Ignorable="d"
+        FlowDirection="RightToLeft"
+        FontFamily="Segoe UI"
+        Background="{DynamicResource UiContentBackgroundBrush}"
+        Foreground="{DynamicResource UiTextBrush}"
+        AutomationProperties.AutomationId="Plan4.CrmContent"
+        AutomationProperties.Name="إدارة علاقات العملاء وملف العميل 360">
+
+    <UserControl.Resources>
+        <Style x:Key="Plan4SectionTitle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="18"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
+            <Setter Property="Margin" Value="0,18,0,8"/>
+        </Style>
+        <Style x:Key="Plan4MutedText" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiTextSecondaryBrush}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style x:Key="Plan4Card" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiBorderStrongBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Padding" Value="14"/>
+            <Setter Property="Margin" Value="0,0,10,0"/>
+        </Style>
+        <Style x:Key="Plan4KpiLabel" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiTextSecondaryBrush}"/>
+        </Style>
+        <Style x:Key="Plan4KpiValue" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="24"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
+            <Setter Property="Margin" Value="0,4,0,0"/>
+        </Style>
+        <!-- جدول بلا تظليل: الصف والمتناوب بنفس رمز السطح -->
+        <Style x:Key="Plan4Grid" TargetType="DataGrid">
+            <Setter Property="AutoGenerateColumns" Value="False"/>
+            <Setter Property="IsReadOnly" Value="True"/>
+            <Setter Property="CanUserAddRows" Value="False"/>
+            <Setter Property="CanUserDeleteRows" Value="False"/>
+            <Setter Property="SelectionMode" Value="Single"/>
+            <Setter Property="SelectionUnit" Value="FullRow"/>
+            <Setter Property="HeadersVisibility" Value="Column"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiBorderStrongBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="RowBackground" Value="{DynamicResource UiSurfaceBrush}"/>
+            <Setter Property="AlternatingRowBackground" Value="{DynamicResource UiSurfaceBrush}"/>
+            <Setter Property="HorizontalGridLinesBrush" Value="{DynamicResource UiBorderBrush}"/>
+            <Setter Property="VerticalGridLinesBrush" Value="{DynamicResource UiBorderBrush}"/>
+            <Setter Property="MaxHeight" Value="320"/>
+        </Style>
+    </UserControl.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="18">
+
+            <!-- العنوان -->
+            <Border Background="{DynamicResource UiHeaderBrush}"
+                    CornerRadius="6" Padding="20" Margin="0,0,0,12">
+                <StackPanel>
+                    <TextBlock Text="إدارة علاقات العملاء وملف العميل 360"
+                               FontSize="26" FontWeight="Bold"
+                               Foreground="{DynamicResource UiOnColorBrush}"/>
+                    <TextBlock Text="خط فرص البيع والمتابعات وعروض الأسعار، وملف العميل الكامل: عقود موحدة بمراحل فوترتها وتراخيص ومشروعات وأرصدة ومستحقات ومستندات وتنبيهات، ومساعد سياقي بصلاحياتك."
+                               FontSize="14" TextWrapping="Wrap" Margin="0,6,0,0"
+                               Foreground="{DynamicResource UiOnColorBrush}"/>
+                </StackPanel>
+            </Border>
+
+            <!-- وسم البيانات التجريبية: ظاهر ما دامت البيانات تجريبية -->
+            <Border x:Name="DemoBanner"
+                    Background="{DynamicResource UiWarningSoftBrush}"
+                    BorderBrush="{DynamicResource UiWarningBrush}"
+                    BorderThickness="1" CornerRadius="6"
+                    Padding="14" Margin="0,0,0,14"
+                    AutomationProperties.AutomationId="Plan4.Crm.DemoBanner">
+                <TextBlock Text="جارٍ تحميل فرص CRM الحقيقية من قاعدة البرنامج…"
+                           FontSize="14" FontWeight="Bold" TextWrapping="Wrap"
+                           Foreground="{DynamicResource UiWarningTextBrush}"/>
+            </Border>
+
+
+            <!-- إدخال وحفظ دائم في كيانات Plan4 -->
+            <TextBlock Text="إضافة فرصة ومتابعة وعرض سعر (حفظ دائم)" Style="{StaticResource Plan4SectionTitle}"/>
+            <TextBlock Text="الفرصة المضافة تُحفظ في Plan4CrmOpportunities، والمتابعة في Plan4CrmFollowUps، والعرض وبنده في Plan4CrmOffers/Plan4CrmOfferLines. القيمة والاحتمال الفارغان يبقيان «غير معروف» ولا يصيران صفرًا. حدّد فرصة من الجدول قبل إضافة متابعة/عرض أو تغيير مرحلتها."
+                       Style="{StaticResource Plan4MutedText}" Margin="0,0,0,8"/>
+            <WrapPanel Margin="0,0,0,6">
+                <StackPanel Margin="0,0,10,8"><TextBlock Text="اسم العميل *" Style="{StaticResource Plan4MutedText}"/><TextBox x:Name="OppClientNameBox" Width="190" Height="32" Padding="5"/></StackPanel>
+                <StackPanel Margin="0,0,10,8"><TextBlock Text="عنوان الفرصة *" Style="{StaticResource Plan4MutedText}"/><TextBox x:Name="OppTitleBox" Width="220" Height="32" Padding="5"/></StackPanel>
+                <StackPanel Margin="0,0,10,8"><TextBlock Text="رقم العميل في البرنامج (اختياري)" Style="{StaticResource Plan4MutedText}"/><TextBox x:Name="OppClientIdBox" Width="150" Height="32" Padding="5"/></StackPanel>
+                <StackPanel Margin="0,0,10,8"><TextBlock Text="المرحلة" Style="{StaticResource Plan4MutedText}"/><ComboBox x:Name="OppStageCombo" Width="150" Height="32"/></StackPanel>
+                <StackPanel Margin="0,0,10,8"><TextBlock Text="القيمة التقديرية (فارغ=غير معروفة)" Style="{StaticResource Plan4MutedText}"/><TextBox x:Name="OppValueBox" Width="170" Height="32" Padding="5"/></StackPanel>
+                <StackPanel Margin="0,0,10,8"><TextBlock Text="احتمال الإغلاق % (فارغ=افتراضي المرحلة)" Style="{StaticResource Plan4MutedText}"/><TextBox x:Name="OppProbabilityBox" Width="190" Height="32" Padding="5"/></StackPanel>
+                <StackPanel Margin="0,0,10,8"><TextBlock Text="العملة" Style="{StaticResource Plan4MutedText}"/><TextBox x:Name="OppCurrencyBox" Width="90" Height="32" Padding="5"/></StackPanel>
+                <StackPanel Margin="0,0,10,8"><TextBlock Text="موعد المتابعة التالية" Style="{StaticResource Plan4MutedText}"/><DatePicker x:Name="OppFollowUpDatePicker" Width="150" Height="32"/></StackPanel>
+                <StackPanel Margin="0,0,10,8"><TextBlock Text="الإغلاق المتوقع" Style="{StaticResource Plan4MutedText}"/><DatePicker x:Name="OppExpectedClosePicker" Width="150" Height="32"/></StackPanel>
+                <StackPanel Margin="0,0,10,8"><TextBlock Text="المسؤول" Style="{StaticResource Plan4MutedText}"/><TextBox x:Name="OppOwnerBox" Width="150" Height="32" Padding="5"/></StackPanel>
+                <StackPanel Margin="0,0,10,8"><TextBlock Text="المصدر" Style="{StaticResource Plan4MutedText}"/><TextBox x:Name="OppSourceBox" Width="150" Height="32" Padding="5"/></StackPanel>
+                <Button Content="حفظ الفرصة" Height="34" Width="140" Margin="0,18,8,8" Click="AddOpportunity_Click"/>
+                <Button Content="إعادة تحميل الحقيقي" Height="34" Width="170" Margin="0,18,0,8" Click="ReloadCrm_Click"/>
+            </WrapPanel>
+            <WrapPanel Margin="0,0,0,6">
+                <StackPanel Margin="0,0,10,8"><TextBlock Text="متابعة للفرصة المحددة: العنوان" Style="{StaticResource Plan4MutedText}"/><TextBox x:Name="FollowUpTitleBox" Width="230" Height="32" Padding="5"/></StackPanel>
+                <StackPanel Margin="0,0,10,8"><TextBlock Text="استحقاق المتابعة" Style="{StaticResource Plan4MutedText}"/><DatePicker x:Name="FollowUpDuePicker" Width="150" Height="32"/></StackPanel>
+                <Button Content="حفظ المتابعة" Height="34" Width="140" Margin="0,18,16,8" Click="AddFollowUp_Click"/>
+                <StackPanel Margin="0,0,10,8"><TextBlock Text="مرحلة جديدة للمحددة" Style="{StaticResource Plan4MutedText}"/><ComboBox x:Name="OppNewStageCombo" Width="150" Height="32"/></StackPanel>
+                <Button Content="حفظ تغيير المرحلة" Height="34" Width="170" Margin="0,18,16,8" Click="ChangeStage_Click"/>
+                <StackPanel Margin="0,0,10,8"><TextBlock Text="ملف عميل 360 برقم العميل" Style="{StaticResource Plan4MutedText}"/><TextBox x:Name="Client360IdBox" Width="150" Height="32" Padding="5"/></StackPanel>
+                <Button Content="عرض ملف العميل" Height="34" Width="150" Margin="0,18,0,8" Click="LoadClient360_Click"/>
+            </WrapPanel>
+            <WrapPanel Margin="0,0,0,10">
+                <StackPanel Margin="0,0,10,8"><TextBlock Text="عرض للمحددة: الرقم" Style="{StaticResource Plan4MutedText}"/><TextBox x:Name="OfferNumberBox" Width="140" Height="32" Padding="5"/></StackPanel>
+                <StackPanel Margin="0,0,10,8"><TextBlock Text="حالة العرض" Style="{StaticResource Plan4MutedText}"/><ComboBox x:Name="OfferStatusCombo" Width="150" Height="32"/></StackPanel>
+                <StackPanel Margin="0,0,10,8"><TextBlock Text="بند العرض *" Style="{StaticResource Plan4MutedText}"/><TextBox x:Name="OfferLineBox" Width="230" Height="32" Padding="5"/></StackPanel>
+                <StackPanel Margin="0,0,10,8"><TextBlock Text="الكمية" Style="{StaticResource Plan4MutedText}"/><TextBox x:Name="OfferQuantityBox" Width="90" Height="32" Padding="5"/></StackPanel>
+                <StackPanel Margin="0,0,10,8"><TextBlock Text="الوحدة" Style="{StaticResource Plan4MutedText}"/><TextBox x:Name="OfferUnitBox" Width="90" Height="32" Padding="5"/></StackPanel>
+                <StackPanel Margin="0,0,10,8"><TextBlock Text="سعر الوحدة" Style="{StaticResource Plan4MutedText}"/><TextBox x:Name="OfferUnitPriceBox" Width="130" Height="32" Padding="5"/></StackPanel>
+                <StackPanel Margin="0,0,10,8"><TextBlock Text="سريان حتى" Style="{StaticResource Plan4MutedText}"/><DatePicker x:Name="OfferValidUntilPicker" Width="150" Height="32"/></StackPanel>
+                <StackPanel Margin="0,0,10,8"><TextBlock Text="خصم % (فارغ=غير محدد)" Style="{StaticResource Plan4MutedText}"/><TextBox x:Name="OfferDiscountBox" Width="150" Height="32" Padding="5"/></StackPanel>
+                <StackPanel Margin="0,0,10,8"><TextBlock Text="ضريبة % (فارغ=غير محددة)" Style="{StaticResource Plan4MutedText}"/><TextBox x:Name="OfferTaxBox" Width="150" Height="32" Padding="5"/></StackPanel>
+                <Button Content="حفظ العرض وبنده" Height="34" Width="170" Margin="0,18,8,8" Click="AddOffer_Click"/>
+                <StackPanel Margin="0,0,10,8"><TextBlock Text="رقم العقد عند التحويل *" Style="{StaticResource Plan4MutedText}"/><TextBox x:Name="ContractNumberBox" Width="150" Height="32" Padding="5"/></StackPanel>
+                <Button Content="تحويل العرض المقبول إلى عقد تشغيلي" Height="34" Width="260" Margin="0,18,0,8" Click="ConvertOfferToContract_Click"/>
+            </WrapPanel>
+            <!-- موجة 2 خطة 4 (69-75): مدخلات العقد التشغيلي الصريحة -->
+            <TextBlock Text="مدخلات العقد التشغيلي عند التحويل (كلها صريحة؛ لا نوع ولا مهندس ولا تاريخ يُخترع)" Style="{StaticResource Plan4MutedText}" Margin="0,0,0,8"/>
+            <WrapPanel Margin="0,0,0,6">
+                <StackPanel Margin="0,0,10,8"><TextBlock Text="نوع العقد *" Style="{StaticResource Plan4MutedText}"/><ComboBox x:Name="ContractKindCombo" Width="170" Height="32" SelectedIndex="-1"><ComboBoxItem Content="عقد ترخيص" Tag="License"/><ComboBoxItem Content="عقد إشراف" Tag="Supervision"/></ComboBox></StackPanel>
+                <StackPanel Margin="0,0,10,8"><TextBlock Text="رقم العميل في البرنامج *" Style="{StaticResource Plan4MutedText}"/><TextBox x:Name="ContractClientIdBox" Width="150" Height="32" Padding="5"/></StackPanel>
+                <StackPanel Margin="0,0,10,8"><TextBlock Text="رقم المهندس في البرنامج *" Style="{StaticResource Plan4MutedText}"/><TextBox x:Name="ContractEngineerIdBox" Width="150" Height="32" Padding="5"/></StackPanel>
+                <StackPanel Margin="0,0,10,8"><TextBlock Text="تاريخ العقد *" Style="{StaticResource Plan4MutedText}"/><DatePicker x:Name="ContractDatePicker" Width="150" Height="32"/></StackPanel>
+                <StackPanel Margin="0,0,10,8"><TextBlock Text="نهاية العقد (اختياري)" Style="{StaticResource Plan4MutedText}"/><DatePicker x:Name="ContractEndDatePicker" Width="150" Height="32"/></StackPanel>
+                <StackPanel Margin="0,0,10,8"><TextBlock Text="فاعل التحويل *" Style="{StaticResource Plan4MutedText}"/><TextBox x:Name="ContractActorBox" Width="180" Height="32" Padding="5"/></StackPanel>
+                <StackPanel Margin="0,0,10,8"><TextBlock Text="اسم المكتب *" Style="{StaticResource Plan4MutedText}"/><TextBox x:Name="ContractOfficeNameBox" Width="210" Height="32" Padding="5"/></StackPanel>
+                <StackPanel Margin="0,0,10,8"><TextBlock Text="عنوان المكتب *" Style="{StaticResource Plan4MutedText}"/><TextBox x:Name="ContractOfficeAddressBox" Width="260" Height="32" Padding="5"/></StackPanel>
+                <StackPanel Margin="0,0,10,8"><TextBlock Text="هاتف المكتب *" Style="{StaticResource Plan4MutedText}"/><TextBox x:Name="ContractOfficePhoneBox" Width="160" Height="32" Padding="5"/></StackPanel>
+                <StackPanel Margin="0,0,10,8"><TextBlock Text="الرقم الضريبي للمكتب" Style="{StaticResource Plan4MutedText}"/><TextBox x:Name="ContractOfficeTaxBox" Width="170" Height="32" Padding="5"/></StackPanel>
+                <StackPanel Margin="0,0,10,8"><TextBlock Text="رقم ترخيص المكتب" Style="{StaticResource Plan4MutedText}"/><TextBox x:Name="ContractOfficeLicenseBox" Width="170" Height="32" Padding="5"/></StackPanel>
+            </WrapPanel>
+            <WrapPanel Margin="0,0,0,10">
+                <StackPanel Margin="0,0,10,8"><TextBlock Text="رقم القطعة" Style="{StaticResource Plan4MutedText}"/><TextBox x:Name="ContractPlotNumberBox" Width="130" Height="32" Padding="5"/></StackPanel>
+                <StackPanel Margin="0,0,10,8"><TextBlock Text="مساحة القطعة" Style="{StaticResource Plan4MutedText}"/><TextBox x:Name="ContractPlotAreaBox" Width="130" Height="32" Padding="5"/></StackPanel>
+                <StackPanel Margin="0,0,10,8"><TextBlock Text="موقع القطعة" Style="{StaticResource Plan4MutedText}"/><TextBox x:Name="ContractPlotLocationBox" Width="210" Height="32" Padding="5"/></StackPanel>
+                <StackPanel Margin="0,0,10,8"><TextBlock Text="الحي" Style="{StaticResource Plan4MutedText}"/><TextBox x:Name="ContractPlotDistrictBox" Width="130" Height="32" Padding="5"/></StackPanel>
+                <StackPanel Margin="0,0,10,8"><TextBlock Text="المجاورة" Style="{StaticResource Plan4MutedText}"/><TextBox x:Name="ContractPlotNeighborhoodBox" Width="130" Height="32" Padding="5"/></StackPanel>
+                <StackPanel Margin="0,0,10,8"><TextBlock Text="وصف الخدمة/نطاق العقد *" Style="{StaticResource Plan4MutedText}"/><TextBox x:Name="ContractScopeBox" Width="330" Height="52" Padding="5" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/></StackPanel>
+                <StackPanel Margin="0,0,10,8"><TextBlock Text="طريقة السداد *" Style="{StaticResource Plan4MutedText}"/><TextBox x:Name="ContractPaymentMethodBox" Width="190" Height="32" Padding="5"/></StackPanel>
+                <StackPanel Margin="0,0,10,8"><TextBlock Text="جدول السداد" Style="{StaticResource Plan4MutedText}"/><TextBox x:Name="ContractPaymentScheduleBox" Width="260" Height="52" Padding="5" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/></StackPanel>
+                <StackPanel Margin="0,0,10,8"><TextBlock Text="ملاحظات التحويل" Style="{StaticResource Plan4MutedText}"/><TextBox x:Name="ContractNotesBox" Width="260" Height="52" Padding="5" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/></StackPanel>
+                <CheckBox x:Name="ContractConfirmClientMismatchCheck" Content="أؤكد أن رقم العميل هو المقصود ولو اختلف اسمه عن العرض" Margin="0,24,12,8"/>
+                <CheckBox x:Name="ContractConfirmCurrencyCheck" Content="أؤكد أن إجمالي العرض بعملته هو إجمالي العقد بلا تحويل عملة" Margin="0,24,0,8"/>
+            </WrapPanel>
+
+            <!-- مؤشرات خط الفرص -->
+            <Grid Margin="0,0,0,4">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Border Grid.Column="0" Style="{StaticResource Plan4Card}">
+                    <StackPanel>
+                        <TextBlock Text="فرص مفتوحة" Style="{StaticResource Plan4KpiLabel}"/>
+                        <TextBlock x:Name="OpenCountText" Text="—" Style="{StaticResource Plan4KpiValue}"/>
+                        <TextBlock x:Name="ClosedCountText" Text="—" Style="{StaticResource Plan4MutedText}"/>
+                    </StackPanel>
+                </Border>
+                <Border Grid.Column="1" Style="{StaticResource Plan4Card}">
+                    <StackPanel>
+                        <TextBlock Text="قيمة الفرص المفتوحة المعروفة" Style="{StaticResource Plan4KpiLabel}"/>
+                        <TextBlock x:Name="OpenKnownValueText" Text="—" Style="{StaticResource Plan4KpiValue}"/>
+                        <TextBlock x:Name="OpenUnknownValueText" Text="—" Style="{StaticResource Plan4MutedText}"/>
+                    </StackPanel>
+                </Border>
+                <Border Grid.Column="2" Style="{StaticResource Plan4Card}">
+                    <StackPanel>
+                        <TextBlock Text="القيمة المرجحة بالاحتمال" Style="{StaticResource Plan4KpiLabel}"/>
+                        <TextBlock x:Name="WeightedValueText" Text="—" Style="{StaticResource Plan4KpiValue}"/>
+                        <TextBlock x:Name="WonValueText" Text="—" Style="{StaticResource Plan4MutedText}"/>
+                    </StackPanel>
+                </Border>
+                <Border Grid.Column="3" Style="{StaticResource Plan4Card}" Margin="0">
+                    <StackPanel>
+                        <TextBlock Text="نسبة المكسب ومتابعات متأخرة" Style="{StaticResource Plan4KpiLabel}"/>
+                        <TextBlock x:Name="WinRateText" Text="—" Style="{StaticResource Plan4KpiValue}"/>
+                        <TextBlock x:Name="OverdueCountText" Text="—" Style="{StaticResource Plan4MutedText}"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <TextBlock Text="ملخص مراحل خط الفرص" Style="{StaticResource Plan4SectionTitle}"/>
+            <TextBlock Text="المجاميع على القيم المعروفة فقط؛ الفرصة مجهولة القيمة تُعدّ ولا تُعامل صفرًا."
+                       Style="{StaticResource Plan4MutedText}" Margin="0,0,0,8"/>
+            <DataGrid x:Name="StageSummaryGrid" Style="{StaticResource Plan4Grid}"
+                      AutomationProperties.AutomationId="Plan4.Crm.StageSummaryGrid"
+                      AutomationProperties.Name="ملخص مراحل خط الفرص">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="المرحلة" Binding="{Binding StageLabel}" Width="*"/>
+                    <DataGridTextColumn Header="عدد الفرص" Binding="{Binding Count}" Width="*"/>
+                    <DataGridTextColumn Header="القيمة المعروفة" Binding="{Binding KnownValue}" Width="*"/>
+                    <DataGridTextColumn Header="مجهولة القيمة" Binding="{Binding UnknownValueCount}" Width="*"/>
+                    <DataGridTextColumn Header="القيمة المرجحة" Binding="{Binding WeightedKnownValue}" Width="*"/>
+                </DataGrid.Columns>
+            </DataGrid>
+
+            <TextBlock Text="الفرص" Style="{StaticResource Plan4SectionTitle}"/>
+            <DataGrid x:Name="OpportunitiesGrid" Style="{StaticResource Plan4Grid}"
+                      AutomationProperties.AutomationId="Plan4.Crm.OpportunitiesGrid"
+                      AutomationProperties.Name="فرص البيع">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="العميل" Binding="{Binding ClientName}" Width="1.4*"/>
+                    <DataGridTextColumn Header="الفرصة" Binding="{Binding Title}" Width="1.6*"/>
+                    <DataGridTextColumn Header="المرحلة" Binding="{Binding StageLabel}" Width="*"/>
+                    <DataGridTextColumn Header="القيمة التقديرية" Binding="{Binding EstimatedValue}" Width="*"/>
+                    <DataGridTextColumn Header="احتمال الإغلاق" Binding="{Binding Probability}" Width="*"/>
+                    <DataGridTextColumn Header="القيمة المرجحة" Binding="{Binding WeightedValue}" Width="*"/>
+                    <DataGridTextColumn Header="موعد المتابعة" Binding="{Binding NextFollowUp}" Width="*"/>
+                    <DataGridTextColumn Header="حالة المتابعة" Binding="{Binding FollowUpState}" Width="*"/>
+                    <DataGridTextColumn Header="الإغلاق المتوقع" Binding="{Binding ExpectedClose}" Width="*"/>
+                    <DataGridTextColumn Header="المسؤول" Binding="{Binding OwnerName}" Width="*"/>
+                    <DataGridTextColumn Header="المصدر" Binding="{Binding Source}" Width="*"/>
+                </DataGrid.Columns>
+            </DataGrid>
+
+            <TextBlock Text="مهام المتابعة المتأخرة" Style="{StaticResource Plan4SectionTitle}"/>
+            <DataGrid x:Name="OverdueTasksGrid" Style="{StaticResource Plan4Grid}"
+                      AutomationProperties.AutomationId="Plan4.Crm.OverdueTasksGrid"
+                      AutomationProperties.Name="مهام المتابعة المتأخرة">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="المهمة" Binding="{Binding Title}" Width="2*"/>
+                    <DataGridTextColumn Header="الفرصة" Binding="{Binding OpportunityTitle}" Width="2*"/>
+                    <DataGridTextColumn Header="الاستحقاق" Binding="{Binding DueDate}" Width="*"/>
+                    <DataGridTextColumn Header="أيام التأخر" Binding="{Binding OverdueDays}" Width="*"/>
+                    <DataGridTextColumn Header="المسؤول" Binding="{Binding OwnerName}" Width="*"/>
+                </DataGrid.Columns>
+            </DataGrid>
+
+            <TextBlock Text="عروض الأسعار وتحويلها إلى بيانات عقد" Style="{StaticResource Plan4SectionTitle}"/>
+            <TextBlock Text="التحويل نسخ من العرض المقبول فقط؛ ما نقص يبقى فارغًا ويُذكر، ولا يُخترع رقم أو تاريخ."
+                       Style="{StaticResource Plan4MutedText}" Margin="0,0,0,8"/>
+            <DataGrid x:Name="OffersGrid" Style="{StaticResource Plan4Grid}"
+                      AutomationProperties.AutomationId="Plan4.Crm.OffersGrid"
+                      AutomationProperties.Name="عروض الأسعار">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="رقم العرض" Binding="{Binding Number}" Width="*"/>
+                    <DataGridTextColumn Header="العميل" Binding="{Binding ClientName}" Width="1.4*"/>
+                    <DataGridTextColumn Header="الحالة" Binding="{Binding StatusLabel}" Width="*"/>
+                    <DataGridTextColumn Header="عدد البنود" Binding="{Binding LineCount}" Width="*"/>
+                    <DataGridTextColumn Header="سريان العرض حتى" Binding="{Binding ValidUntil}" Width="*"/>
+                    <DataGridTextColumn Header="إجمالي مسودة العقد" Binding="{Binding ContractTotal}" Width="*"/>
+                    <DataGridTextColumn Header="نتيجة التحويل" Binding="{Binding Conversion}" Width="2.2*"/>
+                </DataGrid.Columns>
+            </DataGrid>
+
+            <!-- ملف العميل 360 -->
+            <TextBlock Text="ملف العميل 360 درجة" Style="{StaticResource Plan4SectionTitle}"
+                       FontSize="22" Margin="0,28,0,8"/>
+            <Border Style="{StaticResource Plan4Card}" Margin="0,0,0,6">
+                <StackPanel>
+                    <TextBlock x:Name="ClientNameText" Text="—" FontSize="20" FontWeight="Bold"
+                               Foreground="{DynamicResource UiTextBrush}"/>
+                    <TextBlock x:Name="ClientMetaText" Text="—" Style="{StaticResource Plan4MutedText}"
+                               Margin="0,6,0,0"/>
+                    <TextBlock x:Name="ClientAttentionText" Text="—" FontSize="14" FontWeight="Bold"
+                               Foreground="{DynamicResource UiPrimaryTextBrush}" Margin="0,6,0,0"/>
+                    <TextBlock x:Name="ClientSectionsText" Text="—" Style="{StaticResource Plan4MutedText}"
+                               Margin="0,6,0,0"/>
+                </StackPanel>
+            </Border>
+
+            <!-- مساعد سياقي: سياق هذا العميل وحده، مفلتر بصلاحيات المستخدم قبل الإرسال -->
+            <TextBlock Text="مساعد سياقي عن هذا العميل" Style="{StaticResource Plan4SectionTitle}"/>
+            <TextBlock Text="السؤال يُرسل مع حقائق ملف العميل المعروض التي تسمح بها صلاحياتك ونطاق سجلاتك فقط؛ ما فوق صلاحيتك لا يدخل السياق أصلًا ولا يُحفظ في ذاكرة إجابات المساعد."
+                       Style="{StaticResource Plan4MutedText}" Margin="0,0,0,8"/>
+            <WrapPanel Margin="0,0,0,6">
+                <StackPanel Margin="0,0,10,8"><TextBlock Text="سؤالك عن هذا العميل" Style="{StaticResource Plan4MutedText}"/><TextBox x:Name="AssistantQuestionBox" Width="520" Height="32" Padding="5"/></StackPanel>
+                <Button x:Name="AssistantAskButton" Content="اسأل المساعد" Height="34" Width="150" Margin="0,18,0,8" Click="AskAssistant_Click"/>
+            </WrapPanel>
+            <Border Style="{StaticResource Plan4Card}" Margin="0,0,0,6">
+                <TextBlock x:Name="AssistantAnswerText" Text="لم يُسأل المساعد عن هذا العميل بعد." Style="{StaticResource Plan4MutedText}"/>
+            </Border>
+
+            <TextBlock Text="تنبيهات ملف العميل" Style="{StaticResource Plan4SectionTitle}"/>
+            <DataGrid x:Name="AlertsGrid" Style="{StaticResource Plan4Grid}"
+                      AutomationProperties.AutomationId="Plan4.Client360.AlertsGrid"
+                      AutomationProperties.Name="تنبيهات ملف العميل">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="الخطورة" Binding="{Binding SeverityLabel}" Width="*"/>
+                    <DataGridTextColumn Header="التنبيه" Binding="{Binding Title}" Width="2.4*"/>
+                    <DataGridTextColumn Header="التاريخ" Binding="{Binding Date}" Width="*"/>
+                    <DataGridTextColumn Header="الأيام" Binding="{Binding DaysDelta}" Width="*"/>
+                    <DataGridTextColumn Header="المبلغ" Binding="{Binding Amount}" Width="*"/>
+                </DataGrid.Columns>
+            </DataGrid>
+
+            <TextBlock Text="العقود" Style="{StaticResource Plan4SectionTitle}"/>
+            <DataGrid x:Name="ContractsGrid" Style="{StaticResource Plan4Grid}"
+                      AutomationProperties.AutomationId="Plan4.Client360.ContractsGrid"
+                      AutomationProperties.Name="عقود العميل">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="الرقم" Binding="{Binding Number}" Width="*"/>
+                    <DataGridTextColumn Header="العقد" Binding="{Binding Title}" Width="2*"/>
+                    <DataGridTextColumn Header="النوع" Binding="{Binding Kind}" Width="*"/>
+                    <DataGridTextColumn Header="الحالة" Binding="{Binding StatusLabel}" Width="*"/>
+                    <DataGridTextColumn Header="الإجمالي" Binding="{Binding TotalAmount}" Width="*"/>
+                    <DataGridTextColumn Header="المدفوع" Binding="{Binding PaidAmount}" Width="*"/>
+                    <DataGridTextColumn Header="الباقي" Binding="{Binding OutstandingAmount}" Width="*"/>
+                    <DataGridTextColumn Header="النهاية" Binding="{Binding EndDate}" Width="*"/>
+                </DataGrid.Columns>
+            </DataGrid>
+
+            <TextBlock Text="مراحل فوترة العقود الموحدة" Style="{StaticResource Plan4SectionTitle}"/>
+            <TextBlock Text="شكل واحد لعقود الترخيص والإشراف والخدمة: مرحلة بمصدرها ومبلغها ومدفوعها المؤكد وباقيها وحالتها. المبلغ أو المدفوع «غير مؤكد» يعني أن المصدر لا يثبته، لا أنه صفر."
+                       Style="{StaticResource Plan4MutedText}" Margin="0,0,0,8"/>
+            <DataGrid x:Name="BillingPhasesGrid" Style="{StaticResource Plan4Grid}"
+                      AutomationProperties.AutomationId="Plan4.Client360.BillingPhasesGrid"
+                      AutomationProperties.Name="مراحل فوترة عقود العميل">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="العقد" Binding="{Binding ContractLabel}" Width="1.4*"/>
+                    <DataGridTextColumn Header="مرحلة الفوترة" Binding="{Binding PhaseTitle}" Width="1.8*"/>
+                    <DataGridTextColumn Header="المصدر" Binding="{Binding Source}" Width="1.4*"/>
+                    <DataGridTextColumn Header="الموعد" Binding="{Binding PhaseDate}" Width="*"/>
+                    <DataGridTextColumn Header="المبلغ" Binding="{Binding PhaseAmount}" Width="*"/>
+                    <DataGridTextColumn Header="المدفوع المؤكد" Binding="{Binding PhasePaid}" Width="*"/>
+                    <DataGridTextColumn Header="الباقي" Binding="{Binding PhaseRemaining}" Width="*"/>
+                    <DataGridTextColumn Header="الحالة" Binding="{Binding PhaseStatus}" Width="*"/>
+                    <DataGridTextColumn Header="التفاصيل" Binding="{Binding Details}" Width="2*"/>
+                </DataGrid.Columns>
+            </DataGrid>
+
+            <TextBlock Text="التراخيص والمشروعات" Style="{StaticResource Plan4SectionTitle}"/>
+            <DataGrid x:Name="LicensesGrid" Style="{StaticResource Plan4Grid}"
+                      AutomationProperties.AutomationId="Plan4.Client360.LicensesGrid"
+                      AutomationProperties.Name="تراخيص العميل">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="رقم الترخيص" Binding="{Binding Number}" Width="*"/>
+                    <DataGridTextColumn Header="الترخيص" Binding="{Binding Title}" Width="2*"/>
+                    <DataGridTextColumn Header="الحالة" Binding="{Binding StatusLabel}" Width="*"/>
+                    <DataGridTextColumn Header="الإصدار" Binding="{Binding IssueDate}" Width="*"/>
+                    <DataGridTextColumn Header="الانتهاء" Binding="{Binding ExpiryDate}" Width="*"/>
+                    <DataGridTextColumn Header="أيام متبقية" Binding="{Binding DaysToExpiry}" Width="*"/>
+                </DataGrid.Columns>
+            </DataGrid>
+            <DataGrid x:Name="ProjectsGrid" Style="{StaticResource Plan4Grid}" Margin="0,10,0,0"
+                      AutomationProperties.AutomationId="Plan4.Client360.ProjectsGrid"
+                      AutomationProperties.Name="مشروعات العميل">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="المشروع" Binding="{Binding Name}" Width="2*"/>
+                    <DataGridTextColumn Header="الحالة" Binding="{Binding StatusLabel}" Width="*"/>
+                    <DataGridTextColumn Header="نسبة الإنجاز" Binding="{Binding Progress}" Width="*"/>
+                    <DataGridTextColumn Header="الانتهاء المتوقع" Binding="{Binding ExpectedEnd}" Width="*"/>
+                    <DataGridTextColumn Header="التأخر" Binding="{Binding Overdue}" Width="*"/>
+                </DataGrid.Columns>
+            </DataGrid>
+
+            <TextBlock Text="الأرصدة والصافي العام" Style="{StaticResource Plan4SectionTitle}"/>
+            <TextBlock Text="الموجب مستحق على العميل، والسالب رصيد لصالحه. الأرصدة المستقلة منفصلة عن باقي العقود حتى لا يتكرر المستحق."
+                       Style="{StaticResource Plan4MutedText}" Margin="0,0,0,8"/>
+            <DataGrid x:Name="BalancesGrid" Style="{StaticResource Plan4Grid}"
+                      AutomationProperties.AutomationId="Plan4.Client360.BalancesGrid"
+                      AutomationProperties.Name="أرصدة العميل والصافي العام">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="العملة" Binding="{Binding Currency}" Width="*"/>
+                    <DataGridTextColumn Header="باقي العقود" Binding="{Binding ContractOutstanding}" Width="*"/>
+                    <DataGridTextColumn Header="زائد مدفوع بالعقود" Binding="{Binding ContractOverpaid}" Width="*"/>
+                    <DataGridTextColumn Header="صافي الأرصدة المستقلة" Binding="{Binding IndependentNet}" Width="*"/>
+                    <DataGridTextColumn Header="الصافي العام" Binding="{Binding NetAmount}" Width="*"/>
+                </DataGrid.Columns>
+            </DataGrid>
+
+            <TextBlock Text="المستحقات المجدولة" Style="{StaticResource Plan4SectionTitle}"/>
+            <DataGrid x:Name="DuesGrid" Style="{StaticResource Plan4Grid}"
+                      AutomationProperties.AutomationId="Plan4.Client360.DuesGrid"
+                      AutomationProperties.Name="مستحقات العميل المجدولة">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="المستحق" Binding="{Binding Title}" Width="2*"/>
+                    <DataGridTextColumn Header="الاستحقاق" Binding="{Binding DueDate}" Width="*"/>
+                    <DataGridTextColumn Header="المبلغ" Binding="{Binding Amount}" Width="*"/>
+                    <DataGridTextColumn Header="المدفوع" Binding="{Binding PaidAmount}" Width="*"/>
+                    <DataGridTextColumn Header="الباقي" Binding="{Binding RemainingAmount}" Width="*"/>
+                    <DataGridTextColumn Header="الحالة الزمنية" Binding="{Binding StateLabel}" Width="*"/>
+                </DataGrid.Columns>
+            </DataGrid>
+
+            <TextBlock Text="المستندات والأنشطة الحديثة" Style="{StaticResource Plan4SectionTitle}"/>
+            <DataGrid x:Name="DocumentsGrid" Style="{StaticResource Plan4Grid}"
+                      AutomationProperties.AutomationId="Plan4.Client360.DocumentsGrid"
+                      AutomationProperties.Name="مستندات العميل">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="المستند" Binding="{Binding Title}" Width="2*"/>
+                    <DataGridTextColumn Header="النوع" Binding="{Binding Kind}" Width="*"/>
+                    <DataGridTextColumn Header="الرفع" Binding="{Binding UploadedAt}" Width="*"/>
+                    <DataGridTextColumn Header="الانتهاء" Binding="{Binding ExpiryDate}" Width="*"/>
+                    <DataGridTextColumn Header="أيام متبقية" Binding="{Binding DaysToExpiry}" Width="*"/>
+                    <DataGridTextColumn Header="مؤرشف" Binding="{Binding Archived}" Width="*"/>
+                </DataGrid.Columns>
+            </DataGrid>
+            <DataGrid x:Name="ActivitiesGrid" Style="{StaticResource Plan4Grid}" Margin="0,10,0,0"
+                      AutomationProperties.AutomationId="Plan4.Client360.ActivitiesGrid"
+                      AutomationProperties.Name="أنشطة العميل الحديثة">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="الوقت" Binding="{Binding OccurredAt}" Width="*"/>
+                    <DataGridTextColumn Header="النوع" Binding="{Binding Kind}" Width="*"/>
+                    <DataGridTextColumn Header="النشاط" Binding="{Binding Title}" Width="2*"/>
+                    <DataGridTextColumn Header="التفاصيل" Binding="{Binding Details}" Width="2*"/>
+                </DataGrid.Columns>
+            </DataGrid>
+
+            <TextBlock Text="عيوب بيانات رُصدت ولم تُخفَ" Style="{StaticResource Plan4SectionTitle}"/>
+            <DataGrid x:Name="DataIssuesGrid" Style="{StaticResource Plan4Grid}" Margin="0,0,0,10"
+                      AutomationProperties.AutomationId="Plan4.Client360.DataIssuesGrid"
+                      AutomationProperties.Name="عيوب بيانات ملف العميل">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="القسم" Binding="{Binding Section}" Width="*"/>
+                    <DataGridTextColumn Header="المرتبط" Binding="{Binding RelatedId}" Width="*"/>
+                    <DataGridTextColumn Header="العيب" Binding="{Binding Message}" Width="3*"/>
+                </DataGrid.Columns>
+            </DataGrid>
+
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

@@ -1,11 +1,6 @@
-using System;
-using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
-using System.Linq;
 using System.Text.Json;
-using System.Threading;
-using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Models.SiteManagement;
@@ -75,42 +70,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         /// توثيق تقييم البوابة (أدمن/مدير فقط). التقييم نفسه قد
         /// يكون فاشلًا ويُحفظ كما هو — البوابة تحكم، لا الحفظ.
         /// </summary>
-        public async Task RecordGateEvaluationAsync(
-            TranscriptionGateEvaluation evaluation, DailyLogActor actor)
-        {
-            RequireApprover(actor, "توثيق بوابة التفريغ الصوتي");
-            if (evaluation.RecordingsEvaluated < 0
-                || evaluation.NumberOrNameErrors < 0
-                || evaluation.NumbersOrNamesChecked < 0
-                || evaluation.NumberOrNameErrors
-                    > evaluation.NumbersOrNamesChecked)
-                throw new VoiceDailyLogException(
-                    "أرقام تقييم البوابة غير منطقية — راجع عدد " +
-                    "التسجيلات والأخطاء والمفحوص.");
-            var stored = evaluation with
-            {
-                Notes = evaluation.Notes is { Length: > 120 }
-                    ? evaluation.Notes[..120]
-                    : evaluation.Notes
-            };
-            string json = JsonSerializer.Serialize(stored);
-            var entry = await _context.AppMetaEntries
-                .FirstOrDefaultAsync(e => e.Key == GateMetaKey);
-            if (entry == null)
-                _context.AppMetaEntries.Add(new AppMetaEntry
-                {
-                    Key = GateMetaKey, Value = json,
-                    LastUpdated = DateTime.Now
-                });
-            else
-            {
-                entry.Value = json;
-                entry.LastUpdated = DateTime.Now;
-            }
-            await _context.SaveChangesAsync();
-        }
-
-        public async Task<(bool Passed, string Reason)> GateStateAsync()
+         public async Task<(bool Passed, string Reason)> GateStateAsync()
         {
             var evaluation = await GetGateAsync();
             bool passed = VoiceDailyLogLogic.GatePassed(

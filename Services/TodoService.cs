@@ -1,9 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading.Tasks;
+using SimpleAccountingAppNew.Services.Navigation;
+using SimpleAccountingAppNew.Services.Plan4.Modules;
 
 namespace SimpleAccountingAppNew.Services
 {
@@ -11,14 +9,32 @@ namespace SimpleAccountingAppNew.Services
     /// خدمة قائمة المهام: ترحيل الفائت، ربط اختياري بعميل/مشروع،
     /// وتكرار يولّد التالية عند الإكمال بلا ازدواج (بند 17).
     /// </summary>
-    public class TodoService : ITodoService
+    public class TodoService : ITodoService, IDisposable
     {
         private readonly AppDbContext _context;
 
+        /// <summary>
+        /// الخدمة تملك السياق الممرر: إغلاقها يغلقه. من
+        /// أنشأها بـnew ولم يغلقها يبقى سلوكه كما كان، ومن
+        /// حلّها من نطاق جذر التركيب يُغلق سياقه مع النطاق.
+        /// </summary>
         public TodoService(AppDbContext context)
         {
             _context = context;
         }
+
+        public void Dispose() => _context.Dispose();
+
+        // خطة 4 مهمة 39: سجل المهمة يمر بسياسة صلاحية
+        // السجل في الخدمة (مديول المواقع مالك مسار
+        // المهام) قبل أي كتابة — لا إخفاء زر وحده.
+        private static void RequireTask(
+            RecordAction action, int taskId) =>
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Todo, "todo",
+                taskId.ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                action);
 
         /// <summary>
         /// Performs rollover for all incomplete tasks that are past their due date
@@ -32,6 +48,12 @@ namespace SimpleAccountingAppNew.Services
         /// </summary>
         public async Task PerformRolloverAsync()
         {
+            // خطة 4 مهمة 39: الترحيل كتابة نظامية عند فتح
+            // الصفحة؛ من لا يملك التعديل (مشاهد) يقرأ بلا
+            // أن يكتب باسمه، والترحيل يتم بأول مستخدم مخوّل.
+            if (PermissionService.IsDeniedForLoggedInUser(
+                    AppPermission.Edit))
+                return;
             var today = DateTime.Today;
 
             // Get all incomplete tasks that are past their due date
@@ -131,6 +153,7 @@ namespace SimpleAccountingAppNew.Services
 
         public async Task<TodoItem> AddTaskAsync(TodoItem task)
         {
+            RequireTask(RecordAction.Create, 0);
             // Validate title
             if (string.IsNullOrWhiteSpace(task.Title))
                 throw new ArgumentException("عنوان المهمة مطلوب");
@@ -153,6 +176,7 @@ namespace SimpleAccountingAppNew.Services
 
         public async Task UpdateTaskAsync(TodoItem task)
         {
+            RequireTask(RecordAction.Edit, task.Id);
             if (string.IsNullOrWhiteSpace(task.Title))
                 throw new ArgumentException("عنوان المهمة مطلوب");
 
@@ -236,6 +260,7 @@ namespace SimpleAccountingAppNew.Services
 
         public async Task DeleteTaskAsync(int taskId)
         {
+            RequireTask(RecordAction.Delete, taskId);
             var task = await _context.TodoItems.FindAsync(taskId);
             if (task != null)
             {
@@ -251,6 +276,7 @@ namespace SimpleAccountingAppNew.Services
 
         public async Task CompleteTaskAsync(int taskId)
         {
+            RequireTask(RecordAction.Edit, taskId);
             var task = await _context.TodoItems.FindAsync(taskId);
             if (task == null)
                 return;
@@ -302,6 +328,7 @@ namespace SimpleAccountingAppNew.Services
 
         public async Task UncompleteTaskAsync(int taskId)
         {
+            RequireTask(RecordAction.Edit, taskId);
             var task = await _context.TodoItems.FindAsync(taskId);
             if (task != null)
             {
@@ -343,6 +370,7 @@ namespace SimpleAccountingAppNew.Services
 
         public async Task PostponeTaskAsync(int taskId, DateTime newDate)
         {
+            RequireTask(RecordAction.Edit, taskId);
             var task = await _context.TodoItems.FindAsync(taskId);
             if (task != null)
             {

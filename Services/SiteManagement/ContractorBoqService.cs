@@ -1,10 +1,9 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Models.SiteManagement;
+using SimpleAccountingAppNew.Services.Navigation;
+using SimpleAccountingAppNew.Services.Plan4.Modules;
+using SimpleAccountingAppNew.Services.Plan4.Persistence;
 
 namespace SimpleAccountingAppNew.Services.SiteManagement
 {
@@ -468,9 +467,10 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
 
         /// <summary>
         /// عكس مستخلص معتمد بإشعار دائن كامل القيمة
-        /// الإجمالية وعكس احتجازه — لا تعديل ولا حذف
-        /// للأصل. يُعكس الأحدث أولًا حتى لا تنكسر سلسلة
-        /// السابق التراكمية.
+        /// الإجمالية وعكس احتجازه بسقف المحتجَز الباقي — لا
+        /// تعديل ولا حذف للأصل. يُعكس الأحدث أولًا حتى لا
+        /// تنكسر سلسلة السابق التراكمية، ويُمنع إن بقي سداد
+        /// مربوط به أو فوق المستحق الآن بعده.
         /// </summary>
         public async Task<ContractorCertificateInvoice> ReverseAsync(
             int certificateId, BoqActor actor, string reason)
@@ -511,6 +511,53 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     "لهذا المستخلص إشعار دائن صادر أصلًا؛ " +
                     "لا عكس مكررًا.");
 
+            // حارس العكس بعد سداد/إفراج (موجة مقارنة
+            // 2026-12-26 §10): سداد مربوط بهذا المستخلص
+            // بعينه يمنع العكس حتى يُعكس الربط أولًا بسبب
+            // مكتوب، وسداد على مستوى الاتفاق يمنعه إن صار
+            // المربوط فوق المستحق الآن بعد العكس — وإلا صار
+            // «المتبقي الآن» سالبًا بلا قرار موثق. الدفعة
+            // المقدمة لا تمنع: استردادها ينعكس مع المستخلص
+            // ويعود متبقيها كما كان.
+            var allocations = await _context
+                .CertificatePaymentAllocations
+                .Where(a => a.AgreementId == agreement.Id)
+                .ToListAsync();
+            decimal allocatedToCertificate = allocations
+                .Where(a => a.CertificateId == certificate.Id
+                    && BucketKind(a)
+                        == CertificatePaymentAllocationKinds
+                            .CertificatePayment)
+                .Sum(a => a.Amount);
+            if (allocatedToCertificate > 0m)
+                throw new ContractorBoqException(
+                    $"على هذا المستخلص سداد مربوط " +
+                    $"({allocatedToCertificate:N2} ج.م)؛ اعكس ربط " +
+                    "الدفعة أولًا بسبب مكتوب ثم اعكس المستخلص، " +
+                    "حتى لا يبقى سداد معلّق على مستحق ملغي.");
+            var summaryBefore =
+                await GetAgreementSummaryAsync(agreement.Id);
+            decimal allocatedTotal = allocations
+                .Where(a => BucketKind(a)
+                    == CertificatePaymentAllocationKinds
+                        .CertificatePayment)
+                .Sum(a => a.Amount);
+            // المستحق الآن بعد العكس: ينقص بصافي المستخلص،
+            // وبما أُفرج من احتجازه فوق المحتجَز الباقي إن وجد
+            decimal releasedExcess = Math.Max(0m,
+                certificate.RetentionAmount
+                - Math.Max(0m, summaryBefore.RetentionHeldAmount));
+            decimal payableAfterReversal =
+                summaryBefore.PayableNowBeforePayments
+                - certificate.NetPayableAmount - releasedExcess;
+            if (allocatedTotal > payableAfterReversal)
+                throw new ContractorBoqException(
+                    $"السداد المربوط بالاتفاق ({allocatedTotal:N2} ج.م) " +
+                    $"يتجاوز المستحق الآن بعد عكس هذا المستخلص " +
+                    $"({payableAfterReversal:N2} ج.م)؛ اعكس ربط " +
+                    "الدفعة الزائدة أولًا بسبب مكتوب ثم اعكس " +
+                    "المستخلص.");
+
             var creditNote = new ContractorCertificateInvoice
             {
                 CertificateId = certificate.Id,
@@ -531,14 +578,27 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             };
             _context.ContractorCertificateInvoices.Add(creditNote);
 
-            if (certificate.RetentionAmount > 0m)
+            // عكس الاحتجاز بسقف المحتجَز الباقي فعلًا: ما
+            // أُفرج عنه قبل العكس لا يُعكس ثانية فيصير
+            // المحتجَز سالبًا ويتضخم «المستحق الآن»؛ الفائض
+            // المفرج مبلغ مسترد من المقاول يظهر في نقص
+            // المستحق الآن (أعلاه) وفي متبقيه بعد السداد.
+            decimal retentionReversal = Math.Min(
+                certificate.RetentionAmount,
+                Math.Max(0m, summaryBefore.RetentionHeldAmount));
+            if (retentionReversal > 0m)
                 _context.RetentionEvents.Add(new RetentionEvent
                 {
                     AgreementId = agreement.Id,
                     CertificateId = certificate.Id,
                     Kind = RetentionEventKinds.WithholdingReversed,
-                    Amount = -certificate.RetentionAmount,
-                    Reason = reason.Trim(),
+                    Amount = -retentionReversal,
+                    Reason = releasedExcess > 0m
+                        ? reason.Trim() +
+                          $" (عكس احتجاز بسقف الباقي؛ " +
+                          $"{releasedExcess:N2} ج.م كانت مفرجة " +
+                          "قبل العكس وتُسترد من المقاول)"
+                        : reason.Trim(),
                     ActorUserKey = actor.UserKey,
                     ActorUsername = actor.Username,
                     ActorRole = actor.Role?.ToString()
@@ -657,7 +717,10 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             var latest = approved
                 .OrderByDescending(c => c.Number)
                 .FirstOrDefault();
-            decimal payableNow = totalOwed - retentionHeld;
+            // محتجَز سالب (بيانات قبل حارس العكس بعد الإفراج)
+            // مبلغ مسترد لا مستحق إضافي: لا يضخّم المستحق الآن
+            decimal payableNow = totalOwed
+                - Math.Max(0m, retentionHeld);
             return new ContractorAgreementSummary(
                 agreementId,
                 boqLines.Sum(l => BoqCertificateLogic.RoundMoney(
@@ -682,21 +745,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         }
 
         /// <summary>ملخصات كل اتفاقات مقاول عبر المشاريع.</summary>
-        public async Task<IReadOnlyList<ContractorAgreementSummary>>
-            GetContractorSummariesAsync(int supplierOrContractorId)
-        {
-            var ids = await _context.ContractorAgreements
-                .Where(a => a.SupplierOrContractorId
-                    == supplierOrContractorId)
-                .Select(a => a.Id)
-                .ToListAsync();
-            var summaries = new List<ContractorAgreementSummary>();
-            foreach (int id in ids)
-                summaries.Add(await GetAgreementSummaryAsync(id));
-            return summaries;
-        }
-
-        // ---------- القوائم والتفاصيل وربط الدفعات ----------
+         // ---------- القوائم والتفاصيل وربط الدفعات ----------
 
         /// <summary>اتفاقات مشروع بملخصاتها لتبويب المستخلصات.</summary>
         public async Task<IReadOnlyList<BoqAgreementListItem>>
@@ -1144,7 +1193,13 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 .Where(c => c.AgreementId == agreementId)
                 .Select(c => (int?)c.Number)
                 .ToListAsync();
-            return numbers.DefaultIfEmpty(0).Max()!.Value + 1;
+            int floor =
+                numbers.DefaultIfEmpty(0).Max()!.Value + 1;
+            return checked((int)
+                await NumberSequenceAllocator.ReserveAsync(
+                    _context, 0,
+                    $"legacy:progress-certificate:agreement:{agreementId}",
+                    0, floor));
         }
 
         private async Task<decimal> RetentionHeldAsync(int agreementId)
@@ -1251,8 +1306,18 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         private async Task ValidateChangeOrderSourceAsync(
             int projectId, BoqLineInput input)
         {
+            // ربط أمر التغيير لأمر التغيير وحده: بند عقد
+            // أصلي أو حصر CAD يحمل ChangeOrderId تسمية
+            // كاذبة تخلط مصدرين، فيُرفض ولا يُحذف صامتًا.
             if (input.SourceKind != BoqLineSources.ChangeOrder)
+            {
+                if (input.ChangeOrderId.HasValue)
+                    throw new ContractorBoqException(
+                        "ربط أمر التغيير لبند مصدره أمر تغيير "
+                        + "معتمد فقط؛ بند العقد الأصلي أو حصر "
+                        + "CAD لا يحمل أمر تغيير.");
                 return;
+            }
             if (!input.ChangeOrderId.HasValue)
                 throw new ContractorBoqException(
                     "سطر مصدره أمر تغيير يتطلب ربطه بأمر التغيير المعتمد.");
@@ -1308,6 +1373,12 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 && permission == AppPermission.ApproveCertificates)
                 throw new PermissionDeniedException(permission,
                     PermissionService.DeniedMessage(null, permission));
+            // خطة 4 مهمة 39: اتفاق/مستخلص المقاول سجل
+            // مديول المواقع بسياسة صلاحية السجل.
+            RecordAccessGate.RequireForActor(
+                ShellRoutes.Sites, "contractor-boq", "record",
+                permission, actor.UserKey, actor.Username,
+                actor.Role);
         }
 
         private static void ValidateAgreementInput(
@@ -1351,6 +1422,16 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             if (!BoqLineSources.All.Contains(input.SourceKind))
                 throw new ContractorBoqException(
                     "مصدر سطر جدول الكميات غير معروف.");
+            // مصدر «حصر CAD» ادعاء أثر لا تسمية حرة: لا
+            // يُقبل إلا بأثر سعر مكتوب (مفتاح دفتر الأسعار
+            // والرسم المضبوط كما يبنيه CadBoqDraftLink)،
+            // فلا يُوسم بند يدوي CAD بلا مصدر قابل للتتبع.
+            if (input.SourceKind == BoqLineSources.Cad
+                && string.IsNullOrWhiteSpace(input.PriceSource))
+                throw new ContractorBoqException(
+                    "بند مصدره حصر CAD يتطلب مصدر سعر مكتوبًا "
+                    + "(مفتاح دفتر الأسعار والرسم المضبوط)؛ "
+                    + "احفظه من صفحة حصر CAD أو غيّر مصدره.");
         }
 
         private static void ValidateCertificateInput(

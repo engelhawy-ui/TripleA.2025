@@ -1,16 +1,15 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.Globalization;
 using System.IO;
-using System.Linq;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using Microsoft.Win32;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.Export;
+using SimpleAccountingAppNew.Services.Plan4.Drawings;
+using SimpleAccountingAppNew.Views.Ui;
 
 namespace SimpleAccountingAppNew
 {
@@ -202,14 +201,13 @@ namespace SimpleAccountingAppNew
             catch (Exception ex)
             {
                 App.LogException(ex, "PriceBookLastInvoice");
-                MessageBox.Show($"تعذر قراءة آخر فاتورة مطابقة:\n{ex.Message}",
-                    "دفتر الأسعار", MessageBoxButton.OK, MessageBoxImage.Warning);
+                ArabicError.Show(Window.GetWindow(this), "قراءة آخر فاتورة مطابقة لدفتر الأسعار", ex, "دفتر الأسعار");
                 return;
             }
 
             if (suggestion == null)
             {
-                MessageBox.Show(
+                AppDialogs.Show(
                     $"لا توجد فاتورة شراء مطابقة لبند «{bookItem.NameAr}» بوحدة متوافقة " +
                     "بسعر مختلف عن سعر الدفتر الحالي، فلا اقتراح تحديث.",
                     "دفتر الأسعار", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -232,13 +230,13 @@ namespace SimpleAccountingAppNew
             {
                 RefreshPriceGrid();
                 if (_recCalcResult != null) RecCalcIsCurrent();
-                MessageBox.Show(
+                AppDialogs.Show(
                     $"تم تحديث سعر «{suggestion.NameAr}» إلى {suggestion.InvoicePrice:N2} ج/{unit} من آخر فاتورة مطابقة.",
                     "دفتر الأسعار", MessageBoxButton.OK, MessageBoxImage.Information);
             }
             else
             {
-                MessageBox.Show(
+                AppDialogs.Show(
                     "لم يُحفظ تحديث دفتر الأسعار. تحقق من صلاحية التعديل ومن إمكانية الكتابة في مجلد بيانات البرنامج، ثم أعد المحاولة.",
                     "دفتر الأسعار", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
@@ -261,7 +259,7 @@ namespace SimpleAccountingAppNew
             // نفس منطق الامتداد: DXF فقط للتعرف، وDWG يُوجَّه للحفظ بصيغة DXF
             if (string.Equals(Path.GetExtension(_recFilePath), ".dwg", StringComparison.OrdinalIgnoreCase))
             {
-                MessageBox.Show("التعرف العميق يعمل على DXF. افتح ملف DWG في AutoCAD واحفظه بصيغة DXF " +
+                AppDialogs.Show("التعرف العميق يعمل على DXF. افتح ملف DWG في AutoCAD واحفظه بصيغة DXF " +
                                 "(Save As → DXF) ثم اختر ملف DXF هنا.",
                     "ملف DWG", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
@@ -283,12 +281,12 @@ namespace SimpleAccountingAppNew
         {
             if (string.IsNullOrEmpty(_recFilePath) || !File.Exists(_recFilePath))
             {
-                MessageBox.Show("اختر ملف DXF أولاً.", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppDialogs.Show("اختر ملف DXF أولاً.", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
             if (!string.Equals(Path.GetExtension(_recFilePath), ".dxf", StringComparison.OrdinalIgnoreCase))
             {
-                MessageBox.Show("التعرف العميق يعمل على DXF. افتح ملف DWG في AutoCAD واحفظه بصيغة DXF " +
+                AppDialogs.Show("التعرف العميق يعمل على DXF. افتح ملف DWG في AutoCAD واحفظه بصيغة DXF " +
                                 "(Save As → DXF) ثم اختر ملف DXF هنا.",
                     "ملف غير مدعوم", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
@@ -320,8 +318,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في تحليل الرسم:\n{ex.Message}", "خطأ",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(Window.GetWindow(this), "تحليل الرسم", ex);
             }
         }
 
@@ -389,7 +386,7 @@ namespace SimpleAccountingAppNew
         {
             if (_recognition == null)
             {
-                MessageBox.Show("حلّل رسماً أولاً.", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppDialogs.Show("حلّل رسماً أولاً.", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
             try
@@ -415,14 +412,30 @@ namespace SimpleAccountingAppNew
                 dgRecLines.ItemsSource = _recCalcResult.Lines;
                 txtStatus.Text = $"حُسبت {_recCalcResult.Lines.Count} بنود بإجمالي " +
                                  $"{_recCalcResult.Lines.Sum(l => l.Total):N2} ج بآخر الأسعار المحفوظة.";
+                // مهمة 43: جاهزية مسودة BOQ من الحصر نفسه مربوطة
+                // بدفتر الأسعار بمفتاح كل سطر؛ عرض فقط بلا حفظ،
+                // والحفظ باتفاق مقاول بمساره القائم بعد مراجعة
+                // الرسم المضبوط الإصدار.
+                var boqDrafts = CadBoqDraftLink.Build(
+                    _recCalcResult.Lines, PriceBook.GetAll(), null);
+                txtStatus.Text +=
+                    $" مسودة BOQ: {boqDrafts.Drafts.Count} بندًا " +
+                    $"بإجمالي {boqDrafts.DraftsTotal:N2} ج" +
+                    (boqDrafts.SkippedCodes.Count == 0
+                        ? ""
+                        : $"، تُخطي {boqDrafts.SkippedCodes.Count}") +
+                    (boqDrafts.Issues.Count == 0
+                        ? "."
+                        : $"، ملاحظات ربط {boqDrafts.Issues.Count} " +
+                          "(منها غياب رسم مضبوط الإصدار).");
             }
             catch (FormatException ex)
             {
-                MessageBox.Show(ex.Message, "بيانات غير صحيحة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppDialogs.Show(ex.Message, "بيانات غير صحيحة", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ في الحساب: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(Window.GetWindow(this), "حساب الكميات", ex);
             }
         }
 
@@ -432,7 +445,7 @@ namespace SimpleAccountingAppNew
             SyncRecognitionFromGrids();
             if (!RecCalcIsCurrent() || _recCalcResult!.Lines.Count == 0)
             {
-                MessageBox.Show("احسب الكميات أولاً — لا توجد نتيجة حساب مطابقة للمدخلات الحالية.",
+                AppDialogs.Show("احسب الكميات أولاً — لا توجد نتيجة حساب مطابقة للمدخلات الحالية.",
                     "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
@@ -443,12 +456,12 @@ namespace SimpleAccountingAppNew
         {
             if (_recognition == null)
             {
-                MessageBox.Show("حلّل رسماً أولاً.", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppDialogs.Show("حلّل رسماً أولاً.", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
             SyncRecognitionFromGrids();
             string path = CadRecognitionService.SaveSession(_recognition);
-            MessageBox.Show($"حُفظت جلسة التعرف:\n{path}\nستُعرض عند اختيار نفس الرسم مرة أخرى.",
+            AppDialogs.Show($"حُفظت جلسة التعرف:\n{path}\nستُعرض عند اختيار نفس الرسم مرة أخرى.",
                 "حفظ الجلسة", MessageBoxButton.OK, MessageBoxImage.Information);
         }
 
@@ -456,7 +469,7 @@ namespace SimpleAccountingAppNew
         {
             if (_recognition == null)
             {
-                MessageBox.Show("حلّل رسماً أولاً.", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppDialogs.Show("حلّل رسماً أولاً.", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
             SyncRecognitionFromGrids();
@@ -499,46 +512,10 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ أثناء التصدير: {ex.Message}", "خطأ",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(Window.GetWindow(this), "تصدير جداول الكميات", ex);
             }
         }
 
-        /// <summary>
-        /// اسم ورقة Excel صالح وفريد: يستبدل الرموز الممنوعة (\ / ? * [ ] :)
-        /// ورموز التحكم بمسافة، يقصّ إلى 31 حرفاً كحد أقصى، وعند تكرار الاسم
-        /// (جدولان مكتشفان من نفس النوع مثلاً) يضيف لاحقة رقمية « (2)» مع
-        /// تقصير الأساس حتى لا يتجاوز الحد. المقارنة بلا حساسية لحالة الأحرف
-        /// كما في Excel، و«History» اسم محجوز فيه.
-        /// </summary>
-        internal static string UniqueExcelSheetName(string? name, HashSet<string> usedNames)
-        {
-            var sb = new StringBuilder();
-            foreach (char ch in name ?? "")
-                sb.Append(ch is '\\' or '/' or '?' or '*' or '[' or ']' or ':'
-                          || char.IsControl(ch) ? ' ' : ch);
-            string baseName = sb.ToString().Trim().Trim('\'').Trim();
-            if (baseName.Length > 31)
-                baseName = baseName[..31].TrimEnd().TrimEnd('\'').TrimEnd();
-            // لا نترك نصف زوج Unicode معلّقاً بعد القص
-            if (baseName.Length > 0 && char.IsHighSurrogate(baseName[^1]))
-                baseName = baseName[..^1].TrimEnd();
-            if (baseName.Length == 0) baseName = "ورقة";
-
-            string candidate = baseName;
-            for (int i = 2; usedNames.Contains(candidate)
-                            || string.Equals(candidate, "History", StringComparison.OrdinalIgnoreCase); i++)
-            {
-                string suffix = $" ({i})";
-                int keep = Math.Min(baseName.Length, 31 - suffix.Length);
-                string head = baseName[..keep].TrimEnd();
-                if (head.Length > 0 && char.IsHighSurrogate(head[^1]))
-                    head = head[..^1].TrimEnd();
-                candidate = head + suffix;
-            }
-            usedNames.Add(candidate);
-            return candidate;
-        }
     }
     /// <summary>
     /// بناء مستند تعرف الرسم لنواة التصدير الموحدة: قسم لكل جدول بورقة

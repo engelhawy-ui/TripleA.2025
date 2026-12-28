@@ -1,10 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models.SiteManagement;
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using System.Text;
-using System.Threading.Tasks;
+using SimpleAccountingAppNew.Services.Navigation;
+using SimpleAccountingAppNew.Services.Plan4.Modules;
 
 namespace SimpleAccountingAppNew.Services.SiteManagement
 {
@@ -42,6 +40,12 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             MaterialReservation reservation,
             MaterialReservationPayment? initialPayment = null)
         {
+            // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل الكتابة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Sites, "material-reservation",
+                (reservation.Id).ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                RecordAction.Create);
             if (reservation.ReservedQuantity <= 0)
                 throw new Exception("كمية الحجز يجب أن تكون أكبر من صفر");
             if (reservation.UnitPrice < 0)
@@ -80,6 +84,12 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         public async Task<MaterialReservationPayment> AddPaymentAsync(
             MaterialReservationPayment payment)
         {
+            // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل الكتابة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Sites, "material-reservation",
+                (payment.Id).ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                RecordAction.Create);
             if (payment.Amount <= 0)
                 throw new Exception("مبلغ دفعة الحجز يجب أن يكون أكبر من صفر");
             if (!string.IsNullOrWhiteSpace(payment.ClientOperationId))
@@ -99,6 +109,12 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
 
         public async Task<MaterialReservationBalance> GetBalanceAsync(int reservationId)
         {
+            // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل القراءة الحساسة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Sites, "material-reservation",
+                (reservationId).ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                RecordAction.View);
             var r = await _context.MaterialReservations
                 .Include(x => x.Supplier).Include(x => x.Payments)
                 .Include(x => x.Movements)
@@ -109,6 +125,12 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
 
         public async Task<List<MaterialReservationBalance>> GetProjectBalancesAsync(int projectId)
         {
+            // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل القراءة الحساسة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Sites, "material-reservation",
+                (projectId).ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                RecordAction.View);
             var rows = await _context.MaterialReservations
                 .Include(x => x.Supplier).Include(x => x.Payments)
                 .Include(x => x.Movements)
@@ -135,8 +157,8 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 .Sum(p => p.Amount);
             var executedValue = r.Movements
                 .Where(m => m.Type == MaterialMovementType.Consumption)
-                .Sum(m => Math.Round(m.Quantity * m.UnitPrice, 2));
-            var value = Math.Round(r.ReservedQuantity * r.UnitPrice, 2);
+                .Sum(m => Math.Round(m.Quantity * m.UnitPrice, 2, MidpointRounding.AwayFromZero));
+            var value = Math.Round(r.ReservedQuantity * r.UnitPrice, 2, MidpointRounding.AwayFromZero);
             return new MaterialReservationBalance(
                 r.Id, r.MaterialName, r.Unit, r.Supplier?.Name ?? "",
                 r.ReservedQuantity,
@@ -162,6 +184,12 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             bool allowOverSiteStock = false, string? clientOperationId = null,
             SiteExpensePaidBy? paidBy = null)
         {
+            // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل الكتابة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Sites, "material-reservation",
+                (reservationId).ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                RecordAction.Edit);
             var existing = await ExistingMovementAsync(clientOperationId);
             if (existing != null) return existing;
             var reservation = await LoadReservationAsync(reservationId);
@@ -173,7 +201,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             var stage = await ValidateStageAsync(reservation, stageId);
             var price = unitPrice ?? reservation.UnitPrice;
             if (price < 0) throw new Exception("سعر التنفيذ لا يكون سالبًا");
-            var amount = Math.Round(quantity * price, 2);
+            var amount = Math.Round(quantity * price, 2, MidpointRounding.AwayFromZero);
             if (amount <= 0)
                 throw new Exception("قيمة المنفذ يجب أن تكون أكبر من صفر لاحتساب التكلفة والأتعاب");
 
@@ -252,6 +280,12 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             string? receiptPhotoPath, string? notes, bool allowOver,
             string? clientOperationId)
         {
+            // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل الكتابة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Sites, "material-reservation",
+                (reservationId).ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                RecordAction.Edit);
             var existing = await ExistingMovementAsync(clientOperationId);
             if (existing != null) return existing;
             ValidateQuantity(quantity);
@@ -283,6 +317,12 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
 
         public async Task<string> BuildProjectReportAsync(int projectId)
         {
+            // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل القراءة الحساسة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Sites, "material-reservation",
+                (projectId).ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                RecordAction.View);
             var project = await _context.SiteProjects.Include(p => p.Client)
                 .FirstOrDefaultAsync(p => p.Id == projectId)
                 ?? throw new Exception("المشروع غير موجود");

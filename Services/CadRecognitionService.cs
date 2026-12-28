@@ -1,8 +1,5 @@
-using System;
-using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
-using System.Linq;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using netDxf;
@@ -1268,7 +1265,8 @@ namespace SimpleAccountingAppNew.Services
                 res.Lines.Add(new QuantityCalculatorService.EstimateLine
                 {
                     Description = desc, Unit = unit,
-                    Quantity = Math.Round(qty, 2), UnitPrice = inp.Price(priceKey)
+                    Quantity = Math.Round(qty, 2), UnitPrice = inp.Price(priceKey),
+                    PriceKey = priceKey
                 });
             }
 
@@ -1386,8 +1384,7 @@ namespace SimpleAccountingAppNew.Services
         // ============================================================
         // حفظ تصنيف الطبقات وجلسة التعرف
         // ============================================================
-        private static string DataDir => Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppProfile.LocalRootName);
+        private static string DataDir => AppProfile.LocalRoot;
 
         public static Dictionary<string, CadCategory> LoadLayerMapping(string? path = null)
         {

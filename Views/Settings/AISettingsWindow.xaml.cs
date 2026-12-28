@@ -1,11 +1,10 @@
-using System;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using System.Threading.Tasks;
 using System.Windows;
 using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Views.Ui;
 
 namespace SimpleAccountingAppNew.Views.Settings
 {
@@ -90,7 +89,7 @@ namespace SimpleAccountingAppNew.Views.Settings
             
             if (string.IsNullOrWhiteSpace(apiKey))
             {
-                MessageBox.Show("الرجاء إدخال مفتاح API صحيح", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppDialogs.Show("الرجاء إدخال مفتاح API صحيح", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return false;
             }
 
@@ -110,7 +109,7 @@ namespace SimpleAccountingAppNew.Views.Settings
                 key.SetValue(Key, encrypted);
                 key.Close();
                 
-                MessageBox.Show("تم حفظ المفتاح بنجاح!", "تم", MessageBoxButton.OK, MessageBoxImage.Information);
+                AppDialogs.Show("تم حفظ المفتاح بنجاح!", "تم", MessageBoxButton.OK, MessageBoxImage.Information);
                 ResetTrackedDirty();
                 return true;
             }
@@ -137,7 +136,7 @@ namespace SimpleAccountingAppNew.Views.Settings
             
             if (string.IsNullOrWhiteSpace(apiKey))
             {
-                MessageBox.Show("الرجاء إدخال مفتاح API أولاً", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppDialogs.Show("الرجاء إدخال مفتاح API أولاً", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
@@ -206,7 +205,7 @@ namespace SimpleAccountingAppNew.Views.Settings
                             if (genResponse.IsSuccessStatusCode)
                             {
                                 success = true;
-                                MessageBox.Show($"✅ المفتاح صحيح ويعمل بشكل جيد!\n\nالنموذج المستخدم: {model}\nيمكنك الآن استخدام المساعد الذكي.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                                AppDialogs.Show($"✅ المفتاح صحيح ويعمل بشكل جيد!\n\nالنموذج المستخدم: {model}\nيمكنك الآن استخدام المساعد الذكي.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
                                 break;
                             }
                             else
@@ -234,12 +233,12 @@ namespace SimpleAccountingAppNew.Views.Settings
                     
                     if (!success)
                     {
-                        MessageBox.Show($"المفتاح يعمل مع Models لكنه فشل مع جميع النماذج:\n{lastError}", "فشل جزئي", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        AppDialogs.Show($"المفتاح يعمل مع Models لكنه فشل مع جميع النماذج:\n{lastError}", "فشل جزئي", MessageBoxButton.OK, MessageBoxImage.Warning);
                     }
                 }
                 else
                 {
-                    MessageBox.Show(
+                    AppDialogs.Show(
                         $"تعذّر الاتصال بخدمة المساعد الذكي (خطأ {(int)response.StatusCode}). " +
                         "تأكد من الاتصال بالإنترنت وصحة المفتاح ثم أعد المحاولة.",
                         "فشل", MessageBoxButton.OK, MessageBoxImage.Error);
@@ -247,7 +246,7 @@ namespace SimpleAccountingAppNew.Views.Settings
             }
             catch (TaskCanceledException)
             {
-                MessageBox.Show("انتهت مهلة الاتصال (Timeout). قد يكون الخادم مشغولاً أو بطيء. حاول مرة أخرى.", "انتهت المهلة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppDialogs.Show("انتهت مهلة الاتصال (Timeout). قد يكون الخادم مشغولاً أو بطيء. حاول مرة أخرى.", "انتهت المهلة", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
             catch (Exception ex)
             {

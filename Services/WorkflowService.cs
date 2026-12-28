@@ -1,9 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models.Workflow;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading.Tasks;
+using SimpleAccountingAppNew.Services.Navigation;
+using SimpleAccountingAppNew.Services.Plan4.Modules;
 
 namespace SimpleAccountingAppNew.Services
 {
@@ -20,6 +18,12 @@ namespace SimpleAccountingAppNew.Services
 
         public async Task<List<Workflow>> GetAllWorkflowsAsync()
         {
+            // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل القراءة الحساسة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Workflow, "workflow",
+                (0).ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                RecordAction.View);
             var workflows = await _context.Workflows
                 .AsNoTracking()
                 .Include(w => w.Client)
@@ -41,20 +45,14 @@ namespace SimpleAccountingAppNew.Services
             return workflows;
         }
 
-        public async Task<List<Workflow>> GetActiveWorkflowsAsync()
-        {
-            return await _context.Workflows
-                .Include(w => w.Client)
-                .Include(w => w.WorkflowType)
-                .Include(w => w.AssignedEngineer)
-                .Include(w => w.CurrentStep)
-                .Where(w => w.Status == "نشطة")
-                .OrderByDescending(w => w.CreatedAt)
-                .ToListAsync();
-        }
-
         public async Task<Workflow?> GetWorkflowByIdAsync(int id)
         {
+            // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل القراءة الحساسة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Workflow, "workflow",
+                (id).ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                RecordAction.View);
             return await _context.Workflows
                 .Include(w => w.Client)
                 .Include(w => w.WorkflowType)
@@ -71,41 +69,14 @@ namespace SimpleAccountingAppNew.Services
                 .FirstOrDefaultAsync(w => w.Id == id);
         }
 
-        public async Task CancelWorkflowAsync(int workflowId, string reason)
-        {
-            var workflow = await _context.Workflows
-                .Include(w => w.Steps)
-                .Include(w => w.Movements)
-                .Include(w => w.History)
-                .Include(w => w.Attachments)
-                .FirstOrDefaultAsync(w => w.Id == workflowId);
-
-            if (workflow == null)
-                throw new Exception("المعاملة غير موجودة");
-
-            // التحقق من وجود حركات أو بيانات
-            var hasMovements = workflow.Movements.Any();
-            var hasHistory = workflow.History.Any();
-            var hasAttachments = workflow.Attachments.Any();
-            var hasStartedSteps = workflow.Steps.Any(s => s.StartDate.HasValue);
-
-            if (hasMovements || hasHistory || hasAttachments || hasStartedSteps)
-            {
-                // إلغاء ناعم مع رسالة واضحة
-                workflow.Status = "ملغاة";
-                await AddHistoryAsync(workflowId, null, "إلغاء معاملة", $"تم إلغاء المعاملة: {reason}", null);
-                await _context.SaveChangesAsync();
-            }
-            else
-            {
-                // يمكن الحذف الفعلي فقط إذا لم يكن هناك أي بيانات
-                _context.Workflows.Remove(workflow);
-                await _context.SaveChangesAsync();
-            }
-        }
-
         public async Task CancelStepAsync(int stepId, string reason)
         {
+            // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل الكتابة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Workflow, "workflow",
+                (stepId).ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                RecordAction.Edit);
             var step = await _context.WorkflowSteps
                 .Include(s => s.Workflow)
                 .Include(s => s.Movements)
@@ -148,6 +119,12 @@ namespace SimpleAccountingAppNew.Services
 
         public async Task<Workflow> CreateWorkflowAsync(Workflow workflow)
         {
+            // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل الكتابة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Workflow, "workflow",
+                (workflow.Id).ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                RecordAction.Create);
             // نسخ القالب إلى المعاملة
             var template = await _context.WorkflowTemplates
                 .Include(t => t.Stages)
@@ -207,14 +184,14 @@ namespace SimpleAccountingAppNew.Services
             return workflow;
         }
 
-        public async Task UpdateWorkflowAsync(Workflow workflow)
-        {
-            _context.Workflows.Update(workflow);
-            await _context.SaveChangesAsync();
-        }
-
         public async Task UpdateStepStatusAsync(int stepId, string status, string? notes = null)
         {
+            // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل الكتابة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Workflow, "workflow",
+                (stepId).ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                RecordAction.Edit);
             // التحقق من صحة الحالة
             var validStatuses = new[] { "لم تبدأ", "قيد التنفيذ", "تم التقديم", "قيد المراجعة", "مطلوب استيفاء", "مكتملة", "متوقفة", "ملغاة", "متخطاة" };
             if (!validStatuses.Contains(status))
@@ -288,6 +265,12 @@ namespace SimpleAccountingAppNew.Services
 
         public async Task CloseWorkflowAsync(int workflowId, string reason)
         {
+            // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل الكتابة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Workflow, "workflow",
+                (workflowId).ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                RecordAction.Edit);
             var workflow = await _context.Workflows.FindAsync(workflowId);
             if (workflow == null)
                 throw new Exception("المعاملة غير موجودة");
@@ -302,6 +285,12 @@ namespace SimpleAccountingAppNew.Services
 
         public async Task ReopenWorkflowAsync(int workflowId, string reason)
         {
+            // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل الكتابة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Workflow, "workflow",
+                (workflowId).ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                RecordAction.Edit);
             var workflow = await _context.Workflows.FindAsync(workflowId);
             if (workflow == null)
                 throw new Exception("المعاملة غير موجودة");
@@ -316,6 +305,12 @@ namespace SimpleAccountingAppNew.Services
 
         public async Task AddHistoryAsync(int workflowId, int? stepId, string action, string description, int? userId)
         {
+            // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل الكتابة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Workflow, "workflow",
+                (workflowId).ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                RecordAction.Create);
             var history = new WorkflowHistory
             {
                 WorkflowId = workflowId,
@@ -332,6 +327,12 @@ namespace SimpleAccountingAppNew.Services
 
         public async Task AddAttachmentAsync(int workflowId, int? stepId, string fileName, string filePath)
         {
+            // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل الكتابة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Workflow, "workflow",
+                (workflowId).ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                RecordAction.Create);
             var attachment = new WorkflowAttachment
             {
                 WorkflowId = workflowId,
@@ -345,27 +346,14 @@ namespace SimpleAccountingAppNew.Services
             await _context.SaveChangesAsync();
         }
 
-        public async Task<List<WorkflowHistory>> GetWorkflowHistoryAsync(int workflowId)
-        {
-            return await _context.WorkflowHistory
-                .Include(h => h.User)
-                .Include(h => h.Step)
-                .Where(h => h.WorkflowId == workflowId)
-                .OrderByDescending(h => h.CreatedAt)
-                .ToListAsync();
-        }
-
-        public async Task<List<WorkflowAttachment>> GetWorkflowAttachmentsAsync(int workflowId)
-        {
-            return await _context.WorkflowAttachments
-                .Include(a => a.Step)
-                .Where(a => a.WorkflowId == workflowId)
-                .OrderByDescending(a => a.CreatedAt)
-                .ToListAsync();
-        }
-
         public async Task DeleteStageAsync(int stageId)
         {
+            // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل الكتابة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Workflow, "workflow",
+                (stageId).ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                RecordAction.Delete);
             var stage = await _context.WorkflowStages
                 .Include(s => s.Steps)
                 .FirstOrDefaultAsync(s => s.Id == stageId);

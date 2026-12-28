@@ -1,13 +1,11 @@
-using System;
-using System.Collections.Generic;
 using System.ComponentModel;
 using System.Globalization;
-using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Views;
+using SimpleAccountingAppNew.Views.Ui;
 
 namespace SimpleAccountingAppNew
 {
@@ -18,7 +16,7 @@ namespace SimpleAccountingAppNew
     /// يدخله المستخدم. وتبويب حاسبة تسعير استرشادي لقطعة/مرحلة
     /// بكميات يدخلها المستخدم، بتنبيه صريح أنها ليست عرض سعر.
     /// </summary>
-    public partial class MaterialPricesPage : Page
+    public partial class MaterialPricesPage : ShellHostedPage
     {
         private readonly PriceBookService _priceBook = new();
         private List<PriceRow> _priceRows = new();
@@ -28,8 +26,6 @@ namespace SimpleAccountingAppNew
 
         public MaterialPricesPage()
         {
-            _hosting = new ReportsAdminContentBehavior(
-                this, content => Content = content);
             InitializeComponent();
             GuardPagePermissionOnLoad(AppPermission.ManageSettings);
             EnableDirtyTracking();
@@ -45,7 +41,7 @@ namespace SimpleAccountingAppNew
                 refreshOnActivate: RefreshOnActivate);
         }
 
-        public bool HasUnsavedChanges => TrackedDirty;
+        public override bool HasUnsavedChanges => TrackedDirty;
 
         public bool CanManageSettings =>
             PermissionService.CanManageSettingsCurrentUser();
@@ -337,7 +333,7 @@ namespace SimpleAccountingAppNew
                 Warn("البنود الأساسية لا تُحذف؛ صفّر سعرها إن لم تستخدمها.");
                 return;
             }
-            var answer = MessageBox.Show(
+            var answer = AppDialogs.Show(
                 $"حذف «{item.NameAr}» ({item.UnitAr}) من قائمة الخامات؟",
                 "أسعار الخامات", MessageBoxButton.YesNo,
                 MessageBoxImage.Question);
@@ -492,7 +488,7 @@ namespace SimpleAccountingAppNew
         private static string Money(decimal v) =>
             v.ToString("N2", CultureInfo.InvariantCulture);
 
-        private void Warn(string message) => MessageBox.Show(message,
+        private void Warn(string message) => AppDialogs.Show(message,
             "أسعار الخامات والتسعير الاسترشادي",
             MessageBoxButton.OK, MessageBoxImage.Warning);
     }

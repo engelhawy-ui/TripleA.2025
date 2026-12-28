@@ -1,10 +1,8 @@
-﻿using System;
-using System.Collections.Generic;
-using System.ComponentModel;
-using System.Linq;
+﻿using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Views.Ui;
 
 namespace SimpleAccountingAppNew
 {
@@ -122,7 +120,7 @@ namespace SimpleAccountingAppNew
             var errors = MonthlyDraftService.ValidateSelection(_rows);
             if (errors.Count > 0)
             {
-                MessageBox.Show(string.Join("\n", errors),
+                AppDialogs.Show(string.Join("\n", errors),
                     "لا يمكن الإدخال بعد", MessageBoxButton.OK,
                     MessageBoxImage.Warning);
                 return;

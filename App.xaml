@@ -11,153 +11,129 @@
                 <!-- رموز تصميم الـShell المشتركة (W1) -->
                 <ResourceDictionary Source="Styles/ShellStyles.xaml"/>
             </ResourceDictionary.MergedDictionaries>
-        <!-- تعريف الألوان الاحترافية -->
-        <SolidColorBrush x:Key="LightGrayBackground" Color="#F0F0F0"/>
-        <SolidColorBrush x:Key="PrimaryBackgroundColor" Color="#F8F8F8"/>
-        <SolidColorBrush x:Key="SecondaryBackgroundColor" Color="#FFFFFF"/>
-        <SolidColorBrush x:Key="AccentColor" Color="#007ACC"/>
-        <SolidColorBrush x:Key="DarkTextColor" Color="#333333"/>
-        <SolidColorBrush x:Key="LightTextColor" Color="#666666"/>
-        <SolidColorBrush x:Key="BorderColor" Color="#DDDDDD"/>
-        <SolidColorBrush x:Key="ButtonHoverColor" Color="#005C99"/>
-        <SolidColorBrush x:Key="ButtonPressColor" Color="#004C80"/>
-        <SolidColorBrush x:Key="SecondaryButtonColor" Color="#6C757D"/>
-        <SolidColorBrush x:Key="SecondaryButtonHoverColor" Color="#5A6268"/>
-        <SolidColorBrush x:Key="DangerButtonColor" Color="#DC3545"/>
-        <SolidColorBrush x:Key="DangerButtonHoverColor" Color="#C82333"/>
-        <SolidColorBrush x:Key="SuccessButtonColor" Color="#28A745"/>
-        <SolidColorBrush x:Key="SuccessButtonHoverColor" Color="#218838"/>
+        <!-- مفاتيح قديمة محفوظة كأسماء بديلة لرموز ShellStyles
+             الدلالية (DynamicResource فلا تتجمد ولا لون صلب هنا)؛
+             ThemeService يبدّلها مع اللوحة نفسها -->
+        <SolidColorBrush x:Key="LightGrayBackground" Color="{DynamicResource UiSurfaceAltBrushColor}"/>
+        <SolidColorBrush x:Key="PrimaryBackgroundColor" Color="{DynamicResource UiContentBackgroundBrushColor}"/>
+        <SolidColorBrush x:Key="SecondaryBackgroundColor" Color="{DynamicResource UiSurfaceBrushColor}"/>
+        <SolidColorBrush x:Key="AccentColor" Color="{DynamicResource UiPrimaryBrushColor}"/>
+        <SolidColorBrush x:Key="DarkTextColor" Color="{DynamicResource UiTextBrushColor}"/>
+        <SolidColorBrush x:Key="LightTextColor" Color="{DynamicResource UiTextSecondaryBrushColor}"/>
+        <SolidColorBrush x:Key="BorderColor" Color="{DynamicResource UiBorderBrushColor}"/>
+        <SolidColorBrush x:Key="ButtonHoverColor" Color="{DynamicResource UiPrimaryHoverBrushColor}"/>
+        <SolidColorBrush x:Key="ButtonPressColor" Color="{DynamicResource UiPrimaryPressedBrushColor}"/>
+        <SolidColorBrush x:Key="SecondaryButtonColor" Color="{DynamicResource UiNeutralButtonBrushColor}"/>
+        <SolidColorBrush x:Key="SecondaryButtonHoverColor" Color="{DynamicResource UiNeutralButtonHoverBrushColor}"/>
+        <SolidColorBrush x:Key="DangerButtonColor" Color="{DynamicResource UiDangerBrushColor}"/>
+        <SolidColorBrush x:Key="DangerButtonHoverColor" Color="{DynamicResource UiDangerHoverBrushColor}"/>
+        <SolidColorBrush x:Key="SuccessButtonColor" Color="{DynamicResource UiSuccessBrushColor}"/>
+        <SolidColorBrush x:Key="SuccessButtonHoverColor" Color="{DynamicResource UiSuccessHoverBrushColor}"/>
         <converters:ObjectToBooleanConverter x:Key="ObjectToBooleanConverter" />
         <converters:BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
         <converters:LosslessDecimalConverter x:Key="LosslessDecimalConverter" />
 
         <!-- أنماط عامة للأزرار -->
-        <Style x:Key="BaseButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="{StaticResource AccentColor}"/>
-            <Setter Property="Foreground" Value="White"/>
-            <Setter Property="BorderBrush" Value="{StaticResource AccentColor}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="12,6"/>
-            <Setter Property="MinHeight" Value="34"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-            <Setter Property="HorizontalContentAlignment" Value="Center"/>
-            <Setter Property="FontSize" Value="14"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="5">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}"/>
-                        </Border>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
+        <Style x:Key="BaseButtonStyle" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Background" Value="{DynamicResource UiPrimaryBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiOnColorBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiPrimaryBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/><Setter Property="Padding" Value="12,6"/>
+            <Setter Property="MinHeight" Value="38"/><Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/><Setter Property="FontSize" Value="14"/>
+            <Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Cursor" Value="Hand"/>
             <Style.Triggers>
-                <Trigger Property="IsEnabled" Value="False">
-                    <Setter Property="Opacity" Value="0.45"/>
-                    <Setter Property="Cursor" Value="Arrow"/>
-                </Trigger>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="{StaticResource ButtonHoverColor}"/>
-                    <Setter Property="BorderBrush" Value="{StaticResource ButtonHoverColor}"/>
-                </Trigger>
-                <Trigger Property="IsPressed" Value="True">
-                    <Setter Property="Background" Value="{StaticResource ButtonPressColor}"/>
-                    <Setter Property="BorderBrush" Value="{StaticResource ButtonPressColor}"/>
-                </Trigger>
+                <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource UiPrimaryHoverBrush}"/><Setter Property="BorderBrush" Value="{DynamicResource UiPrimaryHoverBrush}"/></Trigger>
+                <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="{DynamicResource UiPrimaryPressedBrush}"/><Setter Property="BorderBrush" Value="{DynamicResource UiPrimaryPressedBrush}"/></Trigger>
             </Style.Triggers>
         </Style>
 
         <Style x:Key="PrimaryButtonStyle" TargetType="Button" BasedOn="{StaticResource BaseButtonStyle}">
-            <Setter Property="Background" Value="{StaticResource AccentColor}"/>
-            <Setter Property="BorderBrush" Value="{StaticResource AccentColor}"/>
+            <Setter Property="Background" Value="{DynamicResource UiPrimaryBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiPrimaryBrush}"/>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="{StaticResource ButtonHoverColor}"/>
-                    <Setter Property="BorderBrush" Value="{StaticResource ButtonHoverColor}"/>
+                    <Setter Property="Background" Value="{DynamicResource UiPrimaryHoverBrush}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource UiPrimaryHoverBrush}"/>
                 </Trigger>
                 <Trigger Property="IsPressed" Value="True">
-                    <Setter Property="Background" Value="{StaticResource ButtonPressColor}"/>
-                    <Setter Property="BorderBrush" Value="{StaticResource ButtonPressColor}"/>
+                    <Setter Property="Background" Value="{DynamicResource UiPrimaryPressedBrush}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource UiPrimaryPressedBrush}"/>
                 </Trigger>
             </Style.Triggers>
         </Style>
 
         <Style x:Key="SecondaryButtonStyle" TargetType="Button" BasedOn="{StaticResource BaseButtonStyle}">
-            <Setter Property="Background" Value="{StaticResource SecondaryButtonColor}"/>
-            <Setter Property="BorderBrush" Value="{StaticResource SecondaryButtonColor}"/>
+            <Setter Property="Background" Value="{DynamicResource UiNeutralButtonBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiNeutralButtonBrush}"/>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="{StaticResource SecondaryButtonHoverColor}"/>
-                    <Setter Property="BorderBrush" Value="{StaticResource SecondaryButtonHoverColor}"/>
+                    <Setter Property="Background" Value="{DynamicResource UiNeutralButtonHoverBrush}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource UiNeutralButtonHoverBrush}"/>
                 </Trigger>
                 <Trigger Property="IsPressed" Value="True">
-                    <Setter Property="Background" Value="{StaticResource SecondaryButtonHoverColor}"/>
-                    <Setter Property="BorderBrush" Value="{StaticResource SecondaryButtonHoverColor}"/>
+                    <Setter Property="Background" Value="{DynamicResource UiNeutralButtonHoverBrush}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource UiNeutralButtonHoverBrush}"/>
                 </Trigger>
             </Style.Triggers>
         </Style>
 
         <Style x:Key="DangerButtonStyle" TargetType="Button" BasedOn="{StaticResource BaseButtonStyle}">
-            <Setter Property="Background" Value="{StaticResource DangerButtonColor}"/>
-            <Setter Property="BorderBrush" Value="{StaticResource DangerButtonColor}"/>
+            <Setter Property="Background" Value="{DynamicResource UiDangerBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiDangerBrush}"/>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="{StaticResource DangerButtonHoverColor}"/>
-                    <Setter Property="BorderBrush" Value="{StaticResource DangerButtonHoverColor}"/>
+                    <Setter Property="Background" Value="{DynamicResource UiDangerHoverBrush}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource UiDangerHoverBrush}"/>
                 </Trigger>
                 <Trigger Property="IsPressed" Value="True">
-                    <Setter Property="Background" Value="{StaticResource DangerButtonHoverColor}"/>
-                    <Setter Property="BorderBrush" Value="{StaticResource DangerButtonHoverColor}"/>
+                    <Setter Property="Background" Value="{DynamicResource UiDangerHoverBrush}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource UiDangerHoverBrush}"/>
                 </Trigger>
             </Style.Triggers>
         </Style>
 
         <Style x:Key="SuccessButtonStyle" TargetType="Button" BasedOn="{StaticResource BaseButtonStyle}">
-            <Setter Property="Background" Value="{StaticResource SuccessButtonColor}"/>
-            <Setter Property="BorderBrush" Value="{StaticResource SuccessButtonColor}"/>
+            <Setter Property="Background" Value="{DynamicResource UiSuccessBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiSuccessBrush}"/>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="{StaticResource SuccessButtonHoverColor}"/>
-                    <Setter Property="BorderBrush" Value="{StaticResource SuccessButtonHoverColor}"/>
+                    <Setter Property="Background" Value="{DynamicResource UiSuccessHoverBrush}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource UiSuccessHoverBrush}"/>
                 </Trigger>
                 <Trigger Property="IsPressed" Value="True">
-                    <Setter Property="Background" Value="{StaticResource SuccessButtonHoverColor}"/>
-                    <Setter Property="BorderBrush" Value="{StaticResource SuccessButtonHoverColor}"/>
+                    <Setter Property="Background" Value="{DynamicResource UiSuccessHoverBrush}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource UiSuccessHoverBrush}"/>
                 </Trigger>
             </Style.Triggers>
         </Style>
 
         <Style x:Key="WarningButtonStyle" TargetType="Button" BasedOn="{StaticResource BaseButtonStyle}">
-            <Setter Property="Background" Value="#F59E0B"/>
-            <Setter Property="BorderBrush" Value="#F59E0B"/>
+            <Setter Property="Background" Value="{DynamicResource UiWarningBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiWarningBrush}"/>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#D97706"/>
-                    <Setter Property="BorderBrush" Value="#D97706"/>
+                    <Setter Property="Background" Value="{DynamicResource UiWarningHoverBrush}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource UiWarningHoverBrush}"/>
                 </Trigger>
                 <Trigger Property="IsPressed" Value="True">
-                    <Setter Property="Background" Value="#D97706"/>
-                    <Setter Property="BorderBrush" Value="#D97706"/>
+                    <Setter Property="Background" Value="{DynamicResource UiWarningHoverBrush}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource UiWarningHoverBrush}"/>
                 </Trigger>
             </Style.Triggers>
         </Style>
 
         <Style x:Key="AccentButtonStyle" TargetType="Button" BasedOn="{StaticResource BaseButtonStyle}">
-            <Setter Property="Background" Value="#9B59B6"/>
-            <Setter Property="BorderBrush" Value="#8E44AD"/>
+            <Setter Property="Background" Value="{DynamicResource UiPurpleBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiPurpleBrush}"/>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#8E44AD"/>
-                    <Setter Property="BorderBrush" Value="#8E44AD"/>
+                    <Setter Property="Background" Value="{DynamicResource UiPurpleHoverBrush}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource UiPurpleHoverBrush}"/>
                 </Trigger>
                 <Trigger Property="IsPressed" Value="True">
-                    <Setter Property="Background" Value="#7B3A8F"/>
-                    <Setter Property="BorderBrush" Value="#7B3A8F"/>
+                    <Setter Property="Background" Value="{DynamicResource UiPurpleHoverBrush}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource UiPurpleHoverBrush}"/>
                 </Trigger>
             </Style.Triggers>
         </Style>
@@ -167,7 +143,7 @@
             <Setter Property="FontSize" Value="24"/>
             <Setter Property="FontWeight" Value="Bold"/>
             <Setter Property="HorizontalAlignment" Value="Center"/>
-            <Setter Property="Foreground" Value="{StaticResource AccentColor}"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiPrimaryTextBrush}"/>
         </Style>
 
         <!-- نمط جديد للعنوان الفرعي -->
@@ -175,7 +151,7 @@
             <Setter Property="FontSize" Value="18"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="HorizontalAlignment" Value="Center"/>
-            <Setter Property="Foreground" Value="{StaticResource DarkTextColor}"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
             <Setter Property="Margin" Value="0,10,0,10"/>
         </Style>
 
@@ -183,99 +159,24 @@
         <Style x:Key="LabelStyle" TargetType="Label">
             <Setter Property="FontSize" Value="14"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Foreground" Value="{StaticResource DarkTextColor}"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
 
         <!-- أنماط عامة للـ TextBox -->
-        <Style x:Key="TextBoxStyle" TargetType="TextBox">
-            <Setter Property="Height" Value="32"/>
-            <Setter Property="Padding" Value="5"/>
-            <Setter Property="BorderBrush" Value="{StaticResource BorderColor}"/>
-            <Setter Property="BorderThickness" Value="1"/>
+        <Style x:Key="TextBoxStyle" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+            <Setter Property="Height" Value="36"/><Setter Property="Padding" Value="5"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
-            <Setter Property="Background" Value="{StaticResource SecondaryBackgroundColor}"/>
-            <Setter Property="Foreground" Value="{StaticResource DarkTextColor}"/>
-            <Setter Property="CaretBrush" Value="{StaticResource AccentColor}"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="TextBox">
-                        <Border Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="3">
-                            <ScrollViewer x:Name="PART_ContentHost"
-                                          Focusable="False"
-                                          HorizontalScrollBarVisibility="Hidden"
-                                          VerticalScrollBarVisibility="Hidden"/>
-                        </Border>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
         </Style>
 
         <!-- أنماط عامة للـ PasswordBox -->
-        <Style x:Key="PasswordBoxStyle" TargetType="PasswordBox">
-            <Setter Property="Height" Value="32"/>
-            <Setter Property="Padding" Value="5"/>
-            <Setter Property="BorderBrush" Value="{StaticResource BorderColor}"/>
-            <Setter Property="BorderThickness" Value="1"/>
+        <Style x:Key="PasswordBoxStyle" TargetType="PasswordBox" BasedOn="{StaticResource {x:Type PasswordBox}}">
+            <Setter Property="Height" Value="36"/><Setter Property="Padding" Value="5"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
-            <Setter Property="Background" Value="{StaticResource SecondaryBackgroundColor}"/>
-            <Setter Property="Foreground" Value="{StaticResource DarkTextColor}"/>
-            <Setter Property="CaretBrush" Value="{StaticResource AccentColor}"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="PasswordBox">
-                        <Border Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="3">
-                            <ScrollViewer x:Name="PART_ContentHost"
-                                          Focusable="False"
-                                          HorizontalScrollBarVisibility="Hidden"
-                                          VerticalScrollBarVisibility="Hidden"/>
-                        </Border>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
         </Style>
 
         <!-- نمط ComboBoxToggleButtonStyle (لزر الفتح والإغلاق داخل الـ ComboBox) -->
-        <Style x:Key="ComboBoxToggleButtonStyle" TargetType="ToggleButton">
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="ToggleButton">
-                        <Border Background="{TemplateBinding Background}"
-                                BorderBrush="{StaticResource BorderColor}"
-                                BorderThickness="1"
-                                CornerRadius="3">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition/>
-                                    <ColumnDefinition Width="20"/>
-                                </Grid.ColumnDefinitions>
-                                <Border x:Name="Border" Grid.Column="1" Background="{StaticResource AccentColor}" CornerRadius="0,3,3,0">
-                                    <Path x:Name="Arrow"
-                                          HorizontalAlignment="Center"
-                                          VerticalAlignment="Center"
-                                          Data="M0,0 L4,4 L8,0 Z"
-                                          Fill="White"/>
-                                </Border>
-                            </Grid>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Border" Property="Background" Value="{StaticResource ButtonHoverColor}"/>
-                            </Trigger>
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Arrow" Property="Data" Value="M0,4 L4,0 L8,4 Z"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
+        <Style x:Key="ComboBoxToggleButtonStyle" TargetType="ToggleButton" BasedOn="{StaticResource UiComboBoxToggleButtonStyle}"/>
 
         <!-- أنماط عامة للـ ComboBox.
              القالب يدعم الحالتين: غير القابلة للتحرير تعرض الاختيار
@@ -283,93 +184,32 @@
              PART_EditableTextBox — بدونه لا توجد خانة نص أصلًا فلا
              كتابة بحث ولا اسم مختار ظاهر (خانة فارغة رغم تطبيق
              الاختيار، كما حدث في كشف حساب المورد قبل إصلاحه محليًا
-             ثم تعميمه هنا). خانة النص شفافة فوق خلفية بيضاء صريحة
-             مربوطة بـ Background، ونصها/مؤشرها بـ Foreground الداكن. -->
-        <Style x:Key="ComboBoxStyle" TargetType="ComboBox">
-            <Setter Property="Height" Value="32"/>
-            <Setter Property="Padding" Value="5"/>
-            <Setter Property="BorderBrush" Value="{StaticResource BorderColor}"/>
-            <Setter Property="BorderThickness" Value="1"/>
+             ثم تعميمه هنا). خانة النص شفافة فوق سطح الإدخال
+             مربوطة بـ Background، ونصها ومؤشرها وتحديدها من
+             رموز الثيم في الوضعين. -->
+        <Style x:Key="ComboBoxStyle" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+            <Setter Property="Height" Value="36"/><Setter Property="Padding" Value="5"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
-            <Setter Property="Background" Value="{StaticResource SecondaryBackgroundColor}"/>
-            <Setter Property="Foreground" Value="{StaticResource DarkTextColor}"/>
-            <Setter Property="SnapsToDevicePixels" Value="True"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="ComboBox">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="20"/>
-                            </Grid.ColumnDefinitions>
-                            <Popup x:Name="PART_Popup"
-                                   AllowsTransparency="True"
-                                   IsOpen="{TemplateBinding IsDropDownOpen}"
-                                   Placement="Bottom"
-                                   PopupAnimation="{DynamicResource {x:Static SystemParameters.ComboBoxPopupAnimationKey}}"
-                                   Margin="1">
-                                <Border x:Name="DropDownBorder"
-                                        BorderBrush="{StaticResource BorderColor}"
-                                        BorderThickness="1"
-                                        Background="{StaticResource SecondaryBackgroundColor}"
-                                        CornerRadius="3"
-                                        MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
-                                        MaxHeight="320">
-                                    <ScrollViewer x:Name="ScrollViewer"
-                                                  SnapsToDevicePixels="True">
-                                        <!-- ItemsPresenter لا StackPanel IsItemsHost:
-                                             الثاني يجعل قائمة أي ComboBox مجمّع
-                                             (GroupStyle) فارغة تمامًا، كما حدث
-                                             في قائمة حقول «عناصر القوالب»
-                                             v02.18.03 فتعذّر اختيار حقل. -->
-                                        <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"
-                                                        SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"/>
-                                    </ScrollViewer>
-                                </Border>
-                            </Popup>
-                            <!-- خلفية بيضاء صريحة: بلا ربطها كانت خانة
-                                 الاختيار رمادية بلون زر التبديل الافتراضي -->
-                            <ToggleButton Grid.ColumnSpan="2"
-                                          Background="{TemplateBinding Background}"
-                                          IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
-                                          Style="{StaticResource ComboBoxToggleButtonStyle}"/>
-                            <ContentPresenter x:Name="ContentSite"
-                                              Grid.Column="0"
-                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                              Margin="{TemplateBinding Padding}"
-                                              SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"
-                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
-                                              IsHitTestVisible="False"
-                                              ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
-                                              ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
-                                              ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}"
-                                              Content="{TemplateBinding SelectionBoxItem}"/>
-                            <TextBox x:Name="PART_EditableTextBox"
-                                     Grid.Column="0"
-                                     Margin="2,0,5,0"
-                                     Padding="2,0"
-                                     Background="Transparent"
-                                     BorderThickness="0"
-                                     Foreground="{TemplateBinding Foreground}"
-                                     CaretBrush="{TemplateBinding Foreground}"
-                                     VerticalAlignment="Center"
-                                     VerticalContentAlignment="Center"
-                                     HorizontalAlignment="Stretch"
-                                     Visibility="Collapsed"
-                                     Focusable="True"/>
-                        </Grid>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsEditable" Value="True">
-                                <Setter TargetName="ContentSite" Property="Visibility" Value="Collapsed"/>
-                                <Setter TargetName="PART_EditableTextBox" Property="Visibility" Value="Visible"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter Property="Foreground" Value="#566573"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
+            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBox">
+                <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="22"/></Grid.ColumnDefinitions>
+                    <Popup x:Name="PART_Popup" AllowsTransparency="True" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" PopupAnimation="{DynamicResource {x:Static SystemParameters.ComboBoxPopupAnimationKey}}" Margin="1">
+                        <Border BorderBrush="{DynamicResource UiBorderStrongBrush}" BorderThickness="1" Background="{DynamicResource UiSurfaceBrush}" CornerRadius="4" MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}" MaxHeight="{TemplateBinding MaxDropDownHeight}">
+                            <!-- ItemsPresenter لا StackPanel IsItemsHost: الثاني يجعل قائمة أي ComboBox مجمّع فارغة تمامًا -->
+                            <ScrollViewer SnapsToDevicePixels="True"><ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"/></ScrollViewer>
+                        </Border>
+                    </Popup>
+                    <ToggleButton x:Name="Toggle" Grid.ColumnSpan="2" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}" Style="{StaticResource ComboBoxToggleButtonStyle}"/>
+                    <ContentPresenter x:Name="ContentSite" Grid.Column="0" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" Margin="{TemplateBinding Padding}" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" IsHitTestVisible="False" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}" ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}" Content="{TemplateBinding SelectionBoxItem}"/>
+                    <TextBox x:Name="PART_EditableTextBox" Grid.Column="0" Margin="2,0,5,0" Padding="2,0" Background="Transparent" BorderThickness="0" Foreground="{TemplateBinding Foreground}" CaretBrush="{DynamicResource UiTextBrush}" SelectionBrush="{DynamicResource UiInputBackgroundBrush}" SelectionTextBrush="{DynamicResource UiTextBrush}" SelectionOpacity="1" VerticalAlignment="Center" VerticalContentAlignment="Center" HorizontalAlignment="Stretch" Visibility="Collapsed" Focusable="True"/>
+                </Grid>
+                <ControlTemplate.Triggers>
+                    <Trigger Property="IsEditable" Value="True"><Setter TargetName="ContentSite" Property="Visibility" Value="Collapsed"/><Setter TargetName="PART_EditableTextBox" Property="Visibility" Value="Visible"/></Trigger>
+                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Toggle" Property="Background" Value="{DynamicResource UiHoverBrush}"/></Trigger>
+                    <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="Toggle" Property="BorderBrush" Value="{DynamicResource UiFocusBrush}"/><Setter TargetName="Toggle" Property="BorderThickness" Value="2"/></Trigger>
+                    <Trigger Property="IsDropDownOpen" Value="True"><Setter TargetName="Toggle" Property="BorderBrush" Value="{DynamicResource UiFocusBrush}"/></Trigger>
+                    <Trigger Property="IsEnabled" Value="False"><Setter Property="Foreground" Value="{DynamicResource UiDisabledTextBrush}"/><Setter TargetName="Toggle" Property="Background" Value="{DynamicResource UiSurfaceAltBrush}"/><Setter TargetName="Toggle" Property="BorderBrush" Value="{DynamicResource UiBorderStrongBrush}"/></Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate></Setter.Value></Setter>
         </Style>
 
         <!-- تعريب كل منتقي تاريخ في البرنامج مركزيًا: Language
@@ -381,132 +221,69 @@
              مقبولًا بالأرقام اللاتينية كما هو في WPF. -->
         <Style TargetType="{x:Type DatePicker}">
             <Setter Property="Language" Value="ar-EG"/>
+            <Setter Property="Background" Value="{DynamicResource UiInputBackgroundBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiBorderStrongBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource UiFocusVisualStyle}"/>
             <EventSetter Event="Loaded" Handler="DatePicker_LoadedArabicWatermark"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource UiFocusBrush}"/></Trigger>
+                <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource UiFocusBrush}"/><Setter Property="BorderThickness" Value="2"/></Trigger>
+                <Trigger Property="IsEnabled" Value="False"><Setter Property="Background" Value="{DynamicResource UiSurfaceAltBrush}"/><Setter Property="Foreground" Value="{DynamicResource UiDisabledTextBrush}"/><Setter Property="BorderBrush" Value="{DynamicResource UiBorderStrongBrush}"/></Trigger>
+            </Style.Triggers>
         </Style>
 
         <!-- نمط جديد للـ DatePicker -->
-        <Style x:Key="DatePickerStyle" TargetType="{x:Type DatePicker}">
+        <Style x:Key="DatePickerStyle" TargetType="{x:Type DatePicker}" BasedOn="{StaticResource {x:Type DatePicker}}">
             <Setter Property="Language" Value="ar-EG"/>
-            <EventSetter Event="Loaded" Handler="DatePicker_LoadedArabicWatermark"/>
-            <Setter Property="BorderBrush" Value="{StaticResource BorderColor}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Background" Value="{StaticResource SecondaryBackgroundColor}"/>
-            <Setter Property="Foreground" Value="{StaticResource DarkTextColor}"/>
-            <Setter Property="Padding" Value="5"/>
-            <Setter Property="Height" Value="32"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="{x:Type DatePicker}">
-                        <Border BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                Background="{TemplateBinding Background}"
-                                CornerRadius="3">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <DatePickerTextBox x:Name="PART_TextBox" Grid.Column="0"
-                                                   Background="{TemplateBinding Background}"
-                                                   BorderThickness="0"
-                                                   VerticalContentAlignment="Center"
-                                                   HorizontalContentAlignment="Left"/>
-                                <ToggleButton x:Name="PART_DropDownButton" Grid.Column="1"
-                                              Style="{StaticResource ComboBoxToggleButtonStyle}"
-                                              Width="30" Height="30" Margin="1"/>
-                                <Popup x:Name="PART_Popup" AllowsTransparency="True" Placement="Bottom"
-                                       IsOpen="{TemplateBinding IsDropDownOpen}"
-                                       StaysOpen="False"
-                                       PopupAnimation="{DynamicResource {x:Static SystemParameters.ComboBoxPopupAnimationKey}}">
-                                    <Border BorderBrush="{StaticResource BorderColor}" BorderThickness="1" Background="{StaticResource SecondaryBackgroundColor}" CornerRadius="3">
-                                        <Calendar x:Name="PART_Calendar"
-                                                  Foreground="{StaticResource DarkTextColor}"
-                                                  BorderThickness="0"/>
-                                    </Border>
-                                </Popup>
-                            </Grid>
-                        </Border>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
+            <Setter Property="Padding" Value="5"/><Setter Property="Height" Value="36"/>
+            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="{x:Type DatePicker}">
+                <Border x:Name="Chrome" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Background="{TemplateBinding Background}" CornerRadius="4">
+                    <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <DatePickerTextBox x:Name="PART_TextBox" Grid.Column="0" Background="{TemplateBinding Background}" Foreground="{TemplateBinding Foreground}" CaretBrush="{DynamicResource UiTextBrush}" SelectionBrush="{DynamicResource UiInputBackgroundBrush}" SelectionOpacity="1" BorderThickness="0" VerticalContentAlignment="Center" HorizontalContentAlignment="Left"/>
+                        <ToggleButton x:Name="PART_DropDownButton" Grid.Column="1" Style="{StaticResource ComboBoxToggleButtonStyle}" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="0" Width="30" Height="30" Margin="1"/>
+                        <Popup x:Name="PART_Popup" AllowsTransparency="True" Placement="Bottom" IsOpen="{TemplateBinding IsDropDownOpen}" StaysOpen="False" PopupAnimation="{DynamicResource {x:Static SystemParameters.ComboBoxPopupAnimationKey}}">
+                            <Border BorderBrush="{DynamicResource UiBorderStrongBrush}" BorderThickness="1" Background="{DynamicResource UiSurfaceBrush}" CornerRadius="4"><Calendar x:Name="PART_Calendar" Background="{DynamicResource UiSurfaceBrush}" Foreground="{DynamicResource UiTextBrush}" BorderBrush="{DynamicResource UiBorderStrongBrush}" BorderThickness="0"/></Border>
+                        </Popup>
+                    </Grid>
+                </Border>
+                <ControlTemplate.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource UiFocusBrush}"/></Trigger>
+                    <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource UiFocusBrush}"/><Setter TargetName="Chrome" Property="BorderThickness" Value="2"/></Trigger>
+                    <Trigger Property="IsEnabled" Value="False"><Setter Property="Foreground" Value="{DynamicResource UiDisabledTextBrush}"/><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource UiSurfaceAltBrush}"/><Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource UiBorderStrongBrush}"/></Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate></Setter.Value></Setter>
         </Style>
 
         <!-- أنماط عامة للـ Border -->
         <Style x:Key="BorderStyle" TargetType="Border">
-            <Setter Property="BorderBrush" Value="{StaticResource BorderColor}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiBorderStrongBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius" Value="5"/>
-            <Setter Property="Background" Value="{StaticResource SecondaryBackgroundColor}"/>
+            <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/>
             <Setter Property="Padding" Value="10"/>
         </Style>
 
         <!-- أنماط DataGrid محسّنة -->
-        <Style x:Key="DataGridColumnHeaderStyle" TargetType="{x:Type DataGridColumnHeader}">
-            <Setter Property="Background" Value="#2C3E50"/>
-            <Setter Property="Foreground" Value="White"/>
-            <Setter Property="FontWeight" Value="Bold"/>
-            <Setter Property="FontSize" Value="14"/>
-            <Setter Property="Padding" Value="12,8"/>
-            <Setter Property="HorizontalContentAlignment" Value="Center"/>
-            <Setter Property="BorderBrush" Value="#34495E"/>
-            <Setter Property="BorderThickness" Value="0,0,1,1"/>
-            <Setter Property="Height" Value="40"/>
+        <Style x:Key="DataGridColumnHeaderStyle" TargetType="{x:Type DataGridColumnHeader}" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+            <Setter Property="FontSize" Value="14"/><Setter Property="Padding" Value="12,8"/><Setter Property="Height" Value="40"/>
         </Style>
 
-        <Style x:Key="DataGridRowStyle" TargetType="{x:Type DataGridRow}">
-            <Setter Property="Background" Value="White"/>
-            <Setter Property="Height" Value="35"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-            <Setter Property="FontSize" Value="13"/>
-            <Style.Triggers>
-                <Trigger Property="IsSelected" Value="True">
-                    <Setter Property="Background" Value="#3498DB"/>
-                    <Setter Property="Foreground" Value="White"/>
-                </Trigger>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#E8F4FD"/>
-                    <Setter Property="Foreground" Value="{StaticResource DarkTextColor}"/>
-                </Trigger>
-                <Trigger Property="AlternationIndex" Value="1">
-                    <Setter Property="Background" Value="#F8F9FA"/>
-                </Trigger>
-            </Style.Triggers>
+        <Style x:Key="DataGridRowStyle" TargetType="{x:Type DataGridRow}" BasedOn="{StaticResource {x:Type DataGridRow}}">
+            <Setter Property="Height" Value="36"/><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="FontSize" Value="14"/>
         </Style>
 
-        <Style x:Key="DataGridCellStyle" TargetType="{x:Type DataGridCell}">
-            <Setter Property="Padding" Value="12,5"/>
-            <Setter Property="BorderBrush" Value="#E0E0E0"/>
-            <Setter Property="BorderThickness" Value="0,0,1,1"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-            <Setter Property="FontSize" Value="13"/>
-            <Style.Triggers>
-                <Trigger Property="IsSelected" Value="True">
-                    <Setter Property="Background" Value="#3498DB"/>
-                    <Setter Property="Foreground" Value="White"/>
-                    <Setter Property="BorderBrush" Value="#2980B9"/>
-                </Trigger>
-            </Style.Triggers>
+        <Style x:Key="DataGridCellStyle" TargetType="{x:Type DataGridCell}" BasedOn="{StaticResource {x:Type DataGridCell}}">
+            <Setter Property="Padding" Value="12,5"/><Setter Property="FontSize" Value="14"/>
         </Style>
 
-        <Style x:Key="DataGridStyle" TargetType="{x:Type DataGrid}">
-            <Setter Property="HeadersVisibility" Value="Column"/>
-            <Setter Property="GridLinesVisibility" Value="Horizontal"/>
-            <Setter Property="HorizontalGridLinesBrush" Value="#E0E0E0"/>
-            <Setter Property="VerticalGridLinesBrush" Value="#E0E0E0"/>
-            <Setter Property="Background" Value="White"/>
-            <Setter Property="BorderBrush" Value="#BDC3C7"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="RowBackground" Value="White"/>
-            <Setter Property="AlternatingRowBackground" Value="#F8F9FA"/>
-            <Setter Property="SelectionMode" Value="Single"/>
-            <Setter Property="SelectionUnit" Value="FullRow"/>
-            <Setter Property="AutoGenerateColumns" Value="False"/>
-            <Setter Property="CanUserReorderColumns" Value="True"/>
-            <Setter Property="CanUserResizeColumns" Value="True"/>
-            <Setter Property="CanUserSortColumns" Value="True"/>
-            <Setter Property="FontSize" Value="13"/>
-            <Setter Property="FontFamily" Value="Segoe UI"/>
-            <Setter Property="Padding" Value="5"/>
+        <Style x:Key="DataGridStyle" TargetType="{x:Type DataGrid}" BasedOn="{StaticResource {x:Type DataGrid}}">
+            <Setter Property="HeadersVisibility" Value="Column"/><Setter Property="GridLinesVisibility" Value="Horizontal"/>
+            <Setter Property="SelectionMode" Value="Single"/><Setter Property="SelectionUnit" Value="FullRow"/>
+            <Setter Property="AutoGenerateColumns" Value="False"/><Setter Property="CanUserReorderColumns" Value="True"/>
+            <Setter Property="CanUserResizeColumns" Value="True"/><Setter Property="CanUserSortColumns" Value="True"/>
+            <Setter Property="FontSize" Value="14"/><Setter Property="FontFamily" Value="Segoe UI"/><Setter Property="Padding" Value="5"/>
         </Style>
 
         <!-- نمط خاص للأعمدة النقدية -->
@@ -516,18 +293,19 @@
             <Setter Property="HorizontalContentAlignment" Value="Right"/>
             <Setter Property="Padding" Value="12,5,15,5"/>
             <Style.Triggers>
-                <Trigger Property="IsSelected" Value="True">
-                    <Setter Property="Background" Value="#3498DB"/>
-                    <Setter Property="Foreground" Value="White"/>
-                </Trigger>
                 <DataTrigger Binding="{Binding Debit, Converter={StaticResource ObjectToBooleanConverter}}" Value="True">
-                    <Setter Property="Foreground" Value="#E74C3C"/>
+                    <Setter Property="Foreground" Value="{DynamicResource UiDangerTextBrush}"/>
                     <Setter Property="FontWeight" Value="Bold"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding Credit, Converter={StaticResource ObjectToBooleanConverter}}" Value="True">
-                    <Setter Property="Foreground" Value="#27AE60"/>
+                    <Setter Property="Foreground" Value="{DynamicResource UiSuccessTextBrush}"/>
                     <Setter Property="FontWeight" Value="Bold"/>
                 </DataTrigger>
+                <!-- التحديد أخيرًا: محفزات البيانات قبله كانت تدهس
+                     نص الخلية المحددة بلون حالة على أزرق التحديد -->
+                <Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/><Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/><Setter Property="BorderBrush" Value="{DynamicResource UiFocusBrush}"/></Trigger>
+                <MultiTrigger><MultiTrigger.Conditions><Condition Property="IsSelected" Value="True"/><Condition Property="Selector.IsSelectionActive" Value="False"/></MultiTrigger.Conditions><Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/><Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/><Setter Property="BorderBrush" Value="{DynamicResource UiBorderStrongBrush}"/></MultiTrigger>
+                <Trigger Property="IsEnabled" Value="False"><Setter Property="Background" Value="{DynamicResource UiSurfaceAltBrush}"/><Setter Property="Foreground" Value="{DynamicResource UiDisabledTextBrush}"/></Trigger>
             </Style.Triggers>
         </Style>
 
@@ -539,68 +317,46 @@
             <Setter Property="Padding" Value="12,5,15,5"/>
             <Setter Property="FontSize" Value="14"/>
             <Style.Triggers>
-                <Trigger Property="IsSelected" Value="True">
-                    <Setter Property="Background" Value="#3498DB"/>
-                    <Setter Property="Foreground" Value="White"/>
-                </Trigger>
                 <DataTrigger Binding="{Binding Balance, Converter={StaticResource ObjectToBooleanConverter}, ConverterParameter=positive}" Value="True">
-                    <Setter Property="Foreground" Value="#E74C3C"/>
+                    <Setter Property="Foreground" Value="{DynamicResource UiDangerTextBrush}"/>
                     <Setter Property="FontWeight" Value="Bold"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding Balance, Converter={StaticResource ObjectToBooleanConverter}, ConverterParameter=negative}" Value="True">
-                    <Setter Property="Foreground" Value="#27AE60"/>
+                    <Setter Property="Foreground" Value="{DynamicResource UiSuccessTextBrush}"/>
                     <Setter Property="FontWeight" Value="Bold"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding Balance, Converter={StaticResource ObjectToBooleanConverter}, ConverterParameter=zero}" Value="True">
-                    <Setter Property="Foreground" Value="#566573"/>
+                    <Setter Property="Foreground" Value="{DynamicResource UiTextSecondaryBrush}"/>
                     <Setter Property="FontWeight" Value="Normal"/>
                 </DataTrigger>
+                <!-- التحديد أخيرًا: محفزات البيانات قبله كانت تدهس
+                     نص الخلية المحددة بلون حالة على أزرق التحديد -->
+                <Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/><Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/><Setter Property="BorderBrush" Value="{DynamicResource UiFocusBrush}"/></Trigger>
+                <MultiTrigger><MultiTrigger.Conditions><Condition Property="IsSelected" Value="True"/><Condition Property="Selector.IsSelectionActive" Value="False"/></MultiTrigger.Conditions><Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/><Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/><Setter Property="BorderBrush" Value="{DynamicResource UiBorderStrongBrush}"/></MultiTrigger>
+                <Trigger Property="IsEnabled" Value="False"><Setter Property="Background" Value="{DynamicResource UiSurfaceAltBrush}"/><Setter Property="Foreground" Value="{DynamicResource UiDisabledTextBrush}"/></Trigger>
             </Style.Triggers>
         </Style>
 
         <!-- نمط ListBoxStyle المضاف لحل الخطأ -->
-        <Style x:Key="ListBoxStyle" TargetType="ListBox">
+        <Style x:Key="ListBoxStyle" TargetType="ListBox" BasedOn="{StaticResource {x:Type ListBox}}">
             <!-- افتراضية قائمة العملاء: تمرير بالمحتوى حتى تُبنى
-                 العناصر الظاهرة فقط؛ القالب المخصص أسفل يربطها
+                 العناصر الظاهرة فقط؛ القالب أسفل يربطها
                  بـScrollViewer الداخلي وإلا لم يسرِ الإعداد -->
-            <Setter Property="ScrollViewer.CanContentScroll" Value="True"/>
-            <Setter Property="Background" Value="{StaticResource SecondaryBackgroundColor}"/>
-            <Setter Property="BorderBrush" Value="{StaticResource BorderColor}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="5"/>
-            <Setter Property="ItemContainerStyle">
-                <Setter.Value>
-                    <Style TargetType="ListBoxItem">
-                        <Setter Property="Padding" Value="5"/>
-                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                        <Style.Triggers>
-                            <Trigger Property="IsSelected" Value="True">
-                                <Setter Property="Background" Value="{StaticResource AccentColor}"/>
-                                <Setter Property="Foreground" Value="White"/>
-                            </Trigger>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter Property="Background" Value="#E0E0E0"/>
-                                <Setter Property="Foreground" Value="{StaticResource DarkTextColor}"/>
-                            </Trigger>
-                        </Style.Triggers>
-                    </Style>
-                </Setter.Value>
-            </Setter>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="ListBox">
-                        <Border Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="3">
-                            <ScrollViewer Focusable="False"
-                                          CanContentScroll="{TemplateBinding ScrollViewer.CanContentScroll}">
-                                <ItemsPresenter/>
-                            </ScrollViewer>
-                        </Border>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
+            <Setter Property="ScrollViewer.CanContentScroll" Value="True"/><Setter Property="Padding" Value="5"/>
+            <Setter Property="ItemContainerStyle"><Setter.Value>
+                <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                    <Setter Property="Padding" Value="5"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                </Style>
+            </Setter.Value></Setter>
+            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBox">
+                <Border x:Name="Chrome" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4">
+                    <ScrollViewer Focusable="False" CanContentScroll="{TemplateBinding ScrollViewer.CanContentScroll}" Padding="{TemplateBinding Padding}"><ItemsPresenter/></ScrollViewer>
+                </Border>
+                <ControlTemplate.Triggers>
+                    <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource UiFocusBrush}"/><Setter TargetName="Chrome" Property="BorderThickness" Value="2"/></Trigger>
+                    <Trigger Property="IsEnabled" Value="False"><Setter Property="Foreground" Value="{DynamicResource UiDisabledTextBrush}"/><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource UiSurfaceAltBrush}"/><Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource UiBorderStrongBrush}"/></Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate></Setter.Value></Setter>
         </Style>
 
         <!-- تعريف المحول FilePathToImageSourceConverter -->
@@ -609,8 +365,11 @@
         <!-- تلميحات عربية (بند 15): اتجاه يمين-ليسار وخط واضح؛
              إظهارها على الأزرار المعطلة مركزي في App.xaml.cs -->
         <Style TargetType="ToolTip">
+            <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiBorderStrongBrush}"/>
             <Setter Property="FlowDirection" Value="RightToLeft"/>
-            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontSize" Value="14"/>
             <Setter Property="MaxWidth" Value="420"/>
         </Style>
 

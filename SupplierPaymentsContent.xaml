@@ -7,7 +7,8 @@
         xmlns:local="clr-namespace:SimpleAccountingAppNew"
         xmlns:views="clr-namespace:SimpleAccountingAppNew.Views"
         mc:Ignorable="d"
-        FlowDirection="RightToLeft">
+        FlowDirection="RightToLeft"
+        Background="{DynamicResource UiContentBackgroundBrush}">
 
     <UserControl.Resources>
         <ResourceDictionary>
@@ -17,7 +18,7 @@
         </ResourceDictionary>
     </UserControl.Resources>
 
-    <Grid Margin="0" Background="{DynamicResource LightGrayBackground}">
+    <Grid Margin="0" Background="{DynamicResource UiContentBackgroundBrush}">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*"/>
             <ColumnDefinition Width="Auto"/>
@@ -98,19 +99,19 @@
                 </StackPanel>
 
                 <!-- ملخص إجمالي المستحقات -->
-                <Border Grid.Row="1" Background="#FFF8E1" BorderBrush="#FFC107" BorderThickness="1"
+                <Border Grid.Row="1" Background="{DynamicResource UiWarningSoftBrush}" BorderBrush="{DynamicResource UiWarningBrush}" BorderThickness="1"
                         Margin="0,10,0,10" Padding="10" CornerRadius="5">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="إجمالي المستحق الفعلي حسب الفلاتر الحالية (شامل دفعات على الحساب): " ToolTip="بواقي كل فواتير الفلتر موقّعة (المدفوع زيادة يخصم كما في كشف المورد) ناقص دفعات على الحساب بلا فاتورة في نطاق المورد/العميل/فترة التاريخ نفسه؛ فلتر أقل مبلغ يضيّق قائمة الفواتير وحدها. القائمة تعرض الفواتير المفتوحة فقط" FontWeight="Bold" FontSize="14" VerticalAlignment="Center"/>
                         <TextBlock x:Name="TotalOutstandingText" Text="0.00 ج.م" FontWeight="Bold" FontSize="14"
-                                   Foreground="#D32F2F" VerticalAlignment="Center" Margin="5,0,0,0"/>
+                                   Foreground="{DynamicResource UiDangerTextBrush}" VerticalAlignment="Center" Margin="5,0,0,0"/>
                         <TextBlock x:Name="InvoiceCountText" Text="(0 فواتير)" FontSize="12"
-                                   Foreground="#666" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                                   Foreground="{DynamicResource UiTextSecondaryBrush}" VerticalAlignment="Center" Margin="10,0,0,0"/>
                     </StackPanel>
                 </Border>
 
                 <!-- فلاتر إضافية -->
-                <Border Grid.Row="2" Background="#F5F5F5" BorderBrush="#DDD" BorderThickness="1"
+                <Border Grid.Row="2" Background="{DynamicResource UiSurfaceAltBrush}" BorderBrush="{DynamicResource UiBorderStrongBrush}" BorderThickness="1"
                         Margin="0,10,0,10" Padding="10" CornerRadius="5">
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -147,9 +148,9 @@
                         <!-- نفس الفلاتر على جدول المدفوعات وقائمة الفواتير المستحقة -->
                         <StackPanel Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="7" Margin="0,8,0,0">
                             <TextBlock x:Name="PaymentsFilterSummaryText" FontSize="12.5" FontWeight="Bold"
-                                       Foreground="#2874A6" TextWrapping="Wrap"/>
+                                       Foreground="{DynamicResource UiPrimaryTextBrush}" TextWrapping="Wrap"/>
                             <TextBlock Text="الفلاتر تسري على جدول المدفوعات بتاريخ الدفع ومبلغها، وعلى قائمة الفواتير المستحقة بتاريخ الفاتورة وإجماليها."
-                                       FontSize="12" Foreground="#666" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                                       FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}" TextWrapping="Wrap" Margin="0,3,0,0"/>
                         </StackPanel>
                     </Grid>
                 </Border>
@@ -187,7 +188,7 @@
         <Border Grid.Row="1" Grid.Column="1" Style="{StaticResource BorderStyle}">
             <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <StackPanel DataContext="{Binding SelectedSupplierPayment}">
-                    <TextBlock Text="تفاصيل الدفعة" FontWeight="Bold" FontSize="18" Margin="0,0,0,15" Foreground="{StaticResource DarkTextColor}"/>
+                    <TextBlock Text="تفاصيل الدفعة" FontWeight="Bold" FontSize="18" Margin="0,0,0,15" Foreground="{DynamicResource DarkTextColor}"/>
 
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -214,36 +215,36 @@
                         <TextBox x:Name="PaymentCodeTextBox" Grid.Row="0" Grid.Column="1" Margin="5" Height="32"
                                  Text="{Binding TransactionNumber, Mode=TwoWay}"
                                  Style="{StaticResource TextBoxStyle}" IsReadOnly="True"
-                                 Background="{StaticResource LightGrayBackground}"/>
+                                 Background="{DynamicResource LightGrayBackground}"/>
 
                         <Label Content="المورد/المقاول:" Grid.Row="1" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
                         <ComboBox x:Name="SupplierComboBox" Grid.Row="1" Grid.Column="1" Margin="5" Height="32"
-                                  ItemsSource="{Binding RelativeSource={RelativeSource AncestorType=Window}, Path=SuppliersList}"
+                                  ItemsSource="{Binding RelativeSource={RelativeSource AncestorType={x:Type local:SupplierPaymentsContent}}, Path=SuppliersList}"
                                   DisplayMemberPath="Name"
                                   SelectedValuePath="ID"
                                   SelectedValue="{Binding SupplierOrContractorId, Mode=TwoWay}"
                                   SelectionChanged="SupplierOrContractorComboBox_SelectionChanged"
                                   Style="{StaticResource ComboBoxStyle}"
-                                  IsEnabled="{Binding RelativeSource={RelativeSource AncestorType=Window}, Path=IsEditing}" controls:SearchableComboBox.IsSearchable="True" controls:SearchableComboBox.SearchPaths="PhoneNumber" ToolTip="اكتب للبحث أو اختر من القائمة"/>
+                                  IsEnabled="{Binding RelativeSource={RelativeSource AncestorType={x:Type local:SupplierPaymentsContent}}, Path=IsEditing}" controls:SearchableComboBox.IsSearchable="True" controls:SearchableComboBox.SearchPaths="PhoneNumber" ToolTip="اكتب للبحث أو اختر من القائمة"/>
 
                         <Label Content="العميل:" Grid.Row="2" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
                         <ComboBox x:Name="CustomerComboBox" Grid.Row="2" Grid.Column="1" Margin="5" Height="32"
-                                  ItemsSource="{Binding RelativeSource={RelativeSource AncestorType=Window}, Path=CustomersList}"
+                                  ItemsSource="{Binding RelativeSource={RelativeSource AncestorType={x:Type local:SupplierPaymentsContent}}, Path=CustomersList}"
                                   DisplayMemberPath="DisplayName"
                                   SelectedValuePath="ID"
                                   SelectedValue="{Binding CustomerId, Mode=TwoWay}"
                                   SelectionChanged="CustomerComboBox_SelectionChanged"
                                   Style="{StaticResource ComboBoxStyle}"
-                                  IsEnabled="{Binding RelativeSource={RelativeSource AncestorType=Window}, Path=IsEditing}" controls:SearchableComboBox.IsSearchable="True" controls:SearchableComboBox.SearchPaths="ClientCode,PieceNumber,PhoneNumber" ToolTip="اكتب للبحث أو اختر من القائمة"/>
+                                  IsEnabled="{Binding RelativeSource={RelativeSource AncestorType={x:Type local:SupplierPaymentsContent}}, Path=IsEditing}" controls:SearchableComboBox.IsSearchable="True" controls:SearchableComboBox.SearchPaths="ClientCode,PieceNumber,PhoneNumber" ToolTip="اكتب للبحث أو اختر من القائمة"/>
 
                         <Label Content="فاتورة الشراء:" Grid.Row="3" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
                         <ComboBox x:Name="PurchaseInvoiceComboBox" Grid.Row="3" Grid.Column="1" Margin="5" Height="32"
-                                  ItemsSource="{Binding RelativeSource={RelativeSource AncestorType=Window}, Path=PurchaseInvoicesList}"
+                                  ItemsSource="{Binding RelativeSource={RelativeSource AncestorType={x:Type local:SupplierPaymentsContent}}, Path=PurchaseInvoicesList}"
                                   SelectedValuePath="ID"
                                   SelectedValue="{Binding PurchaseInvoiceId, Mode=TwoWay}"
                                   SelectionChanged="PurchaseInvoiceComboBox_SelectionChanged"
                                   Style="{StaticResource ComboBoxStyle}"
-                                  IsEnabled="{Binding RelativeSource={RelativeSource AncestorType=Window}, Path=IsEditing}" controls:SearchableComboBox.IsSearchable="True" controls:SearchableComboBox.SearchPaths="SupplierOrContractor.Name,Client.OwnerName" ToolTip="اكتب للبحث أو اختر من القائمة">
+                                  IsEnabled="{Binding RelativeSource={RelativeSource AncestorType={x:Type local:SupplierPaymentsContent}}, Path=IsEditing}" controls:SearchableComboBox.IsSearchable="True" controls:SearchableComboBox.SearchPaths="SupplierOrContractor.Name,Client.OwnerName" ToolTip="اكتب للبحث أو اختر من القائمة">
                             <ComboBox.ItemTemplate>
                                 <DataTemplate>
                                     <StackPanel Orientation="Horizontal">
@@ -252,16 +253,16 @@
                                                 <Style TargetType="TextBlock">
                                                     <Style.Triggers>
                                                         <DataTrigger Binding="{Binding IsDelayed}" Value="True">
-                                                            <Setter Property="Foreground" Value="Red"/>
+                                                            <Setter Property="Foreground" Value="{DynamicResource UiDangerTextBrush}"/>
                                                         </DataTrigger>
                                                     </Style.Triggers>
                                                 </Style>
                                             </TextBlock.Style>
                                         </TextBlock>
-                                        <TextBlock Text="{Binding TotalAmount, StringFormat=N2}" Foreground="#595959" Margin="0,0,10,0"/>
-                                        <TextBlock Text="المتبقي:" Foreground="#595959" Margin="0,0,5,0"/>
-                                        <TextBlock Text="{Binding RemainingAmount, StringFormat=N2}" Foreground="DarkRed" FontWeight="SemiBold" Margin="0,0,15,0"/>
-                                        <TextBlock Text="{Binding InvoiceDate, StringFormat='yyyy-MM-dd'}" Foreground="#595959"/>
+                                        <TextBlock Text="{Binding TotalAmount, StringFormat=N2}" Foreground="{DynamicResource UiTextSecondaryBrush}" Margin="0,0,10,0"/>
+                                        <TextBlock Text="المتبقي:" Foreground="{DynamicResource UiTextSecondaryBrush}" Margin="0,0,5,0"/>
+                                        <TextBlock Text="{Binding RemainingAmount, StringFormat=N2}" Foreground="{DynamicResource UiDangerTextBrush}" FontWeight="SemiBold" Margin="0,0,15,0"/>
+                                        <TextBlock Text="{Binding InvoiceDate, StringFormat='yyyy-MM-dd'}" Foreground="{DynamicResource UiTextSecondaryBrush}"/>
                                     </StackPanel>
                                 </DataTemplate>
                             </ComboBox.ItemTemplate>
@@ -269,41 +270,41 @@
 
                         <Label Content="طريقة الدفع:" Grid.Row="4" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
                         <ComboBox x:Name="PaymentMethodComboBox" Grid.Row="4" Grid.Column="1" Margin="5" Height="32"
-                                  ItemsSource="{Binding RelativeSource={RelativeSource AncestorType=Window}, Path=PaymentMethods}"
+                                  ItemsSource="{Binding RelativeSource={RelativeSource AncestorType={x:Type local:SupplierPaymentsContent}}, Path=PaymentMethods}"
                                   SelectedItem="{Binding PaymentMethod, Mode=TwoWay}"
                                   SelectionChanged="PaymentMethodComboBox_SelectionChanged"
                                   Style="{StaticResource ComboBoxStyle}"
-                                  IsEnabled="{Binding RelativeSource={RelativeSource AncestorType=Window}, Path=IsEditing}"/>
+                                  IsEnabled="{Binding RelativeSource={RelativeSource AncestorType={x:Type local:SupplierPaymentsContent}}, Path=IsEditing}"/>
 
                         <Label Content="المبلغ:" Grid.Row="5" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
                         <TextBox x:Name="AmountTextBox" Grid.Row="5" Grid.Column="1" Margin="5" Height="32"
                                  Text="{Binding Amount, Mode=TwoWay, StringFormat=N2}"
                                  PreviewTextInput="DecimalTextBox_PreviewTextInput"
                                  Style="{StaticResource TextBoxStyle}"
-                                 IsEnabled="{Binding RelativeSource={RelativeSource AncestorType=Window}, Path=IsEditing}"/>
+                                 IsEnabled="{Binding RelativeSource={RelativeSource AncestorType={x:Type local:SupplierPaymentsContent}}, Path=IsEditing}"/>
 
                         <Label Content="تاريخ الدفع:" Grid.Row="6" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
                         <DatePicker Language="ar-EG" x:Name="PaymentDatePicker" Grid.Row="6" Grid.Column="1" Margin="5" Height="32"
                                     SelectedDate="{Binding PaymentDate, Mode=TwoWay}"
                                     SelectedDateFormat="Short"
                                     Style="{StaticResource DatePickerStyle}"
-                                    IsEnabled="{Binding RelativeSource={RelativeSource AncestorType=Window}, Path=IsEditing}"/>
+                                    IsEnabled="{Binding RelativeSource={RelativeSource AncestorType={x:Type local:SupplierPaymentsContent}}, Path=IsEditing}"/>
 
                         <Label Content="الموظف:" Grid.Row="7" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
                         <ComboBox x:Name="EmployeeComboBox" Grid.Row="7" Grid.Column="1" Margin="5" Height="32"
-                                  ItemsSource="{Binding RelativeSource={RelativeSource AncestorType=Window}, Path=EmployeesList}"
+                                  ItemsSource="{Binding RelativeSource={RelativeSource AncestorType={x:Type local:SupplierPaymentsContent}}, Path=EmployeesList}"
                                   DisplayMemberPath="Name"
                                   SelectedValuePath="Id"
                                   SelectedValue="{Binding EmployeeId, Mode=TwoWay}"
                                   Style="{StaticResource ComboBoxStyle}"
-                                  IsEnabled="{Binding RelativeSource={RelativeSource AncestorType=Window}, Path=IsEditing}" controls:SearchableComboBox.IsSearchable="True" controls:SearchableComboBox.SearchPaths="JobTitle,PhoneNumber" ToolTip="اكتب للبحث أو اختر من القائمة"/>
+                                  IsEnabled="{Binding RelativeSource={RelativeSource AncestorType={x:Type local:SupplierPaymentsContent}}, Path=IsEditing}" controls:SearchableComboBox.IsSearchable="True" controls:SearchableComboBox.SearchPaths="JobTitle,PhoneNumber" ToolTip="اكتب للبحث أو اختر من القائمة"/>
 
                         <Label Content="ملاحظات:" Grid.Row="8" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
                         <TextBox x:Name="NotesTextBox" Grid.Row="8" Grid.Column="1" Margin="5" Height="80"
                                  Text="{Binding Notes, Mode=TwoWay}"
                                  AcceptsReturn="True" TextWrapping="Wrap"
                                  Style="{StaticResource TextBoxStyle}"
-                                 IsEnabled="{Binding RelativeSource={RelativeSource AncestorType=Window}, Path=IsEditing}"/>
+                                 IsEnabled="{Binding RelativeSource={RelativeSource AncestorType={x:Type local:SupplierPaymentsContent}}, Path=IsEditing}"/>
                     </Grid>
 
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,20,0,0">
@@ -311,18 +312,18 @@
                                 Click="SavePayment_Click"
                                 Style="{StaticResource PrimaryButtonStyle}"
                                 Height="40" Width="120" Margin="0,0,15,0"
-                                IsEnabled="{Binding RelativeSource={RelativeSource AncestorType=Window}, Path=IsEditing}"/>
+                                IsEnabled="{Binding RelativeSource={RelativeSource AncestorType={x:Type local:SupplierPaymentsContent}}, Path=IsEditing}"/>
                         <Button x:Name="SaveAndAddAnotherButton" Content="حفظ وإضافة أخرى"
                                 Click="SaveAndAddAnotherButton_Click"
                                 Style="{StaticResource PrimaryButtonStyle}"
                                 Height="40" Width="160" Margin="0,0,15,0"
                                 ToolTip="حفظ الدفعة وبدء دفعة جديدة بنفس المورد وطريقة الدفع والتاريخ، بلا فاتورة أو مبلغ منقولين"
-                                IsEnabled="{Binding RelativeSource={RelativeSource AncestorType=Window}, Path=IsEditing}"/>
+                                IsEnabled="{Binding RelativeSource={RelativeSource AncestorType={x:Type local:SupplierPaymentsContent}}, Path=IsEditing}"/>
                         <Button x:Name="CancelEditButton" Content="إلغاء"
                                 Click="CancelEdit_Click"
                                 Style="{StaticResource DangerButtonStyle}"
                                 Height="40" Width="120"
-                                IsEnabled="{Binding RelativeSource={RelativeSource AncestorType=Window}, Path=IsEditing}"/>
+                                IsEnabled="{Binding RelativeSource={RelativeSource AncestorType={x:Type local:SupplierPaymentsContent}}, Path=IsEditing}"/>
                     </StackPanel>
                 </StackPanel>
             </ScrollViewer>

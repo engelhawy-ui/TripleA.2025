@@ -1,9 +1,8 @@
-﻿using System;
-using System.Linq;
-using System.Windows;
+﻿using System.Windows;
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models.Workflow;
 using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Views.Ui;
 
 namespace SimpleAccountingAppNew.Views.Workflow
 {
@@ -49,13 +48,13 @@ namespace SimpleAccountingAppNew.Views.Workflow
                 // التحقق من المدخلات
                 if (MovementTypeComboBox.SelectedItem == null)
                 {
-                    MessageBox.Show("يرجى اختيار نوع الحركة", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    AppDialogs.Show("يرجى اختيار نوع الحركة", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
 
                 if (string.IsNullOrWhiteSpace(AuthorityTextBox.Text))
                 {
-                    MessageBox.Show("يرجى إدخال اسم الجهة", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    AppDialogs.Show("يرجى إدخال اسم الجهة", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
 
@@ -64,7 +63,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
                 {
                     if (!decimal.TryParse(FeeTextBox.Text.Trim(), out var parsedFee) || parsedFee < 0)
                     {
-                        MessageBox.Show("الرسوم يجب أن تكون رقمًا صحيحًا غير سالب، أو اتركها فارغة.", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        AppDialogs.Show("الرسوم يجب أن تكون رقمًا صحيحًا غير سالب، أو اتركها فارغة.", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
                         return;
                     }
                     fee = parsedFee;

@@ -1,13 +1,9 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
-using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
-using System.Threading;
 using System.Windows;
 
 namespace SimpleAccountingAppNew.Services
@@ -50,7 +46,7 @@ namespace SimpleAccountingAppNew.Services
         public const string ManifestAssetName = "manifest.json";
         public const string ApplyArgument = "--apply-delta-update";
 
-        /// <summary>اسم أصل الحزمة الجزئية لنسخة عرض مثل v02.18.00.</summary>
+        /// <summary>اسم أصل الحزمة الجزئية لنسخة عرض مثل v3.1.5.</summary>
         public static string DeltaAssetNameFor(string versionDisplay)
             => $"triplea.{versionDisplay.Trim().ToLowerInvariant()}.delta.zip";
 
@@ -221,12 +217,14 @@ namespace SimpleAccountingAppNew.Services
                 return false;
             }
 
-            // صيغة العرض مبطّنة (v02.18.00) بينما Version يعطي 2.18.0؛
-            // يُبنى الاسم المتوقع من الوسم نفسه بعد تطبيعه.
+            // صيغة العرض الموحدة غير مبطّنة (v3.1.5)؛ الاسم
+            // المبطّن القديم (v02.18.61) مقبول بديلًا تاريخيًا
+            // فقط حتى تظل إصدارات ما قبل التوحيد قابلة للجزئي.
             string expectedDelta = DeltaAssetNameFor(
                 NormalizeDisplayVersion(expectedTag));
-            if (!string.Equals(parsed.DeltaAsset, expectedDelta,
-                    StringComparison.OrdinalIgnoreCase))
+            if (!DeltaAssetNameCandidates(expectedTag).Any(candidate =>
+                    string.Equals(parsed.DeltaAsset, candidate,
+                        StringComparison.OrdinalIgnoreCase)))
             {
                 error = $"اسم الحزمة الجزئية في البيان ({parsed.DeltaAsset}) لا يطابق المتوقع ({expectedDelta}).";
                 return false;
@@ -252,11 +250,39 @@ namespace SimpleAccountingAppNew.Services
             return true;
         }
 
-        /// <summary>v2.18.0 أو 02.18.00 ← v02.18.00 (صيغة أسماء الأصول).</summary>
+        /// <summary>
+        /// v3.1.5 أو 03.01.05 ← v3.1.5: صيغة العرض الموحدة
+        /// غير المبطّنة (AppVersion.Display ووسم GitHub وأسماء
+        /// الأصول وversion.json والمثبّت كلها بها).
+        /// </summary>
         internal static string NormalizeDisplayVersion(string tag)
         {
             if (!TryParseVersion(tag, out Version v)) return tag.Trim();
+            return $"v{v.Major}.{v.Minor}.{Math.Max(0, v.Build)}";
+        }
+
+        /// <summary>
+        /// الصيغة المبطّنة القديمة (v02.18.61) — بديل تاريخي
+        /// مقبول عند القراءة فقط، لا تُنتج في أي إصدار جديد.
+        /// </summary>
+        internal static string LegacyPaddedDisplayVersion(string tag)
+        {
+            if (!TryParseVersion(tag, out Version v)) return tag.Trim();
             return $"v{v.Major:00}.{v.Minor:00}.{Math.Max(0, v.Build):00}";
+        }
+
+        /// <summary>
+        /// أسماء أصل الحزمة الجزئية المقبولة لوسم: الموحد غير
+        /// المبطّن أولًا ثم المبطّن القديم إن اختلف.
+        /// </summary>
+        internal static string[] DeltaAssetNameCandidates(string tag)
+        {
+            string unified = DeltaAssetNameFor(NormalizeDisplayVersion(tag));
+            string legacy = DeltaAssetNameFor(LegacyPaddedDisplayVersion(tag));
+            return string.Equals(unified, legacy,
+                    StringComparison.OrdinalIgnoreCase)
+                ? new[] { unified }
+                : new[] { unified, legacy };
         }
 
         // ---------- اختيار الأصول ----------
@@ -294,13 +320,15 @@ namespace SimpleAccountingAppNew.Services
             }
             string expectedDelta = DeltaAssetNameFor(
                 NormalizeDisplayVersion(release!.TagName));
-            deltaAsset = Find(expectedDelta);
+            // الموحد أولًا، والمبطّن القديم بديلًا تاريخيًا فقط
+            deltaAsset = DeltaAssetNameCandidates(release.TagName)
+                .Select(Find).FirstOrDefault(a => a != null);
             if (deltaAsset == null)
             {
                 reason = $"الإصدار المنشور بلا حزمة تحديث جزئي ({expectedDelta}).";
                 return false;
             }
-            deltaShaAsset = Find(expectedDelta + UpdateService.ChecksumAssetSuffix);
+            deltaShaAsset = Find(deltaAsset.Name + UpdateService.ChecksumAssetSuffix);
             if (deltaShaAsset == null)
             {
                 reason = "حزمة التحديث الجزئي منشورة بلا بصمة تحقق مرافقة.";

@@ -1,6 +1,4 @@
-using System;
 using System.IO;
-using System.Linq;
 
 namespace SimpleAccountingAppNew.Services
 {
@@ -15,21 +13,32 @@ namespace SimpleAccountingAppNew.Services
     public static class AppProfile
     {
         public const string TrialArgument = "--trial";
+        /// <summary>علامة حزمة البرتابل التجريبية بجانب البرنامج:
+        /// وجودها يفرض التجربة المعزولة افتراضيًا بلا أي وسيط،
+        /// وبياناتها في مجلد TrialData بجانب البرنامج نفسه.</summary>
+        public const string PortableTrialMarkerFileName = "TRIPLEA-PORTABLE-TRIAL.txt";
+        public const string PortableTrialDataFolderName = "TrialData";
         public const string RealLocalRootName = "TripleA_UserData";
         public const string TrialLocalRootName = "TripleA_TrialData";
 
+        public static bool IsPortableTrial => File.Exists(Path.Combine(
+            AppContext.BaseDirectory, PortableTrialMarkerFileName));
+
         private static readonly Lazy<AppProfileKind> CurrentLazy =
             new(() => Parse(Environment.GetCommandLineArgs().Skip(1),
-                Environment.GetEnvironmentVariable("TRIPLEA_PROFILE")));
+                Environment.GetEnvironmentVariable("TRIPLEA_PROFILE"),
+                IsPortableTrial));
 
         public static AppProfileKind Current => CurrentLazy.Value;
         public static bool IsTrial => Current == AppProfileKind.Trial;
         public static string LocalRootName => IsTrial
             ? TrialLocalRootName : RealLocalRootName;
-        public static string LocalRoot => Path.Combine(
-            Environment.GetFolderPath(
-                Environment.SpecialFolder.LocalApplicationData),
-            LocalRootName);
+        public static string LocalRoot => IsPortableTrial
+            ? Path.Combine(AppContext.BaseDirectory, PortableTrialDataFolderName)
+            : Path.Combine(
+                Environment.GetFolderPath(
+                    Environment.SpecialFolder.LocalApplicationData),
+                LocalRootName);
         public static string RealLocalRoot => Path.Combine(
             Environment.GetFolderPath(
                 Environment.SpecialFolder.LocalApplicationData),
@@ -41,7 +50,13 @@ namespace SimpleAccountingAppNew.Services
 
         public static AppProfileKind Parse(
             System.Collections.Generic.IEnumerable<string> args,
-            string? environmentProfile)
+            string? environmentProfile) =>
+            Parse(args, environmentProfile, portableTrial: false);
+
+        public static AppProfileKind Parse(
+            System.Collections.Generic.IEnumerable<string> args,
+            string? environmentProfile,
+            bool portableTrial)
         {
             var list = args.ToList();
             var namedAll = list.Where(a =>
@@ -51,6 +66,14 @@ namespace SimpleAccountingAppNew.Services
                 throw new InvalidOperationException(
                     "تعارض في بروفايل التشغيل. توقف البرنامج ولم يفتح بيانات المكتب الحقيقية.");
             string? value = namedAll.FirstOrDefault() ?? environmentProfile;
+            if (portableTrial)
+            {
+                if (!string.IsNullOrWhiteSpace(value)
+                    && !value.Equals("trial", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException(
+                        "تعارض في بروفايل التشغيل. توقف البرنامج ولم يفتح بيانات المكتب الحقيقية.");
+                return AppProfileKind.Trial;
+            }
             if (list.Contains(TrialArgument))
             {
                 if (!string.IsNullOrWhiteSpace(value)
@@ -70,6 +93,19 @@ namespace SimpleAccountingAppNew.Services
 
         public static string LocalPath(params string[] parts) =>
             Path.Combine(new[] { LocalRoot }.Concat(parts).ToArray());
+
+        /// <summary>اسم ملف قاعدة البيانات الواحد في كل البرنامج.</summary>
+        public const string DatabaseFileName = "database.db";
+
+        /// <summary>
+        /// المسار الافتراضي لقاعدة البيانات من مصدره الواحد:
+        /// جذر البروفايل الحالي + اسم الملف. المسار المخصص
+        /// الذي يختاره المستخدم يُحفظ في الإعدادات ويعلو على
+        /// هذا الافتراضي في DataMigration.GetDatabasePath وحده،
+        /// وكل المستهلكين يقرأون منه.
+        /// </summary>
+        public static string DefaultDatabasePath =>
+            LocalPath(DatabaseFileName);
 
         /// <summary>مسار Roaming التاريخي للحقيقي، وداخل جذر التجريبي للتجريبي.</summary>
         public static string RoamingPath(string rootName, params string[] parts) =>
@@ -91,6 +127,15 @@ namespace SimpleAccountingAppNew.Services
                             Environment.SpecialFolder.MyDocuments),
                         rootName
                     }.Concat(parts).ToArray());
+
+        /// <summary>إنتاجيًا PostgreSQL على سيرفر مُدار: عمليات ملف
+        /// SQLite/Drive القديمة مرفوضة صراحة، لا سقوط صامت.</summary>
+        public static void ThrowIfProduction(string operation)
+        {
+            if (!IsTrial)
+                throw new InvalidOperationException(
+                    $"العملية «{operation}» معطلة إنتاجيًا؛ PostgreSQL على السيرفر المُدار هي القاعدة الأساسية، ولا مزامنة/نسخ ملف SQLite محلي.");
+        }
 
         public static void ThrowIfTrial(string operation)
         {

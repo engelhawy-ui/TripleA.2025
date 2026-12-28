@@ -1,0 +1,603 @@
+<UserControl x:Class="SimpleAccountingAppNew.Views.Plan4.FinanceControlContent" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" FlowDirection="RightToLeft" Background="{DynamicResource UiContentBackgroundBrush}"
+             AutomationProperties.AutomationId="Plan4.FinanceControl">
+    <UserControl.Resources>
+        <!-- رموز ثيم فقط: لا لون ثابت، لا ظل، لا تظليل صفوف.
+             الصف والصف البديل بنفس سطح الثيم تمامًا. -->
+        <Style x:Key="Plan4SectionStyle" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/> <Setter Property="BorderBrush" Value="{DynamicResource UiBorderStrongBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/> <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Padding" Value="14"/> <Setter Property="Margin" Value="0,0,0,12"/>
+        </Style>
+        <Style x:Key="Plan4TitleStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="22"/> <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
+        </Style>
+        <Style x:Key="Plan4SectionTitleStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="16"/> <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/> <Setter Property="Margin" Value="0,0,0,8"/>
+        </Style>
+        <Style x:Key="Plan4HintStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12.5"/> <Setter Property="Foreground" Value="{DynamicResource UiTextSecondaryBrush}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/> <Setter Property="Margin" Value="0,0,0,10"/>
+        </Style>
+        <Style x:Key="Plan4SummaryStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="13"/> <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/> <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,10,0,10"/>
+        </Style>
+        <Style x:Key="Plan4WarningStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12.5"/> <Setter Property="Foreground" Value="{DynamicResource UiWarningTextBrush}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/> <Setter Property="Margin" Value="0,10,0,0"/>
+        </Style>
+        <Style x:Key="Plan4FieldLabelStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12.5"/> <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/> <Setter Property="Margin" Value="0,0,0,4"/>
+        </Style>
+        <Style x:Key="Plan4PrimaryButtonStyle" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Background" Value="{DynamicResource UiPrimaryBrush}"/> <Setter Property="Foreground" Value="{DynamicResource UiOnColorBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiPrimaryBrush}"/> <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Height" Value="34"/> <Setter Property="Padding" Value="14,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+        <Style x:Key="Plan4NeutralButtonStyle" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Background" Value="{DynamicResource UiNeutralButtonBrush}"/> <Setter Property="Foreground" Value="{DynamicResource UiOnColorBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiNeutralButtonBrush}"/> <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Height" Value="34"/> <Setter Property="Padding" Value="14,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+        <Style x:Key="Plan4DangerButtonStyle" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Background" Value="{DynamicResource UiDangerBrush}"/> <Setter Property="Foreground" Value="{DynamicResource UiOnColorBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiDangerBrush}"/> <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Height" Value="34"/> <Setter Property="Padding" Value="14,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+        <Style x:Key="Plan4GridStyle" TargetType="DataGrid" BasedOn="{StaticResource {x:Type DataGrid}}">
+            <Setter Property="AutoGenerateColumns" Value="False"/> <Setter Property="IsReadOnly" Value="True"/>
+            <Setter Property="CanUserAddRows" Value="False"/> <Setter Property="CanUserDeleteRows" Value="False"/>
+            <Setter Property="HeadersVisibility" Value="Column"/> <Setter Property="GridLinesVisibility" Value="Horizontal"/>
+            <Setter Property="RowHeight" Value="30"/> <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/> <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
+            <Setter Property="RowBackground" Value="{DynamicResource UiSurfaceBrush}"/> <Setter Property="AlternatingRowBackground" Value="{DynamicResource UiSurfaceBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiBorderStrongBrush}"/> <Setter Property="HorizontalGridLinesBrush" Value="{DynamicResource UiBorderStrongBrush}"/>
+            <Setter Property="Margin" Value="0,0,0,10"/>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Style="{StaticResource Plan4SectionStyle}">
+            <StackPanel>
+                <TextBlock Text="الرقابة المالية — التزامات وأعمار واحتجاز وتسوية" Style="{StaticResource Plan4TitleStyle}"/>
+                <TextBlock Style="{StaticResource Plan4HintStyle}" Margin="0,4,0,10"
+                           Text="عند فتحها تقرأ الصفحة البيانات الفعلية من اتفاقات المقاول والمستخلصات وفواتير الشراء وأحداث الاحتجاز القائمة (قراءة فقط لا تمس مصدرها)، وتضيف المدخلات اليدوية المحفوظة دائمًا في كيانات Plan4 المالية — الإضافة اليدوية تُحفظ قبل ظهورها وحذفها يحذف صفها المحفوظ، وحذف صف تشغيلي إخفاء من الصفحة فقط يعود بإعادة فتحها. نطاقات التسوية وحركاتها وحسمها اليدوي محفوظة دائمًا في قاعدة البرنامج وتعود عند إعادة فتح الصفحة. لا قيود رسمية ولا تغيير أي رصيد قائم؛ كل اتجاه وعملة ونطاق يُجمع وحده."/>
+                <WrapPanel VerticalAlignment="Center">
+                    <StackPanel Margin="0,0,14,0">
+                        <TextBlock Text="تاريخ القياس (الأعمار والاحتجاز)" Style="{StaticResource Plan4FieldLabelStyle}"/>
+                        <DatePicker x:Name="AsOfPicker" Width="160" Height="34" FontSize="13" AutomationProperties.AutomationId="Plan4.Finance.AsOf"/>
+                    </StackPanel>
+                    <Button Content="إعادة حساب الكل" Style="{StaticResource Plan4PrimaryButtonStyle}" Margin="0,20,0,0" Click="RefreshAll_Click"
+                            AutomationProperties.AutomationId="Plan4.Finance.RefreshAll"/>
+                </WrapPanel>
+            </StackPanel>
+        </Border>
+
+        <TabControl Grid.Row="1" FontSize="13" AutomationProperties.AutomationId="Plan4.Finance.Tabs">
+
+            <!-- ================= الالتزامات ================= -->
+            <TabItem Header="الالتزامات قبل الفاتورة" AutomationProperties.AutomationId="Plan4.Finance.CommitmentsTab">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="12">
+                        <Border Style="{StaticResource Plan4SectionStyle}">
+                            <StackPanel>
+                                <TextBlock Text="إضافة التزام (عقد / أمر شراء / مستخلص متوقع)" Style="{StaticResource Plan4SectionTitleStyle}"/>
+                                <TextBlock Style="{StaticResource Plan4HintStyle}"
+                                           Text="الملتزم به والمفوتر والمدفوع مجاميع مرحّلة من المستندات الفعلية، والمدفوع شامل أي دفعة مقدمة. الفوترة الزائدة والدفعة المقدمة تظهران رقمًا وتنبيهًا ولا تُخفى."/>
+                                <WrapPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="معرّف الالتزام *" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="CommitmentIdBox" Width="140" Height="34" Padding="6"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="معرّف الطرف" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="CommitmentPartyIdBox" Width="120" Height="34" Padding="6"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="اسم الطرف" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="CommitmentPartyNameBox" Width="200" Height="34" Padding="6"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="الاتجاه" Style="{StaticResource Plan4FieldLabelStyle}"/><ComboBox x:Name="CommitmentDirectionCombo" Width="210" Height="34"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="العملة *" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="CommitmentCurrencyBox" Width="90" Height="34" Padding="6" Text="EGP"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="الملتزم به *" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="CommitmentCommittedBox" Width="140" Height="34" Padding="6"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="المفوتر حتى الآن" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="CommitmentInvoicedBox" Width="140" Height="34" Padding="6" Text="0"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="المدفوع / المحصّل" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="CommitmentPaidBox" Width="140" Height="34" Padding="6" Text="0"/></StackPanel>
+                                    <Button Content="إضافة الالتزام" Style="{StaticResource Plan4PrimaryButtonStyle}" Margin="0,20,8,8" Click="AddCommitment_Click"
+                                            AutomationProperties.AutomationId="Plan4.Finance.AddCommitment"/>
+                                    <Button Content="حذف المختار" Style="{StaticResource Plan4DangerButtonStyle}" Margin="0,20,8,8" Click="RemoveCommitment_Click"/>
+                                    <Button Content="مسح الكل (يحذف اليدوي المحفوظ)" Style="{StaticResource Plan4NeutralButtonStyle}" Margin="0,20,0,8" Click="ClearCommitments_Click"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Plan4SectionStyle}">
+                            <StackPanel>
+                                <TextBlock Text="مجاميع الالتزامات لكل اتجاه وعملة" Style="{StaticResource Plan4SectionTitleStyle}"/>
+                                <TextBlock x:Name="CommitmentSummaryText" Style="{StaticResource Plan4SummaryStyle}"/>
+                                <DataGrid x:Name="CommitmentSummariesGrid" Height="150" Style="{StaticResource Plan4GridStyle}"
+                                          AutomationProperties.AutomationId="Plan4.Finance.CommitmentSummaries">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="الاتجاه" Binding="{Binding DirectionText}" Width="190"/>
+                                        <DataGridTextColumn Header="العملة" Binding="{Binding Currency}" Width="80"/>
+                                        <DataGridTextColumn Header="العدد" Binding="{Binding Count}" Width="70"/>
+                                        <DataGridTextColumn Header="الملتزم به" Binding="{Binding TotalCommitted}" Width="140"/>
+                                        <DataGridTextColumn Header="المفوتر" Binding="{Binding TotalInvoiced}" Width="140"/>
+                                        <DataGridTextColumn Header="المدفوع" Binding="{Binding TotalPaid}" Width="140"/>
+                                        <DataGridTextColumn Header="غير مفوتر بعد" Binding="{Binding TotalUninvoicedRemaining}" Width="140"/>
+                                        <DataGridTextColumn Header="مفوتر غير مسدد" Binding="{Binding TotalInvoicedOutstanding}" Width="150"/>
+                                        <DataGridTextColumn Header="دفعات مقدمة" Binding="{Binding TotalAdvance}" Width="130"/>
+                                        <DataGridTextColumn Header="فوترة زائدة" Binding="{Binding TotalOverInvoiced}" Width="130"/>
+                                        <DataGridTextColumn Header="المتبقي للتسوية" Binding="{Binding TotalRemainingObligation}" Width="150"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <TextBlock Text="أسطر الالتزامات المحسوبة" Style="{StaticResource Plan4SectionTitleStyle}"/>
+                                <DataGrid x:Name="CommitmentsGrid" Height="240" Style="{StaticResource Plan4GridStyle}" AutomationProperties.AutomationId="Plan4.Finance.Commitments">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="المعرّف" Binding="{Binding Id}" Width="120"/>
+                                        <DataGridTextColumn Header="الطرف" Binding="{Binding PartyText}" Width="190"/>
+                                        <DataGridTextColumn Header="الاتجاه" Binding="{Binding DirectionText}" Width="170"/>
+                                        <DataGridTextColumn Header="العملة" Binding="{Binding Currency}" Width="75"/>
+                                        <DataGridTextColumn Header="الملتزم به" Binding="{Binding CommittedAmount}" Width="130"/>
+                                        <DataGridTextColumn Header="المفوتر" Binding="{Binding InvoicedAmount}" Width="130"/>
+                                        <DataGridTextColumn Header="المدفوع" Binding="{Binding PaidAmount}" Width="130"/>
+                                        <DataGridTextColumn Header="غير مفوتر" Binding="{Binding UninvoicedRemaining}" Width="120"/>
+                                        <DataGridTextColumn Header="مفوتر غير مسدد" Binding="{Binding InvoicedOutstanding}" Width="140"/>
+                                        <DataGridTextColumn Header="مقدمة" Binding="{Binding AdvanceAmount}" Width="110"/>
+                                        <DataGridTextColumn Header="فوترة زائدة" Binding="{Binding OverInvoicedAmount}" Width="120"/>
+                                        <DataGridTextColumn Header="المتبقي" Binding="{Binding RemainingObligation}" Width="130"/>
+                                        <DataGridTextColumn Header="نسبة المفوتر" Binding="{Binding InvoicedPercent}" Width="110"/>
+                                        <DataGridTextColumn Header="نسبة المدفوع" Binding="{Binding PaidPercent}" Width="110"/>
+                                        <DataGridTextColumn Header="الحالة" Binding="{Binding StatusText}" Width="170"/>
+                                        <DataGridTextColumn Header="علامات" Binding="{Binding FlagsText}" Width="220"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <TextBlock x:Name="CommitmentWarningsText" Style="{StaticResource Plan4WarningStyle}"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- ================= الأعمار ================= -->
+            <TabItem Header="أعمار المدينين والدائنين" AutomationProperties.AutomationId="Plan4.Finance.AgingTab">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="12">
+                        <Border Style="{StaticResource Plan4SectionStyle}">
+                            <StackPanel>
+                                <TextBlock Text="إضافة بند مفتوح (فاتورة / مستخلص)" Style="{StaticResource Plan4SectionTitleStyle}"/>
+                                <TextBlock Style="{StaticResource Plan4HintStyle}"
+                                           Text="المسدد هو المخصّص لهذا البند تحديدًا لا إجمالي سدادات الطرف. المستحق اليوم ليس متأخرًا، والبند المسدد بالكامل أو الزائد سداده لا يدخل الشرائح ويظهر عدده ورصيده الدائن صراحة."/>
+                                <WrapPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="أساس العمر" Style="{StaticResource Plan4FieldLabelStyle}"/><ComboBox x:Name="AgingBasisCombo" Width="220" Height="34" SelectionChanged="AgingBasisCombo_SelectionChanged"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="معرّف البند *" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="OpenItemIdBox" Width="140" Height="34" Padding="6"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="معرّف الطرف" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="OpenItemPartyIdBox" Width="120" Height="34" Padding="6"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="اسم الطرف" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="OpenItemPartyNameBox" Width="200" Height="34" Padding="6"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="الاتجاه" Style="{StaticResource Plan4FieldLabelStyle}"/><ComboBox x:Name="OpenItemDirectionCombo" Width="210" Height="34"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="العملة *" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="OpenItemCurrencyBox" Width="90" Height="34" Padding="6" Text="EGP"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="تاريخ الفاتورة" Style="{StaticResource Plan4FieldLabelStyle}"/><DatePicker x:Name="OpenItemInvoiceDatePicker" Width="150" Height="34"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="تاريخ الاستحقاق" Style="{StaticResource Plan4FieldLabelStyle}"/><DatePicker x:Name="OpenItemDueDatePicker" Width="150" Height="34"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="القيمة الأصلية *" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="OpenItemOriginalBox" Width="140" Height="34" Padding="6"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="المسدد من هذا البند" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="OpenItemPaidBox" Width="150" Height="34" Padding="6" Text="0"/></StackPanel>
+                                    <Button Content="إضافة البند" Style="{StaticResource Plan4PrimaryButtonStyle}" Margin="0,20,8,8" Click="AddOpenItem_Click"
+                                            AutomationProperties.AutomationId="Plan4.Finance.AddOpenItem"/>
+                                    <Button Content="حذف المختار" Style="{StaticResource Plan4DangerButtonStyle}" Margin="0,20,8,8" Click="RemoveOpenItem_Click"/>
+                                    <Button Content="مسح الكل (يحذف اليدوي المحفوظ)" Style="{StaticResource Plan4NeutralButtonStyle}" Margin="0,20,0,8" Click="ClearOpenItems_Click"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Plan4SectionStyle}">
+                            <StackPanel>
+                                <TextBlock Text="ملخص الأعمار لكل اتجاه وعملة" Style="{StaticResource Plan4SectionTitleStyle}"/>
+                                <TextBlock x:Name="AgingSummaryText" Style="{StaticResource Plan4SummaryStyle}"/>
+                                <DataGrid x:Name="AgingSummariesGrid" Height="150" Style="{StaticResource Plan4GridStyle}" AutomationProperties.AutomationId="Plan4.Finance.AgingSummaries">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="الاتجاه" Binding="{Binding DirectionText}" Width="190"/>
+                                        <DataGridTextColumn Header="العملة" Binding="{Binding Currency}" Width="80"/>
+                                        <DataGridTextColumn Header="إجمالي المفتوح" Binding="{Binding TotalOutstanding}" Width="150"/>
+                                        <DataGridTextColumn Header="غير مستحق بعد" Binding="{Binding NotYetDueAmount}" Width="150"/>
+                                        <DataGridTextColumn Header="المتأخر" Binding="{Binding OverdueAmount}" Width="140"/>
+                                        <DataGridTextColumn Header="بنود مفتوحة" Binding="{Binding OpenCount}" Width="110"/>
+                                        <DataGridTextColumn Header="مسددة بالكامل" Binding="{Binding SettledCount}" Width="120"/>
+                                        <DataGridTextColumn Header="رصيد دائن زائد" Binding="{Binding CreditBalanceAmount}" Width="150"/>
+                                        <DataGridTextColumn Header="متوسط أيام التأخر المرجح" Binding="{Binding WeightedAverageDaysPastDue}" Width="190"/>
+                                        <DataGridTextColumn Header="أقدم تأخر (يوم)" Binding="{Binding OldestDaysPastDue}" Width="140"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <TextBlock Text="شرائح العمر" Style="{StaticResource Plan4SectionTitleStyle}"/>
+                                <DataGrid x:Name="AgingBucketsGrid" Height="210" Style="{StaticResource Plan4GridStyle}" AutomationProperties.AutomationId="Plan4.Finance.AgingBuckets">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="الاتجاه" Binding="{Binding DirectionText}" Width="190"/>
+                                        <DataGridTextColumn Header="العملة" Binding="{Binding Currency}" Width="80"/>
+                                        <DataGridTextColumn Header="الشريحة" Binding="{Binding Label}" Width="180"/>
+                                        <DataGridTextColumn Header="المبلغ" Binding="{Binding Amount}" Width="150"/>
+                                        <DataGridTextColumn Header="عدد البنود" Binding="{Binding Count}" Width="110"/>
+                                        <DataGridTextColumn Header="الحصة من المفتوح" Binding="{Binding PercentOfOutstanding}" Width="160"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <TextBlock Text="الأطراف مرتبة بالمفتوح تنازليًا" Style="{StaticResource Plan4SectionTitleStyle}"/>
+                                <DataGrid x:Name="AgingPartiesGrid" Height="200" Style="{StaticResource Plan4GridStyle}" AutomationProperties.AutomationId="Plan4.Finance.AgingParties">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="الاتجاه" Binding="{Binding DirectionText}" Width="190"/>
+                                        <DataGridTextColumn Header="العملة" Binding="{Binding Currency}" Width="80"/>
+                                        <DataGridTextColumn Header="الطرف" Binding="{Binding PartyText}" Width="220"/>
+                                        <DataGridTextColumn Header="إجمالي المفتوح" Binding="{Binding TotalOutstanding}" Width="150"/>
+                                        <DataGridTextColumn Header="المتأخر" Binding="{Binding OverdueAmount}" Width="140"/>
+                                        <DataGridTextColumn Header="بنود مفتوحة" Binding="{Binding OpenCount}" Width="110"/>
+                                        <DataGridTextColumn Header="التوزيع على الشرائح" Binding="{Binding BucketDistribution}" Width="*"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <TextBlock Text="البنود المدخلة" Style="{StaticResource Plan4SectionTitleStyle}"/>
+                                <DataGrid x:Name="OpenItemsGrid" Height="200" Style="{StaticResource Plan4GridStyle}" AutomationProperties.AutomationId="Plan4.Finance.OpenItems">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="المعرّف" Binding="{Binding Id}" Width="120"/>
+                                        <DataGridTextColumn Header="الطرف" Binding="{Binding PartyText}" Width="200"/>
+                                        <DataGridTextColumn Header="الاتجاه" Binding="{Binding DirectionText}" Width="170"/>
+                                        <DataGridTextColumn Header="العملة" Binding="{Binding Currency}" Width="75"/>
+                                        <DataGridTextColumn Header="الفاتورة" Binding="{Binding InvoiceDate}" Width="110"/>
+                                        <DataGridTextColumn Header="الاستحقاق" Binding="{Binding DueDate}" Width="110"/>
+                                        <DataGridTextColumn Header="الأصلي" Binding="{Binding OriginalAmount}" Width="130"/>
+                                        <DataGridTextColumn Header="المسدد" Binding="{Binding PaidAmount}" Width="130"/>
+                                        <DataGridTextColumn Header="المتبقي" Binding="{Binding OutstandingAmount}" Width="130"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <TextBlock x:Name="AgingWarningsText" Style="{StaticResource Plan4WarningStyle}"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- ================= الاحتجاز ================= -->
+            <TabItem Header="احتجاز الضمان" AutomationProperties.AutomationId="Plan4.Finance.RetentionTab">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="12">
+                        <Border Style="{StaticResource Plan4SectionStyle}">
+                            <StackPanel>
+                                <TextBlock Text="إضافة بند احتجاز" Style="{StaticResource Plan4SectionTitleStyle}"/>
+                                <TextBlock Style="{StaticResource Plan4HintStyle}"
+                                           Text="محتجز لنا لدى العميل أو محتجز من المقاول لدينا. المستحق للإفراج اليوم هو المتبقي كله إذا حلّ تاريخ الإفراج المتفق عليه، والمصادر نهائيًا لا يعود ولا يُفرج عنه."/>
+                                <WrapPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="معرّف الاحتجاز *" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="RetentionIdBox" Width="140" Height="34" Padding="6"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="معرّف الطرف" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="RetentionPartyIdBox" Width="120" Height="34" Padding="6"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="اسم الطرف" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="RetentionPartyNameBox" Width="200" Height="34" Padding="6"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="الاتجاه" Style="{StaticResource Plan4FieldLabelStyle}"/><ComboBox x:Name="RetentionDirectionCombo" Width="210" Height="34"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="العملة *" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="RetentionCurrencyBox" Width="90" Height="34" Padding="6" Text="EGP"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="المحتجز *" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="RetentionWithheldBox" Width="140" Height="34" Padding="6"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="المفرج عنه" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="RetentionReleasedBox" Width="140" Height="34" Padding="6" Text="0"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="المصادر نهائيًا" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="RetentionForfeitedBox" Width="140" Height="34" Padding="6" Text="0"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="تاريخ استحقاق الإفراج" Style="{StaticResource Plan4FieldLabelStyle}"/><DatePicker x:Name="RetentionReleaseDuePicker" Width="160" Height="34"/></StackPanel>
+                                    <Button Content="إضافة الاحتجاز" Style="{StaticResource Plan4PrimaryButtonStyle}" Margin="0,20,8,8" Click="AddRetention_Click"
+                                            AutomationProperties.AutomationId="Plan4.Finance.AddRetention"/>
+                                    <Button Content="حذف المختار" Style="{StaticResource Plan4DangerButtonStyle}" Margin="0,20,8,8" Click="RemoveRetention_Click"/>
+                                    <Button Content="مسح الكل (يحذف اليدوي المحفوظ)" Style="{StaticResource Plan4NeutralButtonStyle}" Margin="0,20,0,8" Click="ClearRetentions_Click"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Plan4SectionStyle}">
+                            <StackPanel>
+                                <TextBlock Text="مجاميع الاحتجاز لكل اتجاه وعملة" Style="{StaticResource Plan4SectionTitleStyle}"/>
+                                <TextBlock x:Name="RetentionSummaryText" Style="{StaticResource Plan4SummaryStyle}"/>
+                                <DataGrid x:Name="RetentionSummariesGrid" Height="150" Style="{StaticResource Plan4GridStyle}"
+                                          AutomationProperties.AutomationId="Plan4.Finance.RetentionSummaries">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="الاتجاه" Binding="{Binding DirectionText}" Width="190"/>
+                                        <DataGridTextColumn Header="العملة" Binding="{Binding Currency}" Width="80"/>
+                                        <DataGridTextColumn Header="العدد" Binding="{Binding Count}" Width="70"/>
+                                        <DataGridTextColumn Header="المحتجز" Binding="{Binding TotalWithheld}" Width="140"/>
+                                        <DataGridTextColumn Header="المفرج عنه" Binding="{Binding TotalReleased}" Width="140"/>
+                                        <DataGridTextColumn Header="المصادر" Binding="{Binding TotalForfeited}" Width="130"/>
+                                        <DataGridTextColumn Header="المتبقي محتجزًا" Binding="{Binding TotalOutstanding}" Width="150"/>
+                                        <DataGridTextColumn Header="مستحق الإفراج الآن" Binding="{Binding TotalReleasableNow}" Width="170"/>
+                                        <DataGridTextColumn Header="لم يحلّ بعد" Binding="{Binding TotalNotYetReleasable}" Width="140"/>
+                                        <DataGridTextColumn Header="متأخر إفراجه" Binding="{Binding TotalOverdueForRelease}" Width="150"/>
+                                        <DataGridTextColumn Header="أقرب إفراج قادم" Binding="{Binding NextReleaseDate}" Width="150"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <TextBlock Text="أسطر الاحتجاز المحسوبة" Style="{StaticResource Plan4SectionTitleStyle}"/>
+                                <DataGrid x:Name="RetentionsGrid" Height="240" Style="{StaticResource Plan4GridStyle}" AutomationProperties.AutomationId="Plan4.Finance.Retentions">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="المعرّف" Binding="{Binding Id}" Width="120"/>
+                                        <DataGridTextColumn Header="الطرف" Binding="{Binding PartyText}" Width="200"/>
+                                        <DataGridTextColumn Header="الاتجاه" Binding="{Binding DirectionText}" Width="170"/>
+                                        <DataGridTextColumn Header="العملة" Binding="{Binding Currency}" Width="75"/>
+                                        <DataGridTextColumn Header="المحتجز" Binding="{Binding WithheldAmount}" Width="130"/>
+                                        <DataGridTextColumn Header="المفرج عنه" Binding="{Binding ReleasedAmount}" Width="130"/>
+                                        <DataGridTextColumn Header="المصادر" Binding="{Binding ForfeitedAmount}" Width="120"/>
+                                        <DataGridTextColumn Header="المتبقي" Binding="{Binding OutstandingAmount}" Width="130"/>
+                                        <DataGridTextColumn Header="مستحق الآن" Binding="{Binding ReleasableNowAmount}" Width="130"/>
+                                        <DataGridTextColumn Header="تاريخ الإفراج" Binding="{Binding ReleaseDueDate}" Width="120"/>
+                                        <DataGridTextColumn Header="أيام تأخر الإفراج" Binding="{Binding DaysOverdueForRelease}" Width="150"/>
+                                        <DataGridTextColumn Header="الحالة" Binding="{Binding StatusText}" Width="180"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <TextBlock x:Name="RetentionWarningsText" Style="{StaticResource Plan4WarningStyle}"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- ================= التسوية ================= -->
+            <TabItem Header="تسوية بنك وخزينة وعهد" AutomationProperties.AutomationId="Plan4.Finance.ReconciliationTab">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="12">
+                        <Border Style="{StaticResource Plan4SectionStyle}">
+                            <StackPanel>
+                                <TextBlock Text="نطاق التسوية وفترتها" Style="{StaticResource Plan4SectionTitleStyle}"/>
+                                <TextBlock Style="{StaticResource Plan4HintStyle}"
+                                           Text="كل نطاق يُسوَّى وحده بمعرّفه: حساب بنكي أو خزينة أو صاحب عهدة، ولا تتطابق حركة من نطاق مع حركة من آخر أبدًا. الدليل الخارجي هو كشف البنك أو محضر جرد الخزينة أو إقرار صاحب العهدة ومستنداتها، وغياب الدليل أو رصيدي الافتتاح والإقفال لا يعني التسوية. المبلغ بلا سماح إطلاقًا، والسماح في فرق التاريخ فقط."/>
+                                <WrapPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="النطاق" Style="{StaticResource Plan4FieldLabelStyle}"/><ComboBox x:Name="ReconScopeKindCombo" Width="150" Height="34"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="معرّف النطاق (حساب/خزينة/صاحب عهدة) *" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="ReconScopeIdBox" Width="260" Height="34" Padding="6"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="من تاريخ" Style="{StaticResource Plan4FieldLabelStyle}"/><DatePicker x:Name="ReconFromPicker" Width="150" Height="34"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="إلى تاريخ" Style="{StaticResource Plan4FieldLabelStyle}"/><DatePicker x:Name="ReconToPicker" Width="150" Height="34"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="رصيد الافتتاح المتفق عليه" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="ReconOpeningBox" Width="170" Height="34" Padding="6"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="رصيد الإقفال المعلن في الدليل" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="ReconDeclaredBox" Width="200" Height="34" Padding="6"/></StackPanel>
+                                    <CheckBox x:Name="ReconEvidenceCheck" Content="الدليل الخارجي حاضر" VerticalAlignment="Center" Margin="0,20,14,8"/>
+                                    <CheckBox x:Name="ReconEmptyCheck" Content="أؤكد صراحة أن الفترة فارغة" VerticalAlignment="Center" Margin="0,20,14,8"/>
+                                    <Button Content="حفظ إعداد النطاق" Style="{StaticResource Plan4PrimaryButtonStyle}" Margin="0,20,8,8" Click="SaveScope_Click"
+                                            AutomationProperties.AutomationId="Plan4.Finance.SaveScope"/>
+                                    <Button Content="حذف النطاق" Style="{StaticResource Plan4DangerButtonStyle}" Margin="0,20,0,8" Click="RemoveScope_Click"/>
+                                </WrapPanel>
+                                <WrapPanel Margin="0,6,0,0">
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="سماح تاريخ البنك (يوم)" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="BankToleranceBox" Width="130" Height="34" Padding="6" Text="3"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="سماح تاريخ الخزينة (يوم)" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="TreasuryToleranceBox" Width="150" Height="34" Padding="6" Text="0"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="سماح تاريخ العهدة (يوم)" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="CustodyToleranceBox" Width="150" Height="34" Padding="6" Text="2"/></StackPanel>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Plan4SectionStyle}">
+                            <StackPanel>
+                                <TextBlock Text="حركات الدليل والدفتر" Style="{StaticResource Plan4SectionTitleStyle}"/>
+                                <TextBlock Style="{StaticResource Plan4HintStyle}"
+                                           Text="الإشارة موحدة: الموجب وارد يزيد رصيد النطاق والسالب منصرف ينقصه، والمبلغ مضبوط للقرش. إضافة حركة أو حسم يدوي تحفظ إعداد النطاق الحالي أولًا حتى لا تضيع حركاته."/>
+                                <WrapPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="الطرف" Style="{StaticResource Plan4FieldLabelStyle}"/><ComboBox x:Name="EntrySideCombo" Width="190" Height="34"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="معرّف الحركة *" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="EntryIdBox" Width="140" Height="34" Padding="6"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="التاريخ" Style="{StaticResource Plan4FieldLabelStyle}"/><DatePicker x:Name="EntryDatePicker" Width="150" Height="34"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="المبلغ بإشارة (+ وارد / − منصرف) *" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="EntryAmountBox" Width="210" Height="34" Padding="6"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="المرجع" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="EntryReferenceBox" Width="160" Height="34" Padding="6"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="البيان" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="EntryDescriptionBox" Width="240" Height="34" Padding="6"/></StackPanel>
+                                    <Button Content="إضافة الحركة" Style="{StaticResource Plan4PrimaryButtonStyle}" Margin="0,20,8,8" Click="AddEntry_Click"
+                                            AutomationProperties.AutomationId="Plan4.Finance.AddEntry"/>
+                                    <Button Content="حذف المختارة" Style="{StaticResource Plan4DangerButtonStyle}" Margin="0,20,8,8" Click="RemoveEntry_Click"/>
+                                    <Button Content="مسح حركات النطاق الحالي" Style="{StaticResource Plan4NeutralButtonStyle}" Margin="0,20,0,8" Click="ClearScopeEntries_Click"/>
+                                </WrapPanel>
+                                <DataGrid x:Name="ReconEntriesGrid" Height="220" Style="{StaticResource Plan4GridStyle}" AutomationProperties.AutomationId="Plan4.Finance.ReconEntries">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="النطاق" Binding="{Binding ScopeText}" Width="210"/>
+                                        <DataGridTextColumn Header="الطرف" Binding="{Binding SideText}" Width="130"/>
+                                        <DataGridTextColumn Header="المعرّف" Binding="{Binding Id}" Width="130"/>
+                                        <DataGridTextColumn Header="التاريخ" Binding="{Binding DateText}" Width="110"/>
+                                        <DataGridTextColumn Header="المبلغ بإشارة" Binding="{Binding SignedAmount}" Width="150"/>
+                                        <DataGridTextColumn Header="المرجع" Binding="{Binding Reference}" Width="160"/>
+                                        <DataGridTextColumn Header="البيان" Binding="{Binding Description}" Width="*"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Plan4SectionStyle}">
+                            <StackPanel>
+                                <TextBlock Text="حسم يدوي لمطابقة غامضة" Style="{StaticResource Plan4SectionTitleStyle}"/>
+                                <TextBlock Style="{StaticResource Plan4HintStyle}"
+                                           Text="الحسم يربط حركة دليل بحركة دفتر بعينهما بسبب مكتوب وحاسم معروف، ولا يتجاوز اختلاف المبلغ أو تعارض المرجع؛ يتجاوز فقط تعادل المرشحين وسماح التاريخ."/>
+                                <WrapPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="معرّف حركة الدليل *" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="ManualExternalIdBox" Width="170" Height="34" Padding="6"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="معرّف حركة الدفتر *" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="ManualLedgerIdBox" Width="170" Height="34" Padding="6"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="الحاسم *" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="ManualResolvedByBox" Width="180" Height="34" Padding="6"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="سبب الحسم *" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="ManualReasonBox" Width="300" Height="34" Padding="6"/></StackPanel>
+                                    <Button Content="إضافة الحسم" Style="{StaticResource Plan4NeutralButtonStyle}" Margin="0,20,0,8" Click="AddManualPair_Click"
+                                            AutomationProperties.AutomationId="Plan4.Finance.AddManualPair"/>
+                                </WrapPanel>
+                                <TextBlock x:Name="ReconManualText" Style="{StaticResource Plan4HintStyle}"/>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Plan4SectionStyle}">
+                            <StackPanel>
+                                <TextBlock Text="نتيجة التسوية وبوابة منع الإقفال" Style="{StaticResource Plan4SectionTitleStyle}"/>
+                                <Button Content="حفظ النطاق الحالي وحساب التسوية وبوابة الإقفال" Style="{StaticResource Plan4PrimaryButtonStyle}" HorizontalAlignment="Right" Margin="0,0,0,10"
+                                        Click="ComputeReconciliation_Click" AutomationProperties.AutomationId="Plan4.Finance.ComputeReconciliation"/>
+                                <WrapPanel HorizontalAlignment="Right" Margin="0,0,0,10">
+                                    <Button Content="حفظ لقطة تسوية البنك في سلسلة المشتريات" Style="{StaticResource Plan4NeutralButtonStyle}" Margin="0,0,8,0"
+                                            Click="SaveBankSnapshot_Click"/>
+                                    <Button Content="ملخص سلسلة المشتريات والمخزون المحفوظة" Style="{StaticResource Plan4NeutralButtonStyle}"
+                                            Click="ProcurementSummary_Click"/>
+                                </WrapPanel>
+                                <TextBlock x:Name="ReconSummaryText" Style="{StaticResource Plan4SummaryStyle}"/>
+                                <DataGrid x:Name="ReconScopesGrid" Height="180" Style="{StaticResource Plan4GridStyle}" AutomationProperties.AutomationId="Plan4.Finance.ReconScopes">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="النطاق" Binding="{Binding ScopeText}" Width="210"/>
+                                        <DataGridTextColumn Header="الدليل" Binding="{Binding EvidenceText}" Width="100"/>
+                                        <DataGridTextColumn Header="مطابقات" Binding="{Binding MatchesCount}" Width="90"/>
+                                        <DataGridTextColumn Header="غامضة" Binding="{Binding AmbiguousCount}" Width="80"/>
+                                        <DataGridTextColumn Header="دليل غير مطابق" Binding="{Binding UnmatchedExternalCount}" Width="130"/>
+                                        <DataGridTextColumn Header="دفتر غير مطابق" Binding="{Binding UnmatchedLedgerCount}" Width="130"/>
+                                        <DataGridTextColumn Header="مجموع الدليل" Binding="{Binding ExternalTotal}" Width="140"/>
+                                        <DataGridTextColumn Header="مجموع الدفتر" Binding="{Binding LedgerTotal}" Width="140"/>
+                                        <DataGridTextColumn Header="الفرق" Binding="{Binding Difference}" Width="120"/>
+                                        <DataGridTextColumn Header="الافتتاحي" Binding="{Binding OpeningBalance}" Width="130"/>
+                                        <DataGridTextColumn Header="الإقفال المعلن" Binding="{Binding DeclaredClosingBalance}" Width="150"/>
+                                        <DataGridTextColumn Header="الإقفال المتوقع" Binding="{Binding ExpectedClosingBalance}" Width="150"/>
+                                        <DataGridTextColumn Header="فرق الإقفال" Binding="{Binding ClosingVariance}" Width="130"/>
+                                        <DataGridTextColumn Header="الحالة" Binding="{Binding StatusText}" Width="120"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <TextBlock Text="المطابقات" Style="{StaticResource Plan4SectionTitleStyle}"/>
+                                <DataGrid x:Name="ReconMatchesGrid" Height="220" Style="{StaticResource Plan4GridStyle}" AutomationProperties.AutomationId="Plan4.Finance.ReconMatches">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="النطاق" Binding="{Binding ScopeText}" Width="200"/>
+                                        <DataGridTextColumn Header="حركة الدليل" Binding="{Binding ExternalText}" Width="230"/>
+                                        <DataGridTextColumn Header="حركة الدفتر" Binding="{Binding LedgerText}" Width="230"/>
+                                        <DataGridTextColumn Header="المبلغ" Binding="{Binding SignedAmount}" Width="130"/>
+                                        <DataGridTextColumn Header="فرق التاريخ (يوم)" Binding="{Binding DateDifferenceDays}" Width="140"/>
+                                        <DataGridTextColumn Header="السبب" Binding="{Binding ReasonText}" Width="*"/>
+                                        <DataGridTextColumn Header="غموض / بدائل" Binding="{Binding AmbiguityText}" Width="240"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <TextBlock Text="غير المطابق وسببه" Style="{StaticResource Plan4SectionTitleStyle}"/>
+                                <DataGrid x:Name="ReconUnmatchedGrid" Height="220" Style="{StaticResource Plan4GridStyle}" AutomationProperties.AutomationId="Plan4.Finance.ReconUnmatched">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="النطاق" Binding="{Binding ScopeText}" Width="200"/>
+                                        <DataGridTextColumn Header="الطرف" Binding="{Binding SideText}" Width="130"/>
+                                        <DataGridTextColumn Header="المعرّف" Binding="{Binding Id}" Width="130"/>
+                                        <DataGridTextColumn Header="التاريخ" Binding="{Binding DateText}" Width="110"/>
+                                        <DataGridTextColumn Header="المبلغ بإشارة" Binding="{Binding SignedAmount}" Width="150"/>
+                                        <DataGridTextColumn Header="المرجع" Binding="{Binding Reference}" Width="150"/>
+                                        <DataGridTextColumn Header="سبب عدم المطابقة" Binding="{Binding ReasonText}" Width="*"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <TextBlock x:Name="ReconBlockersText" Style="{StaticResource Plan4WarningStyle}"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- موجة 2 خطة 4 (40): سطح مخزن محفوظ مربوط
+                 بسلسلة مهمة 72 نفسها، لا دفتر موازٍ. -->
+            <TabItem Header="المخزن والمشتريات" AutomationProperties.AutomationId="Plan4.Finance.WarehouseTab">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="12">
+                        <Border Style="{StaticResource Plan4SectionStyle}">
+                            <StackPanel>
+                                <TextBlock Text="المخزن المحفوظ — دفتر مخزون سلسلة المشتريات (مهمة 72)" Style="{StaticResource Plan4SectionTitleStyle}"/>
+                                <TextBlock Style="{StaticResource Plan4HintStyle}"
+                                           Text="هذا سطح المخزن المحفوظ: أرصدة كل مخزن×صنف وحركات دفتر المخزون من سلسلة المشتريات المحفوظة دائمًا (طلب/أمر/استلام/فاتورة/دفع/دفتر مخزون) وتعود عند إعادة فتح الصفحة. الاستلام المقبول وحده يدخل المخزون بمتوسط التكلفة المرجح، والصرف من هنا يُحفظ فورًا في السلسلة نفسها بمصدر مصرّح ولا يتجاوز الرصيد. حالة محفوظة فاسدة تُرفض بأسبابها ولا تُستبدل بفارغة."/>
+                                <WrapPanel>
+                                    <Button Content="تحديث المخزن من المحفوظ" Style="{StaticResource Plan4PrimaryButtonStyle}" Margin="0,0,8,8"
+                                            Click="RefreshWarehouse_Click" AutomationProperties.AutomationId="Plan4.Finance.WarehouseRefresh"/>
+                                    <Button Content="ملخص سلسلة المشتريات والمخزون المحفوظة" Style="{StaticResource Plan4NeutralButtonStyle}" Margin="0,0,0,8"
+                                            Click="ProcurementSummary_Click" AutomationProperties.AutomationId="Plan4.Finance.WarehouseSummary"/>
+                                </WrapPanel>
+                                <TextBlock x:Name="WarehouseSummaryText" Style="{StaticResource Plan4SummaryStyle}"
+                                           AutomationProperties.AutomationId="Plan4.Finance.WarehouseSummaryText"
+                                           Text="اضغط «تحديث المخزن من المحفوظ» لعرض الأرصدة والحركات المحفوظة."/>
+                                <TextBlock Text="أرصدة المخزن × الصنف" Style="{StaticResource Plan4SectionTitleStyle}"/>
+                                <DataGrid x:Name="WarehousePositionsGrid" Height="200" Style="{StaticResource Plan4GridStyle}" AutomationProperties.AutomationId="Plan4.Finance.WarehousePositions">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="المخزن" Binding="{Binding WarehouseCode}" Width="180"/>
+                                        <DataGridTextColumn Header="الصنف" Binding="{Binding ItemCode}" Width="220"/>
+                                        <DataGridTextColumn Header="الكمية" Binding="{Binding QuantityText}" Width="140"/>
+                                        <DataGridTextColumn Header="متوسط التكلفة" Binding="{Binding AverageCostText}" Width="160"/>
+                                        <DataGridTextColumn Header="قيمة الرصيد" Binding="{Binding ValueText}" Width="170"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <TextBlock Text="حركات دفتر المخزون المحفوظة" Style="{StaticResource Plan4SectionTitleStyle}"/>
+                                <DataGrid x:Name="WarehouseLedgerGrid" Height="260" Style="{StaticResource Plan4GridStyle}" AutomationProperties.AutomationId="Plan4.Finance.WarehouseLedger">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="المعرّف" Binding="{Binding Id}" Width="150"/>
+                                        <DataGridTextColumn Header="التاريخ" Binding="{Binding DateText}" Width="110"/>
+                                        <DataGridTextColumn Header="المخزن" Binding="{Binding WarehouseCode}" Width="140"/>
+                                        <DataGridTextColumn Header="الصنف" Binding="{Binding ItemCode}" Width="180"/>
+                                        <DataGridTextColumn Header="النوع" Binding="{Binding KindText}" Width="120"/>
+                                        <DataGridTextColumn Header="الكمية" Binding="{Binding QuantityText}" Width="110"/>
+                                        <DataGridTextColumn Header="تكلفة الوحدة" Binding="{Binding UnitCostText}" Width="130"/>
+                                        <DataGridTextColumn Header="قيمة الحركة" Binding="{Binding MovementValueText}" Width="140"/>
+                                        <DataGridTextColumn Header="رصيد الكمية بعدها" Binding="{Binding BalanceQuantityText}" Width="150"/>
+                                        <DataGridTextColumn Header="رصيد القيمة بعدها" Binding="{Binding BalanceValueText}" Width="150"/>
+                                        <DataGridTextColumn Header="مستند المصدر" Binding="{Binding SourceDocumentRef}" Width="*"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- موجة 2 خطة 4 (69-75): إدخال سلسلة المشتريات كاملة -->
+                        <Border Style="{StaticResource Plan4SectionStyle}">
+                            <StackPanel>
+                                <TextBlock Text="إدخال سلسلة المشتريات: طلب ← أمر ← استلام ← فاتورة ← دفع" Style="{StaticResource Plan4SectionTitleStyle}"/>
+                                <TextBlock Style="{StaticResource Plan4HintStyle}"
+                                           Text="كل خطوة تُحفظ فورًا في السلسلة المحفوظة نفسها بعد تحققها؛ الرفض يعرض سببه ولا يحفظ شيئًا. أسطر الطلب بصيغة: صنف|كمية|سعر وحدة|خصم %|ضريبة % (سطر لكل صنف، والخصم والضريبة صريحان ولو صفرًا). تحويل الطلب المعتمد ينسخ أسطره إلى الأمر بلا إعادة إدخال."/>
+                                <WrapPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="رقم الطلب *" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="ProcReqIdBox" Width="150" Height="34" Padding="6"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="الطالب *" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="ProcReqRequesterBox" Width="200" Height="34" Padding="6"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="تاريخ الطلب *" Style="{StaticResource Plan4FieldLabelStyle}"/><DatePicker x:Name="ProcReqDatePicker" Width="150" Height="34"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="أسطر الطلب *" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="ProcReqLinesBox" Width="430" Height="68" Padding="6" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/></StackPanel>
+                                    <Button Content="حفظ الطلب مسودة" Style="{StaticResource Plan4PrimaryButtonStyle}" Margin="0,20,8,8" Click="AddProcurementRequisition_Click" AutomationProperties.AutomationId="Plan4.Finance.ProcAddRequisition"/>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="حالة الطلب" Style="{StaticResource Plan4FieldLabelStyle}"/><ComboBox x:Name="ProcReqStatusCombo" Width="170" Height="34" SelectedIndex="-1"><ComboBoxItem Content="اعتماد" Tag="Approved"/><ComboBoxItem Content="رفض" Tag="Rejected"/><ComboBoxItem Content="إلغاء" Tag="Cancelled"/></ComboBox></StackPanel>
+                                    <Button Content="حفظ حالة الطلب" Style="{StaticResource Plan4NeutralButtonStyle}" Margin="0,20,0,8" Click="TransitionProcurementRequisition_Click"/>
+                                </WrapPanel>
+                                <WrapPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="رقم الأمر *" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="ProcOrderIdBox" Width="150" Height="34" Padding="6"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="كود المورد *" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="ProcOrderSupplierBox" Width="180" Height="34" Padding="6"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="تاريخ الأمر *" Style="{StaticResource Plan4FieldLabelStyle}"/><DatePicker x:Name="ProcOrderDatePicker" Width="150" Height="34"/></StackPanel>
+                                    <Button Content="تحويل الطلب المعتمد إلى أمر" Style="{StaticResource Plan4PrimaryButtonStyle}" Margin="0,20,8,8" Click="ConvertProcurementOrder_Click" AutomationProperties.AutomationId="Plan4.Finance.ProcConvertOrder"/>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="حالة الأمر" Style="{StaticResource Plan4FieldLabelStyle}"/><ComboBox x:Name="ProcOrderStatusCombo" Width="170" Height="34" SelectedIndex="-1"><ComboBoxItem Content="اعتماد/إرسال" Tag="Approved"/><ComboBoxItem Content="إغلاق" Tag="Closed"/><ComboBoxItem Content="إلغاء" Tag="Cancelled"/></ComboBox></StackPanel>
+                                    <Button Content="حفظ حالة الأمر" Style="{StaticResource Plan4NeutralButtonStyle}" Margin="0,20,0,8" Click="TransitionProcurementOrder_Click"/>
+                                </WrapPanel>
+                                <TextBlock Style="{StaticResource Plan4HintStyle}" Text="أسطر الاستلام بصيغة: صنف|مستلم|مقبول. المقبول وحده يدخل المخزن المصرّح بأساس التقييم المختار صراحة، وسماح تجاوز الاستلام نسبة صريحة (صفر = لا تجاوز)."/>
+                                <WrapPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="رقم الاستلام *" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="ProcReceiptIdBox" Width="150" Height="34" Padding="6"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="تاريخ الاستلام *" Style="{StaticResource Plan4FieldLabelStyle}"/><DatePicker x:Name="ProcReceiptDatePicker" Width="150" Height="34"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="المخزن *" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="ProcReceiptWarehouseBox" Width="170" Height="34" Padding="6"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="أساس تقييم المخزون *" Style="{StaticResource Plan4FieldLabelStyle}"/><ComboBox x:Name="ProcCostBasisCombo" Width="230" Height="34" SelectedIndex="-1"><ComboBoxItem Content="صافٍ بلا ضريبة" Tag="NetExcludingTax"/><ComboBoxItem Content="شامل الضريبة المدخلة" Tag="GrossIncludingTax"/></ComboBox></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="سماح تجاوز الاستلام % *" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="ProcOverReceiptBox" Width="150" Height="34" Padding="6"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="أسطر الاستلام *" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="ProcReceiptLinesBox" Width="360" Height="68" Padding="6" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/></StackPanel>
+                                    <Button Content="حفظ الاستلام ودخول المخزن" Style="{StaticResource Plan4PrimaryButtonStyle}" Margin="0,20,0,8" Click="ReceiveProcurement_Click" AutomationProperties.AutomationId="Plan4.Finance.ProcReceive"/>
+                                </WrapPanel>
+                                <TextBlock Style="{StaticResource Plan4HintStyle}" Text="أسطر فاتورة المورد بصيغة: صنف|كمية|سعر وحدة|ضريبة %. المطابقة الثلاثية بسماحَي كمية وسعر صريحين؛ المحجوبة تُحفظ بأسبابها وقابل دفعها صفر ولا تُدفع."/>
+                                <WrapPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="رقم فاتورة المورد *" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="ProcInvoiceIdBox" Width="170" Height="34" Padding="6"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="تاريخ الفاتورة *" Style="{StaticResource Plan4FieldLabelStyle}"/><DatePicker x:Name="ProcInvoiceDatePicker" Width="150" Height="34"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="سماح الكمية % *" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="ProcQtyToleranceBox" Width="140" Height="34" Padding="6"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="سماح السعر % *" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="ProcPriceToleranceBox" Width="140" Height="34" Padding="6"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="أسطر الفاتورة *" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="ProcInvoiceLinesBox" Width="390" Height="68" Padding="6" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/></StackPanel>
+                                    <Button Content="تسجيل الفاتورة ومطابقتها" Style="{StaticResource Plan4PrimaryButtonStyle}" Margin="0,20,0,8" Click="RegisterProcurementInvoice_Click" AutomationProperties.AutomationId="Plan4.Finance.ProcInvoice"/>
+                                </WrapPanel>
+                                <WrapPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="رقم الدفعة *" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="ProcPaymentIdBox" Width="150" Height="34" Padding="6"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="تاريخ الدفعة *" Style="{StaticResource Plan4FieldLabelStyle}"/><DatePicker x:Name="ProcPaymentDatePicker" Width="150" Height="34"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="المبلغ *" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="ProcPaymentAmountBox" Width="150" Height="34" Padding="6"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="طريقة الدفع *" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="ProcPaymentMethodBox" Width="180" Height="34" Padding="6"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="مرجع الدفعة" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="ProcPaymentReferenceBox" Width="170" Height="34" Padding="6"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="معرّف نطاق البنك" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="ProcPaymentBankScopeBox" Width="170" Height="34" Padding="6"/></StackPanel>
+                                    <Button Content="حفظ الدفعة على الفاتورة" Style="{StaticResource Plan4PrimaryButtonStyle}" Margin="0,20,0,8" Click="PayProcurementInvoice_Click" AutomationProperties.AutomationId="Plan4.Finance.ProcPay"/>
+                                </WrapPanel>
+                                <TextBlock x:Name="ProcurementEntryStatusText" Style="{StaticResource Plan4SummaryStyle}" Text="لم تُدخل خطوة مشتريات في هذه الجلسة بعد."/>
+                                <DataGrid x:Name="ProcurementDocumentsGrid" Height="220" Style="{StaticResource Plan4GridStyle}" AutomationProperties.AutomationId="Plan4.Finance.ProcurementDocuments">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="المستند" Binding="{Binding KindText}" Width="170"/>
+                                        <DataGridTextColumn Header="المعرّف" Binding="{Binding Id}" Width="170"/>
+                                        <DataGridTextColumn Header="التاريخ" Binding="{Binding DateText}" Width="120"/>
+                                        <DataGridTextColumn Header="الحالة" Binding="{Binding StatusText}" Width="190"/>
+                                        <DataGridTextColumn Header="القيمة/المتبقي" Binding="{Binding AmountText}" Width="190"/>
+                                        <DataGridTextColumn Header="التفاصيل" Binding="{Binding DetailsText}" Width="*"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Plan4SectionStyle}">
+                            <StackPanel>
+                                <TextBlock Text="صرف مخزون بمتوسط التكلفة" Style="{StaticResource Plan4SectionTitleStyle}"/>
+                                <TextBlock Style="{StaticResource Plan4HintStyle}"
+                                           Text="الصرف يُحفظ دائمًا في دفتر المخزون نفسه بمصدر مصرّح (مشروع/عميل/أمر) وبمعرّف حركة لا يتكرر؛ كمية تتجاوز رصيد المخزن×الصنف تُرفض ولا يُحفظ شيء."/>
+                                <WrapPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="معرّف الحركة *" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="WarehouseIssueIdBox" Width="170" Height="34" Padding="6" AutomationProperties.AutomationId="Plan4.Finance.WarehouseIssueId"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="التاريخ" Style="{StaticResource Plan4FieldLabelStyle}"/><DatePicker x:Name="WarehouseIssueDatePicker" Width="150" Height="34"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="المخزن *" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="WarehouseIssueWarehouseBox" Width="170" Height="34" Padding="6"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="الصنف *" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="WarehouseIssueItemBox" Width="200" Height="34" Padding="6"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="الكمية *" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="WarehouseIssueQuantityBox" Width="130" Height="34" Padding="6"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,8"><TextBlock Text="مصدر الصرف *" Style="{StaticResource Plan4FieldLabelStyle}"/><TextBox x:Name="WarehouseIssueSourceBox" Width="240" Height="34" Padding="6"/></StackPanel>
+                                    <Button Content="صرف وحفظ في دفتر المخزون" Style="{StaticResource Plan4PrimaryButtonStyle}" Margin="0,20,0,8"
+                                            Click="IssueWarehouseStock_Click" AutomationProperties.AutomationId="Plan4.Finance.WarehouseIssue"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+        </TabControl>
+
+        <TextBlock x:Name="StatusText" Grid.Row="2" FontSize="12.5" Foreground="{DynamicResource UiTextSecondaryBrush}" Margin="0,12,0,0" TextWrapping="Wrap"/>
+    </Grid>
+</UserControl>

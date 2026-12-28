@@ -1,0 +1,34 @@
+/home/hatch/workspace/accounting-app/shell-integration-wt/Services/DeviceUpdateKey.cs(39,16): warning CA1416: This call site is reachable on all platforms. 'ProtectedData.Protect(byte[], byte[]?, DataProtectionScope)' is only supported on: 'windows'. (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1416) [/home/hatch/workspace/accounting-app/shell-integration-wt/tools/plan4-80-84/harness80/harness80.csproj]
+/home/hatch/workspace/accounting-app/shell-integration-wt/Services/DeviceUpdateKey.cs(39,51): warning CA1416: This call site is reachable on all platforms. 'DataProtectionScope.CurrentUser' is only supported on: 'windows'. (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1416) [/home/hatch/workspace/accounting-app/shell-integration-wt/tools/plan4-80-84/harness80/harness80.csproj]
+/home/hatch/workspace/accounting-app/shell-integration-wt/Services/DeviceUpdateKey.cs(41,62): warning CA1416: This call site is reachable on all platforms. 'DataProtectionScope.CurrentUser' is only supported on: 'windows'. (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1416) [/home/hatch/workspace/accounting-app/shell-integration-wt/tools/plan4-80-84/harness80/harness80.csproj]
+/home/hatch/workspace/accounting-app/shell-integration-wt/Services/DeviceUpdateKey.cs(41,16): warning CA1416: This call site is reachable on all platforms. 'ProtectedData.Unprotect(byte[], byte[]?, DataProtectionScope)' is only supported on: 'windows'. (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1416) [/home/hatch/workspace/accounting-app/shell-integration-wt/tools/plan4-80-84/harness80/harness80.csproj]
+PASS prod-roots-empty-not-armed
+PASS signed-chain-2of3-verifies
+PASS descriptor-asset-hash-bound
+PASS threshold-1of3-refused
+PASS tampered-descriptor-refused
+PASS revoked-release-key-refused
+PASS rotated-release-key-verifies
+PASS old-keyring-below-floor-refused
+PASS version-below-rollback-floor-refused
+PASS expired-keyring-refused
+PASS rollback-floor-never-lowers
+PASS keyring-floor-never-lowers
+PASS published-assets-match-signed-descriptor
+PASS delta-extract-verified
+PASS delta-apply-success
+PASS tampered-delta-hash-mismatch
+PASS zip-slip-refused
+PASS mid-apply-failure-rolls-back
+PASS bad-manifest-hash-no-touch
+PASS device-secret-stable-fingerprint-only
+PASS db-seal-roundtrip-byte-identical
+PASS db-seal-wrong-key-and-tamper-refused-no-plain
+PASS seal-remove-failure-full-rollback
+PASS seal-remove-success-unseals
+PASS corrupt-device-secret-refused-no-regen
+PASS device-key-pending-blocks-header
+PASS device-key-header-private-host-only
+PASS device-key-revoked-blocks-header
+PASS device-key-rotate-pending-new-fingerprint
+RESULT passed=29 failed=0

@@ -3,8 +3,8 @@
 ## 🔴 القواعد الأساسية
 
 1. **لا تغيّر أي دالة أو ملف خارج نطاق المهمة المطلوبة** - إذا احتاج التعديل لمس كود آخر، اسأل أولاً
-2. **قاعدة البيانات دائماً في LocalAppData\TripleA_UserData** - لا تضعها أبداً داخل مجلد التثبيت
-3. **MyAppExeName في Setup.iss يجب أن يكون TRIPLE.A.exe** (مع .exe)
+2. **PostgreSQL قاعدة الإنتاج الأساسية على سيرفر مُدار (قرار 2026-12-28، للبيع لمكاتب أخرى)** - SQLite للتجربة المعزولة/الاستيراد القديم/الاختبارات الصريحة فقط، ولا سقوط صامت إليها؛ ملف التجربة في جذر البروفايل لا مجلد التثبيت
+3. **آلية التثبيت الوحيدة: المثبّت المخصص WPF في `Installer/` عبر `release.ps1`** — لا Inno Setup (`Setup.iss` مهجور/مؤرشف) ولا Velopack، ولا سكربتا `upload-release*.ps1` المعطَّلان
 4. **لا تحذف ملفات BAML أو .g.cs يدوياً** - استخدم `dotnet clean` بدلاً من ذلك
 5. **استخدم release.ps1 للإصدارات** - رقم الإصدار مصدره الواحد `<Version>` في csproj الرئيسي، والشاشات تقرأ `Services/AppVersion`
 
@@ -14,7 +14,7 @@
 
 ```
 المشروع: مجلد هذا الملف نفسه (كل المسارات نسبية له، لا مسار جهاز ثابت)
-قاعدة البيانات: %LocalAppData%\TripleA_UserData\database.db
+قاعدة الإنتاج: PostgreSQL على السيرفر المُدار (قاعدة مستقلة لكل شركة، مخطط triplea) — انظر docs/POSTGRES-MANAGED-SERVER-RUNBOOK.md
 ملف الإصدار: version.json
 سكربت الإصدار: release.ps1
 ```
@@ -43,7 +43,7 @@ cd <مجلد المشروع>
 cd <مجلد المشروع>
 dotnet build
 dotnet publish -c Release -r win-x64 --self-contained -o publish_v{version}
-# {version} مبطّنة مثل 02.18.00
+# {version} غير مبطّنة مثل 3.1.5 (صيغة العرض الموحدة v3.1.5)
 Copy-Item version.json publish_v{version}
 # ثم manifest.json + delta.zip + payload.zip للمثبّت وبصمات الأصول:
 # انظر رأس release.ps1 لخطوات الإصدار الكاملة الموثقة
@@ -51,14 +51,12 @@ Copy-Item version.json publish_v{version}
 
 ---
 
-## 📦 Inno Setup - نقاط حرجة
+## 📦 المثبّت المخصص (Installer/) - نقاط حرجة
 
-```ini
-#define MyAppExeName "TRIPLE.A.exe"  ⚠️ يجب أن يحتوي على .exe
-DefaultDirName={autopf}\TRIPLE.A   # {autopf} = Program Files (x86) على 64-bit
-```
-
-**مشكلة شائعة:** الأيقونات لا تعمل إذا كان `MyAppExeName` بدون `.exe`
+- WPF عربي RTL، ملف واحد self-contained (`PublishSingleFile` + `IncludeNativeLibrariesForSelfExtract` — غيابها أسقط v02.16.09 صامتًا)، يضم `payload.zip`.
+- يثبّت لكل مستخدم في `%LocalAppData%\Programs\TRIPLE.A` بلا صلاحية مدير، ولا يمس `%LocalAppData%\TripleA_UserData` (قاعدة البيانات والإعدادات).
+- لا تعدّل أرقام إصداره يدويًا: `release.ps1` يشتقها من `<Version>` في csproj الرئيسي (المصدر الواحد)، وصيغة العرض غير مبطّنة `v3.1.5` في كل مكان (الوسم والأصول و`version.json` وشاشة المثبّت و`AppVersion.Display`)؛ الوسم المبطّن القديم `v02.18.61` مرشح احتياطي فقط عند جلب بيان الإصدار السابق.
+- `Setup.iss` (Inno Setup، مدير/Program Files) ووثائق Velopack مهجورة/مؤرشفة للرجوع التاريخي فقط — لا بناء بها.
 
 ---
 
@@ -129,7 +127,7 @@ dotnet ef database update
 
 | المشكلة | الحل |
 |---------|------|
-| الأيقونات لا تعمل | تأكد أن `MyAppExeName` = `TRIPLE.A.exe` في Setup.iss |
+| الأيقونات لا تعمل | تأكد أن الاختصار يشير إلى `%LocalAppData%\Programs\TRIPLE.A\TRIPLE.A.exe` (تثبيت لكل مستخدم، لا Program Files) |
 | InitializeComponent error | `dotnet clean` ثم `dotnet build` |
 | الملف مقفول أثناء البناء | `taskkill /F /IM TRIPLE.A.exe` |
 | التحديث التلقائي لا يعمل | تأكد من استخدام GitHub API مباشر (ليس Veloppack) |
@@ -142,7 +140,7 @@ dotnet ef database update
 | الملف | الوظيفة |
 |------|---------|
 | `SimpleAccountingAppNew.csproj` | ملف المشروع (الإصدار) |
-| `Setup.iss` | سكربت Inno Setup |
+| `Installer/` | المثبّت المخصص WPF (المعتمد) — `Setup.iss` مهجور/مؤرشف لا يُبنى به |
 | `version.json` | ملف حزمة التحديث الجزئي (يشتقه سكربت الإصدار من csproj؛ العرض من AppVersion) |
 | `release.ps1` | سكربت الإصدار الآلي |
 | `RIPLE A.ico` | أيقونة البرنامج |
@@ -163,7 +161,7 @@ dotnet ef database update
 
 - **الريبو الرئيسي:** https://github.com/ahmedalhawy3/TripleA.2025
 - **ريبو التحديثات:** https://github.com/ahmedalhawy3/TripleA-Releases
-- **الرفع:** استخدم `release.ps1` أو `gh release create`
+- **الرفع:** `release.ps1` وحده (ينشر الأصول كاملة على TripleA-Releases ويتحقق من latest) — لا `gh release create` يدوي ولا `upload-release*.ps1` المعطَّلان
 
 ---
 
@@ -179,8 +177,8 @@ dotnet ef database update
 - **اللغة:** C#
 - **الإطار:** .NET 8.0 (net8.0-windows)
 - **الواجهة:** WPF
-- **قاعدة البيانات:** SQLite + Entity Framework Core
-- **التثبيت:** Inno Setup
+- **قاعدة البيانات:** PostgreSQL + EF Core/Npgsql إنتاجيًا؛ SQLite تجربة/استيراد/اختبار صريح فقط
+- **التثبيت:** مثبّت مخصص WPF ملف واحد (`Installer/`) عبر `release.ps1`
 - **AutoCAD:** COM (DWG) + netDxf (DXF)
 
 ---

@@ -1,11 +1,6 @@
-using System;
-using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Security.Cryptography;
 using System.Text.Json;
-using System.Threading;
-using System.Threading.Tasks;
 
 namespace SimpleAccountingAppNew.Services
 {
@@ -48,11 +43,45 @@ namespace SimpleAccountingAppNew.Services
             return "statement-" + Convert.ToHexString(bytes).ToLowerInvariant() + ".html";
         }
 
+        /// <summary>أقصى صلاحية لرابط كشف: سقف صريح لا يتجاوزه أي مستدعٍ.</summary>
+        public static readonly TimeSpan MaxValidity = TimeSpan.FromDays(30);
+
         public async Task<StatementLink> CreateLinkAsync(
             int clientId, string html, TimeSpan? validity = null,
             CancellationToken cancellationToken = default)
         {
             AppProfile.ThrowIfTrial("CreateLinkAsync");
+            // مدخلات صريحة قبل أي رفع: عميل غير صالح أو صفحة
+            // فارغة أو صلاحية صفر/سالبة/مفرطة لا تُرفع أصلًا،
+            // فلا ملف مشارك بلا معنى أو بلا انتهاء عملي.
+            if (clientId <= 0)
+                throw new ArgumentOutOfRangeException(nameof(clientId),
+                    "رابط الكشف يحتاج عميلًا محددًا.");
+            if (string.IsNullOrWhiteSpace(html))
+                throw new ArgumentException(
+                    "صفحة كشف الحساب فارغة؛ لن يُرفع شيء.", nameof(html));
+            TimeSpan effectiveValidity = validity ?? DefaultValidity;
+            if (effectiveValidity <= TimeSpan.Zero
+                || effectiveValidity > MaxValidity)
+                throw new ArgumentOutOfRangeException(nameof(validity),
+                    $"صلاحية رابط الكشف بين يوم و{MaxValidity.TotalDays:0} يومًا كحد أقصى.");
+            // صلاحية التصدير في طبقة الخدمة لا الواجهة وحدها:
+            // رفع كشف ومشاركته «أي شخص لديه الرابط» تصدير
+            // كامل لبيانات عميل، فمستخدم مسجل بلا Export
+            // (مشاهد/موظف) يُرفض هنا قبل أي رفع ولو وصل
+            // للخدمة من مسار لم يفحص. نفس نمط
+            // BackupEncryptionPolicy.SavePassword: غياب
+            // الجلسة لا يُرفض خدميًا (مسارات داخلية/اختبارات)،
+            // وحراس الواجهة يرفضون غيابها. المستدعيان
+            // الحاليان يفحصان Export أصلًا فلا يتغير سلوك
+            // أي مستخدم مأذون.
+            if (PermissionService.IsDeniedForLoggedInUser(AppPermission.Export))
+                throw new PermissionDeniedException(AppPermission.Export,
+                    PermissionService.DeniedMessage(
+                        PermissionService.CurrentRole, AppPermission.Export));
+            // سجل فاسد يوقف الإنشاء قبل الرفع (LoadRegistry
+            // يرمي) حتى لا يُكتب فوقه وتضيع روابط قائمة حية.
+            _ = LoadRegistry();
             await CleanupExpiredAsync(cancellationToken);
             var (fileId, url) = await _drive.UploadSharedHtmlAsync(
                 NewStatementFileName(), html, cancellationToken);
@@ -63,11 +92,34 @@ namespace SimpleAccountingAppNew.Services
                 ClientId = clientId,
                 Url = url,
                 CreatedAtUtc = now,
-                ExpiresAtUtc = now + (validity ?? DefaultValidity)
+                ExpiresAtUtc = now + effectiveValidity
             };
-            var links = LoadRegistry();
-            links.Add(link);
-            SaveRegistry(links);
+            try
+            {
+                var links = LoadRegistry();
+                links.Add(link);
+                SaveRegistry(links);
+            }
+            catch (Exception saveEx)
+            {
+                // ملف مشارك «أي شخص لديه الرابط» بلا سجل لا
+                // ينتهي ولا يُلغى أبدًا: التراجع بحذفه شرط،
+                // وفشل الحذف نفسه يُعلن بمعرّفه لا يُبتلع.
+                try
+                {
+                    await _drive.DeleteSharedFileAsync(
+                        fileId, cancellationToken);
+                }
+                catch (Exception deleteEx)
+                {
+                    throw new InvalidOperationException(
+                        "رُفع كشف الحساب لكن تعذّر تسجيل رابطه وتعذّر حذف الملف المشارك، "
+                        + $"فحذفه يدويًا من Google Drive (معرّف الملف: {fileId}). "
+                        + $"التسجيل: {saveEx.Message} | الحذف: {deleteEx.Message}",
+                        saveEx);
+                }
+                throw;
+            }
             return link;
         }
 
@@ -91,14 +143,27 @@ namespace SimpleAccountingAppNew.Services
             AppProfile.ThrowIfTrial("CleanupExpiredAsync");
             var links = LoadRegistry();
             var expired = links.Where(l => l.ExpiresAtUtc <= DateTime.UtcNow).ToList();
+            var deleted = new List<StatementLink>();
             foreach (var link in expired)
             {
-                try { await _drive.DeleteSharedFileAsync(link.FileId, cancellationToken); }
-                catch { /* ملف محذوف يدويًا أصلًا — يكفي إخراجه من السجل */ }
+                try
+                {
+                    await _drive.DeleteSharedFileAsync(link.FileId, cancellationToken);
+                    deleted.Add(link);
+                }
+                catch
+                {
+                    // فشل حذف (شبكة/صلاحية) لا يعني أن الملف
+                    // اختفى: يبقى في السجل ليُعاد حذفه في
+                    // الاستخدام التالي، ولا يتحول رابط منتهٍ
+                    // حي إلى ملف مشارك يتيم بلا تتبع. المحذوف
+                    // يدويًا أصلًا يعيده DeleteSharedFileAsync
+                    // نجاحًا (404 = الغاية تحققت).
+                }
             }
-            if (expired.Count > 0)
-                SaveRegistry(links.Except(expired).ToList());
-            return expired.Count;
+            if (deleted.Count > 0)
+                SaveRegistry(links.Except(deleted).ToList());
+            return deleted.Count;
         }
 
         public IReadOnlyList<StatementLink> ActiveLinksFor(int clientId)
@@ -108,20 +173,51 @@ namespace SimpleAccountingAppNew.Services
 
         private List<StatementLink> LoadRegistry()
         {
+            if (!File.Exists(_registryPath)) return new List<StatementLink>();
             try
             {
-                if (!File.Exists(_registryPath)) return new List<StatementLink>();
                 return JsonSerializer.Deserialize<List<StatementLink>>(
-                    File.ReadAllText(_registryPath)) ?? new List<StatementLink>();
+                    File.ReadAllText(_registryPath))
+                    ?? throw new InvalidOperationException(
+                        "سجل روابط الكشف فارغ المحتوى.");
             }
-            catch { return new List<StatementLink>(); }
+            catch (Exception ex) when (ex is not InvalidOperationException)
+            {
+                // سجل فاسد ≠ لا روابط: إرجاع قائمة فارغة كان
+                // يجعل الإنشاء التالي يكتب فوقه فتضيع كل
+                // الروابط الحية المشاركة بلا انتهاء ولا إلغاء،
+                // والإلغاء يعلن «لا روابط» كذبًا. فشل مغلق:
+                // لا إنشاء ولا إلغاء ولا تنظيف حتى يُصلح
+                // الملف أو يُحذف يدويًا بعد حذف ملفاته من Drive.
+                throw new InvalidOperationException(
+                    "سجل روابط كشف الحساب تالف ولا يمكن قراءته، فأُوقفت روابط الكشف "
+                    + "حتى لا تضيع روابط مشاركة قائمة بلا تتبع:\n" + _registryPath
+                    + "\nاحذف ملفات الكشف المشاركة من Google Drive أولًا ثم احذف هذا الملف، "
+                    + "أو أصلحه من نسخة احتياطية.", ex);
+            }
         }
 
         private void SaveRegistry(List<StatementLink> links)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(_registryPath)!);
-            File.WriteAllText(_registryPath,
-                JsonSerializer.Serialize(links, new JsonSerializerOptions { WriteIndented = true }));
+            string directory = Path.GetDirectoryName(_registryPath)!;
+            Directory.CreateDirectory(directory);
+            // كتابة ذرية: مؤقت بجانب السجل ثم استبدال، فانقطاع
+            // أثناء الكتابة لا يترك سجلًا نصف مكتوب يوقف
+            // الخدمة أو يضيع الروابط الحية.
+            string tempPath = Path.Combine(directory,
+                ".statement-links-" + Guid.NewGuid().ToString("N") + ".tmp");
+            try
+            {
+                File.WriteAllText(tempPath,
+                    JsonSerializer.Serialize(links,
+                        new JsonSerializerOptions { WriteIndented = true }));
+                File.Move(tempPath, _registryPath, overwrite: true);
+            }
+            finally
+            {
+                try { if (File.Exists(tempPath)) File.Delete(tempPath); }
+                catch { /* مؤقت يتيم لا يفسد السجل المعتمد */ }
+            }
         }
     }
 }

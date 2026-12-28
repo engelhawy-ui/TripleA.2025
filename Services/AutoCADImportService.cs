@@ -1,8 +1,5 @@
-using System;
-using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.ComTypes;
-using System.Threading;
 
 namespace SimpleAccountingAppNew.Services
 {
@@ -444,87 +441,6 @@ namespace SimpleAccountingAppNew.Services
             }
 
             return quantities;
-        }
-
-        public List<TableData> ImportTablesFromDWG(string dwgFilePath)
-        {
-            var tables = new List<TableData>();
-
-            try
-            {
-                var acadType = Type.GetTypeFromProgID("AutoCAD.Application");
-                if (acadType == null)
-                {
-                    throw new Exception("AutoCAD غير مثبت على الجهاز");
-                }
-
-                dynamic acad = CreateAutoCADApplication(acadType);
-
-                try
-                {
-                    dynamic activeDoc = OpenAutoCADDocument(acad, dwgFilePath);
-
-                    System.Threading.Thread.Sleep(3000);
-
-                    dynamic tableCollection = activeDoc.Tables;
-
-                    if (tableCollection != null)
-                    {
-                        foreach (dynamic table in tableCollection)
-                        {
-                            try
-                            {
-                                var tableData = new TableData
-                                {
-                                    TableName = table.Name ?? "Table"
-                                };
-
-                                // استخراج خلايا الجدول
-                                for (int row = 0; row < table.Rows; row++)
-                                {
-                                    for (int col = 0; col < table.Columns; col++)
-                                    {
-                                        try
-                                        {
-                                            dynamic cell = table.Cell(row, col);
-                                            tableData.Cells.Add(new TableCell
-                                            {
-                                                Row = row,
-                                                Column = col,
-                                                Text = cell.TextString ?? ""
-                                            });
-                                        }
-                                        catch (Exception ex) { App.LogException(ex, "AutoCADParseError"); }
-                                    }
-                                }
-
-                                tables.Add(tableData);
-                            }
-                            catch (Exception ex) { App.LogException(ex, "AutoCADParseError"); }
-                        }
-                    }
-
-                    SafeComCleanup(() => activeDoc.Close(false));
-                }
-                finally
-                {
-                    SafeComCleanup(() => acad.Quit());
-                }
-            }
-            catch (COMException ex) when (IsAutoCADBusy(ex))
-            {
-                throw new Exception(AutoCADBusyGuidance, ex);
-            }
-            catch (Exception ex) when (ex.Message == AutoCADBusyGuidance)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                throw new Exception($"خطأ في استيراد الجداول: {ex.Message}", ex);
-            }
-
-            return tables;
         }
 
         public bool IsAutoCADInstalled()

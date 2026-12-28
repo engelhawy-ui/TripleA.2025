@@ -1,5 +1,3 @@
-using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
@@ -56,9 +54,7 @@ namespace SimpleAccountingAppNew.Services
             _utcNow = utcNow;
         }
 
-        public static string DefaultStatePath => Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            AppProfile.LocalRootName, "login-attempts.json");
+        public static string DefaultStatePath => AppProfile.LocalPath("login-attempts.json");
 
         /// <summary>تطبيع الحد من الإعدادات: 0 = معطَّل، والسقف 20.</summary>
         public static int NormalizeMaxAttempts(int configured) =>

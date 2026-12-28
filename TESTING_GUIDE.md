@@ -105,7 +105,7 @@
 
 If the application fails to start:
 - Check Event Viewer for crash logs
-- Verify `.NET 8.0 Runtime` is installed (should be included in Velopack)
+- Verify the self-contained installer was used (custom WPF installer in Installer/, per-user %LocalAppData%\Programs\TRIPLE.A, no admin; Velopack/Inno are archived)
 - Check `%LocalAppData%\TripleA_UserData\Logs\` for application logs
 
 If data is missing after update:

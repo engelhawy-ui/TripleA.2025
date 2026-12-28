@@ -1,8 +1,7 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text.RegularExpressions;
+﻿using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
+using SimpleAccountingAppNew.Services.Navigation;
+using SimpleAccountingAppNew.Services.Plan4.Modules;
 
 namespace SimpleAccountingAppNew.Services
 {
@@ -367,6 +366,13 @@ namespace SimpleAccountingAppNew.Services
         /// </summary>
         public static (int Added, int Reset) RestoreDefaults(AppDbContext db)
         {
+            // خطة 4 مهمة 39: عناصر القوالب سجلات مديول
+            // الإعدادات؛ الاستعادة تُفرض في الخدمة
+            // بصلاحية إدارة الإعدادات قبل أي كتابة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.ManageTemplatePlaceholders,
+                "template-placeholder", "defaults",
+                RecordAction.Edit, AppPermission.ManageSettings);
             var existing = db.TemplatePlaceholderMappings.ToList();
             int added = 0, reset = 0;
             foreach (var fallback in DefaultMappings())

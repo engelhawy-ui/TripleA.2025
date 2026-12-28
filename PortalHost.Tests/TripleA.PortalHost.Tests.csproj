@@ -1,0 +1,32 @@
+<!--
+  اختبارات مضيف بوابة API المنفصل (خطة 4 مهمتا 76/77) في
+  مشروع مستقل net8.0: يرجع للمضيف وحده لا لبرنامج سطح
+  المكتب، فلا تتصادم الأنواع المربوطة من المصدر نفسه مع
+  تجميع WPF، ويُثبت أن المضيف يعمل ويُختبر بذاته محليًا.
+  بيانات وهمية وLoopback فقط في كل الاختبارات.
+-->
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0" />
+    <PackageReference Include="xunit" Version="2.5.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.5.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\PortalHost\TripleA.PortalHost.csproj" />
+  </ItemGroup>
+
+</Project>

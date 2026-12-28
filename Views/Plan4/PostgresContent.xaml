@@ -1,0 +1,316 @@
+<UserControl x:Class="SimpleAccountingAppNew.Views.Plan4.PostgresContent"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             FlowDirection="RightToLeft"
+             Loaded="PostgresContent_Loaded"
+             Background="{DynamicResource UiContentBackgroundBrush}">
+    <UserControl.Resources>
+        <Style x:Key="PgSectionTitleStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="16"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
+            <Setter Property="Margin" Value="0,0,0,8"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style x:Key="PgBodyStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style x:Key="PgMutedStyle" TargetType="TextBlock"
+               BasedOn="{StaticResource PgBodyStyle}">
+            <Setter Property="Foreground" Value="{DynamicResource UiTextSecondaryBrush}"/>
+        </Style>
+        <Style x:Key="PgCardStyle" TargetType="Border"
+               BasedOn="{StaticResource ShellCardStyle}">
+            <Setter Property="Margin" Value="0,0,0,14"/>
+        </Style>
+        <Style x:Key="PgGridStyle" TargetType="DataGrid"
+               BasedOn="{StaticResource ShellDataGridStyle}">
+            <Setter Property="AutoGenerateColumns" Value="False"/>
+            <Setter Property="IsReadOnly" Value="True"/>
+            <Setter Property="CanUserAddRows" Value="False"/>
+            <Setter Property="CanUserDeleteRows" Value="False"/>
+            <Setter Property="HeadersVisibility" Value="Column"/>
+            <Setter Property="GridLinesVisibility" Value="Horizontal"/>
+            <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="RowBackground" Value="{DynamicResource UiSurfaceBrush}"/>
+            <Setter Property="AlternatingRowBackground" Value="{DynamicResource UiSurfaceBrush}"/>
+            <Setter Property="HorizontalScrollBarVisibility" Value="Auto"/>
+            <Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
+        </Style>
+        <Style x:Key="PgWrapCellStyle" TargetType="TextBlock">
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
+            <Setter Property="Margin" Value="4,2"/>
+        </Style>
+        <Style x:Key="PgInputStyle" TargetType="TextBox"
+               BasedOn="{StaticResource ShellTextBoxStyle}">
+            <Setter Property="Width" Value="130"/>
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="Padding" Value="6,4"/>
+            <Setter Property="FlowDirection" Value="LeftToRight"/>
+            <Setter Property="TextAlignment" Value="Center"/>
+        </Style>
+    </UserControl.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="20,16">
+            <TextBlock Text="جاهزية PostgreSQL والترحيل والمطابقة"
+                       Style="{StaticResource ShellPageTitleStyle}"/>
+            <TextBlock Margin="0,4,0,14" Style="{StaticResource PgMutedStyle}"
+                       Text="تدقيق جاهزية النموذج الحقيقي الحالي (وصف مبني عند الفتح من بيانات نموذج EF الوصفية، بلا قراءة صفوف بيانات)، وخطة ترحيل مرتبة بالتبعيات وبواباتها، ومطابقة لقطات المصدر والهدف متى سُلّمت — بلا بيانات تجريبية افتراضية."/>
+
+            <!-- تنبيه صريح: تفعيل صريح ولا قطع -->
+            <Border Background="{DynamicResource UiWarningSoftBrush}"
+                    BorderBrush="{DynamicResource UiWarningBrush}"
+                    BorderThickness="1" CornerRadius="10"
+                    Padding="16" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="تنبيه: مزوّد فعلي خلف تفعيل صريح — ولا قطع عن SQLite"
+                               FontSize="16" FontWeight="Bold"
+                               Foreground="{DynamicResource UiWarningTextBrush}"/>
+                    <TextBlock Margin="0,4,0,0" Style="{StaticResource PgBodyStyle}"
+                               Foreground="{DynamicResource UiWarningTextBrush}"
+                               Text="PostgreSQL هي قاعدة التشغيل الأساسية على سيرفر نديره نحن؛ غياب إعدادها أو سرّها يوقف التشغيل ولا سقوط إلى SQLite. تنفيذ الترحيل أدناه لاستيراد ملف SQLite قديم فقط: لقطة قراءة فقط وCOPY إلى هدف بمطابقة قبل الالتزام، ومحجوب ما دام في تدقيق النموذج موانع أو لم يُكتب اسم قاعدة الهدف تأكيدًا."/>
+                </StackPanel>
+            </Border>
+
+            <!-- ٠) المزوّد الفعلي والترحيل (مهمتا 61 و63) -->
+            <Border Style="{StaticResource PgCardStyle}">
+                <StackPanel>
+                    <TextBlock Text="٠) مزوّد PostgreSQL الفعلي (Npgsql) وترحيل COPY"
+                               Style="{StaticResource PgSectionTitleStyle}"/>
+                    <WrapPanel>
+                        <StackPanel Margin="0,0,14,8">
+                            <TextBlock Text="المضيف (LAN)" Style="{StaticResource PgMutedStyle}"/>
+                            <TextBox x:Name="PgHostBox" Style="{StaticResource PgInputStyle}" Width="180"/>
+                        </StackPanel>
+                        <StackPanel Margin="0,0,14,8">
+                            <TextBlock Text="المنفذ" Style="{StaticResource PgMutedStyle}"/>
+                            <TextBox x:Name="PgPortBox" Style="{StaticResource PgInputStyle}" Text="5432"/>
+                        </StackPanel>
+                        <StackPanel Margin="0,0,14,8">
+                            <TextBlock Text="قاعدة الهدف" Style="{StaticResource PgMutedStyle}"/>
+                            <TextBox x:Name="PgDatabaseBox" Style="{StaticResource PgInputStyle}" Width="180" TextChanged="PgGateInput_Changed"/>
+                        </StackPanel>
+                        <StackPanel Margin="0,0,14,8">
+                            <TextBlock Text="المستخدم" Style="{StaticResource PgMutedStyle}"/>
+                            <TextBox x:Name="PgUsernameBox" Style="{StaticResource PgInputStyle}" Width="160"/>
+                        </StackPanel>
+                        <StackPanel Margin="0,0,14,8">
+                            <TextBlock Text="SSL" Style="{StaticResource PgMutedStyle}"/>
+                            <ComboBox x:Name="PgSslModeBox" Width="150" Height="34">
+                                <ComboBoxItem Content="VerifyFull" IsSelected="True"/>
+                                <ComboBoxItem Content="VerifyCA"/>
+                                <ComboBoxItem Content="Require"/>
+                                <ComboBoxItem Content="Prefer"/>
+                                <ComboBoxItem Content="Disable"/>
+                            </ComboBox>
+                        </StackPanel>
+                        <StackPanel Margin="0,0,14,8">
+                            <TextBlock Text="مسار بحث المخطط (Search Path)" Style="{StaticResource PgMutedStyle}"/>
+                            <TextBox x:Name="PgSearchPathBox" Style="{StaticResource PgInputStyle}" Width="140" Text="triplea"/>
+                        </StackPanel>
+                        <StackPanel Margin="0,0,14,8">
+                            <TextBlock Text="ملف شهادة CA الخادم PEM (لـVerifyFull على LAN)" Style="{StaticResource PgMutedStyle}"/>
+                            <TextBox x:Name="PgRootCertBox" Style="{StaticResource PgInputStyle}" Width="300"
+                                     FlowDirection="LeftToRight"/>
+                        </StackPanel>
+                        <CheckBox x:Name="PgEnabledBox" Margin="0,24,14,8" Checked="PgGateInput_Changed" Unchecked="PgGateInput_Changed"
+                                  Content="PostgreSQL مفعَّلة (القاعدة الأساسية؛ تعطيلها يوقف التشغيل)"/>
+                    </WrapPanel>
+                    <WrapPanel>
+                        <StackPanel Margin="0,0,14,8">
+                            <TextBlock Text="سرّ هذا الجهاز (يُحفظ DPAPI، لا يُعرض ولا يدخل الإعدادات)" Style="{StaticResource PgMutedStyle}"/>
+                            <PasswordBox x:Name="PgSecretBox" Width="220" Height="34"
+                                         FlowDirection="LeftToRight"/>
+                        </StackPanel>
+                        <Button x:Name="PgSaveSettingsButton" Content="حفظ الإعداد والسرّ"
+                                Style="{StaticResource ShellPrimaryButtonStyle}"
+                                Margin="0,18,10,8" Click="PgSaveSettings_Click"/>
+                        <Button x:Name="PgClearSecretButton" Content="حذف سرّ الجهاز"
+                                Style="{StaticResource ShellSecondaryButtonStyle}"
+                                Margin="0,18,10,8" Click="PgClearSecret_Click"/>
+                        <Button x:Name="PgTestButton" Content="فحص الاتصال"
+                                Style="{StaticResource ShellSecondaryButtonStyle}"
+                                Margin="0,18,0,8" Click="PgTest_Click"/>
+                    </WrapPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,2,0,8">
+                        <Ellipse x:Name="PgStatusDot" Width="14" Height="14"
+                                 Margin="0,3,8,0" VerticalAlignment="Top"
+                                 Fill="{DynamicResource UiTextMutedBrush}"/>
+                        <TextBlock x:Name="PgStatusText" Style="{StaticResource PgBodyStyle}"
+                                   Text="حالة PostgreSQL لم تُفحص بعد."/>
+                    </StackPanel>
+                    <WrapPanel>
+                        <StackPanel Margin="0,0,14,8">
+                            <TextBlock Text="جذر مرفقات المصدر (اختياري)" Style="{StaticResource PgMutedStyle}"/>
+                            <TextBox x:Name="PgAttachmentSourceBox" Style="{StaticResource PgInputStyle}" Width="260"/>
+                        </StackPanel>
+                        <StackPanel Margin="0,0,14,8">
+                            <TextBlock Text="جذر مرفقات الخادم (اختياري، مع المصدر)" Style="{StaticResource PgMutedStyle}"/>
+                            <TextBox x:Name="PgAttachmentTargetBox" Style="{StaticResource PgInputStyle}" Width="260"/>
+                        </StackPanel>
+                        <StackPanel Margin="0,0,14,8">
+                            <TextBlock Text="تأكيد: اكتب اسم قاعدة الهدف حرفيًا" Style="{StaticResource PgMutedStyle}"/>
+                            <TextBox x:Name="PgConfirmBox" Style="{StaticResource PgInputStyle}" Width="180" TextChanged="PgGateInput_Changed"/>
+                        </StackPanel>
+                    </WrapPanel>
+                    <TextBlock Style="{StaticResource PgMutedStyle}" Margin="0,0,0,6"
+                               Text="حساب هذه الصفحة للترحيل يكون عضو triplea_migrator؛ حسابات الأجهزة اليومية app_rw منفصلة لكل جهاز بسرّها، وحساب النسخ backup وحده يقرأ كل شيء."/>
+                    <TextBlock x:Name="PgMigrationText" Style="{StaticResource PgMutedStyle}"
+                               Text="التنفيذ من زر «تنفيذ الترحيل» في خيارات الحساب أدناه، بعد حفظ الإعداد وفحص اتصال ناجح وتدقيق بلا موانع وكتابة التأكيد."/>
+                </StackPanel>
+            </Border>
+
+            <!-- خيارات الحساب وإعادة الحساب -->
+            <Border Style="{StaticResource PgCardStyle}">
+                <StackPanel>
+                    <TextBlock Text="خيارات الحساب" Style="{StaticResource PgSectionTitleStyle}"/>
+                    <WrapPanel>
+                        <StackPanel Margin="0,0,14,8">
+                            <TextBlock Text="حجم دفعة النسخ (صفوف)" Style="{StaticResource PgMutedStyle}"/>
+                            <TextBox x:Name="BatchSizeBox" Style="{StaticResource PgInputStyle}" Text="5000"/>
+                        </StackPanel>
+                        <StackPanel Margin="0,0,14,8">
+                            <TextBlock Text="إبقاء المصدر للقراءة (أيام)" Style="{StaticResource PgMutedStyle}"/>
+                            <TextBox x:Name="KeepSourceDaysBox" Style="{StaticResource PgInputStyle}" Text="14"/>
+                        </StackPanel>
+                        <StackPanel Margin="0,0,14,8">
+                            <TextBlock Text="التفاوت المالي المقبول في المطابقة" Style="{StaticResource PgMutedStyle}"/>
+                            <TextBox x:Name="MoneyToleranceBox" Style="{StaticResource PgInputStyle}" Text="0"/>
+                        </StackPanel>
+                        <Button x:Name="RecalculateButton" Content="إعادة الحساب"
+                                Style="{StaticResource ShellPrimaryButtonStyle}"
+                                Margin="0,18,10,8" Click="Recalculate_Click"/>
+                        <Button x:Name="ExecuteMigrationButton"
+                                Content="تنفيذ الترحيل COPY إلى PostgreSQL"
+                                Style="{StaticResource ShellSecondaryButtonStyle}"
+                                Margin="0,18,0,8" IsEnabled="False"
+                                Click="ExecuteMigration_Click"
+                                ToolTipService.ShowOnDisabled="True"
+                                ToolTip="يُفعَّل بعد: تفعيل صريح وحفظ إعداد وسرّ DPAPI وفحص اتصال ناجح وتدقيق نموذج بلا موانع وكتابة اسم قاعدة الهدف تأكيدًا. لا قطع عن SQLite."/>
+                    </WrapPanel>
+                    <TextBlock x:Name="StatusText" Margin="0,4,0,0"
+                               Style="{StaticResource PgBodyStyle}"
+                               Text="يُبنى وصف الجداول من نموذج EF الحقيقي عند فتح الصفحة؛ اللقطات والمطابقة تبقى فارغة حتى تُسلَّم."/>
+                </StackPanel>
+            </Border>
+
+            <!-- ١) الجاهزية -->
+            <Border Style="{StaticResource PgCardStyle}">
+                <StackPanel>
+                    <TextBlock Text="١) جاهزية النموذج" Style="{StaticResource PgSectionTitleStyle}"/>
+                    <TextBlock x:Name="ReadinessSummaryText" Style="{StaticResource PgBodyStyle}"
+                               Text="نتيجة تدقيق النموذج الحقيقي تظهر هنا عند فتح الصفحة."/>
+                    <TextBlock Text="ملاحظات التدقيق" Margin="0,12,0,6"
+                               FontWeight="Bold" Style="{StaticResource PgBodyStyle}"/>
+                    <DataGrid x:Name="FindingsGrid" Style="{StaticResource PgGridStyle}"
+                              Height="230">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="الخطورة" Binding="{Binding SeverityLabel}" Width="90"/>
+                            <DataGridTextColumn Header="الكود" Binding="{Binding Code}" Width="190"/>
+                            <DataGridTextColumn Header="الجدول" Binding="{Binding Table}" Width="150"/>
+                            <DataGridTextColumn Header="العمود" Binding="{Binding ColumnLabel}" Width="140"/>
+                            <DataGridTemplateColumn Header="الملاحظة" Width="*">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Message}" Style="{StaticResource PgWrapCellStyle}"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="التوصية" Width="*">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Recommendation}" Style="{StaticResource PgWrapCellStyle}"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <TextBlock Text="خريطة أنواع الأعمدة إلى PostgreSQL" Margin="0,12,0,6"
+                               FontWeight="Bold" Style="{StaticResource PgBodyStyle}"/>
+                    <DataGrid x:Name="MappingsGrid" Style="{StaticResource PgGridStyle}"
+                              Height="200">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="الجدول" Binding="{Binding Table}" Width="*"/>
+                            <DataGridTextColumn Header="العمود" Binding="{Binding Column}" Width="*"/>
+                            <DataGridTextColumn Header="نوع التخزين الحالي" Binding="{Binding SourceStoreTypeLabel}" Width="180"/>
+                            <DataGridTextColumn Header="نوع PostgreSQL المقترح" Binding="{Binding PostgresType}" Width="320"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </StackPanel>
+            </Border>
+
+            <!-- ٢) خطة الترحيل -->
+            <Border Style="{StaticResource PgCardStyle}">
+                <StackPanel>
+                    <TextBlock Text="٢) خطة الترحيل وبواباتها" Style="{StaticResource PgSectionTitleStyle}"/>
+                    <TextBlock x:Name="PlanSummaryText" Style="{StaticResource PgBodyStyle}"
+                               Text="لا خطة بعد."/>
+                    <TextBlock x:Name="TableOrderText" Margin="0,6,0,0"
+                               Style="{StaticResource PgMutedStyle}"/>
+                    <TextBlock x:Name="PlanErrorsText" Margin="0,6,0,0"
+                               Foreground="{DynamicResource UiDangerTextBrush}"
+                               Style="{StaticResource PgBodyStyle}"/>
+                    <DataGrid x:Name="StepsGrid" Style="{StaticResource PgGridStyle}"
+                              Height="300" Margin="0,10,0,0">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="#" Binding="{Binding Order}" Width="45"/>
+                            <DataGridTextColumn Header="المرحلة" Binding="{Binding PhaseLabel}" Width="130"/>
+                            <DataGridTextColumn Header="الجدول" Binding="{Binding TableLabel}" Width="150"/>
+                            <DataGridTextColumn Header="بوابة" Binding="{Binding GateLabel}" Width="70"/>
+                            <DataGridTemplateColumn Header="الخطوة" Width="230">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Title}" Style="{StaticResource PgWrapCellStyle}"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="التفصيل" Width="*">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Detail}" Style="{StaticResource PgWrapCellStyle}"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </StackPanel>
+            </Border>
+
+            <!-- ٣) المطابقة -->
+            <Border Style="{StaticResource PgCardStyle}">
+                <StackPanel>
+                    <TextBlock Text="٣) مطابقة المصدر والهدف" Style="{StaticResource PgSectionTitleStyle}"/>
+                    <TextBlock x:Name="ReconciliationSummaryText" Style="{StaticResource PgBodyStyle}"
+                               Text="لا لقطات مصدر/هدف بعد؛ المطابقة تُحسب من لقطات تُسلَّم للصفحة، ولا تُقرأ من قاعدة بيانات هنا."/>
+                    <DataGrid x:Name="ReconciliationGrid" Style="{StaticResource PgGridStyle}"
+                              Height="240" Margin="0,10,0,0">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="الجدول" Binding="{Binding Table}" Width="160"/>
+                            <DataGridTextColumn Header="الحالة" Binding="{Binding StatusLabel}" Width="130"/>
+                            <DataGridTextColumn Header="صفوف المصدر" Binding="{Binding SourceRowsLabel}" Width="110"/>
+                            <DataGridTextColumn Header="صفوف الهدف" Binding="{Binding TargetRowsLabel}" Width="110"/>
+                            <DataGridTextColumn Header="فرق الصفوف" Binding="{Binding RowDifferenceLabel}" Width="100"/>
+                            <DataGridTextColumn Header="بصمة المحتوى" Binding="{Binding ChecksumLabel}" Width="120"/>
+                            <DataGridTextColumn Header="مدى المفاتيح" Binding="{Binding KeyRangeLabel}" Width="120"/>
+                            <DataGridTemplateColumn Header="فروق مجاميع الفلوس" Width="*">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding MoneyDifferencesLabel}" Style="{StaticResource PgWrapCellStyle}"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

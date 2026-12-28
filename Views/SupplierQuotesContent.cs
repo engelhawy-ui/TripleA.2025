@@ -1,7 +1,4 @@
-using System;
-using System.Collections.Generic;
 using System.Globalization;
-using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -9,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.Navigation;
+using SimpleAccountingAppNew.Views.Ui;
 
 namespace SimpleAccountingAppNew.Views
 {
@@ -179,7 +177,7 @@ namespace SimpleAccountingAppNew.Views
         {
             try
             {
-                using var context = new AppDbContext();
+                using var context = AppDbContextFactory.Default.CreateDbContext();
                 var requests = new SupplierQuoteService(context)
                     .ListRequests(OfficeActor.FromSession());
                 var selectedId = SelectedRequest()?.Id
@@ -223,7 +221,7 @@ namespace SimpleAccountingAppNew.Views
             }
             try
             {
-                using var context = new AppDbContext();
+                using var context = AppDbContextFactory.Default.CreateDbContext();
                 var comparisons = new SupplierQuoteService(context)
                     .Compare(OfficeActor.FromSession(), request.Id,
                         DateTime.Today);
@@ -279,7 +277,7 @@ namespace SimpleAccountingAppNew.Views
         {
             try
             {
-                using var context = new AppDbContext();
+                using var context = AppDbContextFactory.Default.CreateDbContext();
                 var projects = context.SiteProjects.AsNoTracking()
                     .OrderBy(p => p.ProjectName)
                     .Select(p => new { p.Id, p.ProjectName }).ToList();
@@ -318,7 +316,7 @@ namespace SimpleAccountingAppNew.Views
             SupplierQuoteRequest request, SupplierQuote? existing,
             IReadOnlyList<SupplierQuoteLine>? existingLines)
         {
-            using var context = new AppDbContext();
+            using var context = AppDbContextFactory.Default.CreateDbContext();
             var suppliers = context.SuppliersOrContractors.AsNoTracking()
                 .OrderBy(s => s.Name)
                 .Select(s => new { s.ID, s.Name }).ToList();
@@ -420,7 +418,7 @@ namespace SimpleAccountingAppNew.Views
             {
                 var input = QuoteDialog(request, null, null);
                 if (input == null) return;
-                using var context = new AppDbContext();
+                using var context = AppDbContextFactory.Default.CreateDbContext();
                 new SupplierQuoteService(context).AddQuote(
                     OfficeActor.FromSession(), request.Id, input);
                 Refresh();
@@ -442,7 +440,7 @@ namespace SimpleAccountingAppNew.Views
             }
             try
             {
-                using var context = new AppDbContext();
+                using var context = AppDbContextFactory.Default.CreateDbContext();
                 var service = new SupplierQuoteService(context);
                 var offer = service.LoadOffers(
                         OfficeActor.FromSession(), request.Id)
@@ -471,7 +469,7 @@ namespace SimpleAccountingAppNew.Views
             }
             try
             {
-                using var context = new AppDbContext();
+                using var context = AppDbContextFactory.Default.CreateDbContext();
                 var service = new SupplierQuoteService(context);
                 var actor = OfficeActor.FromSession();
                 bool otherApprover = service.HasOtherApprover(actor.UserKey);
@@ -510,7 +508,7 @@ namespace SimpleAccountingAppNew.Views
                     || !request.SelectedQuoteId.HasValue)
                     throw new InvalidOperationException(
                         "اقتراح تحديث الدفتر بعد اعتماد اختيار عرض فقط.");
-                using var context = new AppDbContext();
+                using var context = AppDbContextFactory.Default.CreateDbContext();
                 var comparison = new SupplierQuoteService(context)
                     .Compare(OfficeActor.FromSession(), request.Id,
                         DateTime.Today)
@@ -526,7 +524,7 @@ namespace SimpleAccountingAppNew.Views
                     $"عرض {comparison.SupplierName} المعتمد " +
                     $"{comparison.Quote.QuoteDate:yyyy-MM-dd} " +
                     $"(طلب عروض #{request.Id})";
-                var confirm = MessageBox.Show(Window.GetWindow(this),
+                var confirm = AppDialogs.Show(Window.GetWindow(this),
                     $"تحديث دفتر الأسعار المحلي (غير المتزامن بين الأجهزة) " +
                     $"ببند «{request.ItemName}» بسعر وحدة واصل {Money(price)} " +
                     $"لكل {request.Unit}؟\nالمصدر: {source}",
@@ -570,7 +568,7 @@ namespace SimpleAccountingAppNew.Views
                 { Owner = Window.GetWindow(this) };
                 if (dialog.ShowDialog() != true)
                     return;
-                using var context = new AppDbContext();
+                using var context = AppDbContextFactory.Default.CreateDbContext();
                 var service = new SupplierQuoteService(context);
                 if (close)
                     service.CloseRequest(OfficeActor.FromSession(),
@@ -589,7 +587,7 @@ namespace SimpleAccountingAppNew.Views
             if (request == null) { NeedRequest(); return; }
             try
             {
-                using var context = new AppDbContext();
+                using var context = AppDbContextFactory.Default.CreateDbContext();
                 var events = new SupplierQuoteService(context)
                     .History(OfficeActor.FromSession(), request.Id);
                 string text = events.Count == 0
@@ -601,7 +599,7 @@ namespace SimpleAccountingAppNew.Views
                         (e.IsSelfApproval ? " — اعتماد ذاتي" : "") +
                         (string.IsNullOrWhiteSpace(e.Reason)
                             ? "" : $" — {e.Reason}")));
-                MessageBox.Show(Window.GetWindow(this), text,
+                AppDialogs.Show(Window.GetWindow(this), text,
                     $"تاريخ طلب: {request.ItemName}",
                     MessageBoxButton.OK, MessageBoxImage.Information);
             }
@@ -624,12 +622,12 @@ namespace SimpleAccountingAppNew.Views
         }
 
         private void NeedRequest() =>
-            MessageBox.Show(Window.GetWindow(this),
+            AppDialogs.Show(Window.GetWindow(this),
                 "اختر طلبًا وعرضًا من الجدولين أولًا.", "عروض الموردين",
                 MessageBoxButton.OK, MessageBoxImage.Information);
 
         private void ShowError(Exception ex) =>
-            MessageBox.Show(Window.GetWindow(this), ex.Message,
+            AppDialogs.Show(Window.GetWindow(this), ex.Message,
                 "عروض الموردين",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
     }

@@ -37,15 +37,40 @@ namespace SimpleAccountingAppNew.Tests
 
         // ---------- المصفوفة كاملة ----------
 
-        [Theory]
-        [InlineData(UserRole.Admin)]
-        [InlineData(UserRole.Manager)]
-        public void AdminAndManager_CanDoEverything(UserRole role)
+        [Fact]
+        public void Admin_CanDoEverything()
         {
             foreach (var permission in All)
-                Assert.True(PermissionService.Can(role, permission),
-                    $"{role} يجب أن يملك {permission}");
-            Assert.Equal(All.Length, PermissionService.PermissionsOf(role).Count);
+                Assert.True(PermissionService.Can(UserRole.Admin, permission),
+                    $"Admin يجب أن يملك {permission}");
+            Assert.Equal(All.Length,
+                PermissionService.PermissionsOf(UserRole.Admin).Count);
+        }
+
+        // فصل Admin عن Manager (2026-12-26): المدير يحتفظ بكل
+        // التشغيلي والاعتمادات والنسخ والإعدادات، ويفقد فقط
+        // إدارة المستخدمين والاستعادة (للمسؤول وحده).
+        [Fact]
+        public void Manager_CanDoEverythingExceptAdminOnly()
+        {
+            foreach (var permission in All)
+                Assert.Equal(
+                    !PermissionService.IsAdminOnlyPermission(permission),
+                    PermissionService.Can(UserRole.Manager, permission));
+            Assert.False(PermissionService.Can(
+                UserRole.Manager, AppPermission.ManageUsers));
+            Assert.False(PermissionService.Can(
+                UserRole.Manager, AppPermission.Restore));
+            Assert.True(PermissionService.Can(
+                UserRole.Manager, AppPermission.Backup));
+            Assert.True(PermissionService.Can(
+                UserRole.Manager, AppPermission.ManageSettings));
+            Assert.Equal(
+                All.Length - PermissionService.AdminOnlyPermissions.Count,
+                PermissionService.PermissionsOf(UserRole.Manager).Count);
+            Assert.Contains("للمسؤول وحده",
+                PermissionService.DeniedMessage(
+                    UserRole.Manager, AppPermission.Restore));
         }
 
         [Fact]

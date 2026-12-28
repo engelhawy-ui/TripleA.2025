@@ -6,7 +6,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:SimpleAccountingAppNew.Views"
         mc:Ignorable="d"
-        FlowDirection="RightToLeft" Background="#F0F0F0">
+        FlowDirection="RightToLeft" Background="{DynamicResource UiContentBackgroundBrush}">
     <UserControl.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
@@ -15,9 +15,9 @@
         <local:TransactionTypeNameConverter x:Key="TransactionTypeNameConverter"/>
         <!-- ستايل موحد للأزرار -->
         <Style TargetType="Button">
-            <Setter Property="Background" Value="#3498DB"/>
-            <Setter Property="Foreground" Value="White"/>
-            <Setter Property="BorderBrush" Value="#2980B9"/>
+            <Setter Property="Background" Value="{DynamicResource UiPrimaryBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiOnColorBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiPrimaryBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="10,5"/>
             <Setter Property="Margin" Value="5"/>
@@ -38,7 +38,7 @@
             </Setter>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#2980B9"/>
+                    <Setter Property="Background" Value="{DynamicResource UiPrimaryBrush}"/>
                 </Trigger>
             </Style.Triggers>
         </Style>
@@ -46,38 +46,38 @@
         <Style TargetType="TextBox">
             <Setter Property="Padding" Value="5"/>
             <Setter Property="Margin" Value="0,2"/>
-            <Setter Property="BorderBrush" Value="#BDC3C7"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiBorderStrongBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
         </Style>
         <Style TargetType="DatePicker">
             <Setter Property="Language" Value="ar-EG"/>
             <Setter Property="Padding" Value="5"/>
             <Setter Property="Margin" Value="0,2"/>
-            <Setter Property="BorderBrush" Value="#BDC3C7"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiBorderStrongBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
         </Style>
         <!-- ستايل لـ TextBlock العناوين -->
         <Style TargetType="TextBlock" x:Key="LabelStyle">
             <Setter Property="FontSize" Value="14"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Foreground" Value="#34495E"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
             <Setter Property="Margin" Value="0,10,0,0"/>
         </Style>
         <!-- ستايل لـ DataGridHeader -->
         <Style TargetType="DataGridColumnHeader">
-            <Setter Property="Background" Value="#34495E"/>
-            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
             <Setter Property="FontWeight" Value="Bold"/>
             <Setter Property="Padding" Value="8,5"/>
-            <Setter Property="BorderBrush" Value="#2C3E50"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiBorderBrush}"/>
             <Setter Property="BorderThickness" Value="0,0,1,1"/>
             <Setter Property="HorizontalContentAlignment" Value="Center"/>
         </Style>
         <!-- ستايل لـ DataGridRow -->
         <Style TargetType="DataGridRow">
-            <Setter Property="Background" Value="White"/>
-            <Setter Property="Foreground" Value="#34495E"/>
-            <Setter Property="BorderBrush" Value="#E0E0E0"/>
+            <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiBorderStrongBrush}"/>
             <Setter Property="BorderThickness" Value="0,0,0,1"/>
         </Style>
         <!-- ستايل لـ DataGridCell -->
@@ -108,11 +108,11 @@
                 <Button x:Name="HomeButton" Content="الرئيسية" Style="{StaticResource UnifiedHomeButtonStyle}" Click="HomeButton_Click"/>
                 <Button x:Name="ExitButton" Content="الخروج من البرنامج" Style="{StaticResource UnifiedExitButtonStyle}" Click="ExitButton_Click"/>
             </StackPanel>
-            <TextBlock Text="سجل حركات الخزينة الكامل" FontSize="28" FontWeight="Bold" Foreground="#2C3E50" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            <TextBlock Text="سجل حركات الخزينة الكامل" FontSize="28" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
         </Grid>
 
         <!-- فلاتر البحث -->
-        <Border Grid.Row="1" Background="White" Padding="15" Margin="10,0,10,10" CornerRadius="10" BorderBrush="#E0E0E0" BorderThickness="1">
+        <Border Grid.Row="1" Background="{DynamicResource UiSurfaceBrush}" Padding="15" Margin="10,0,10,10" CornerRadius="10" BorderBrush="{DynamicResource UiBorderStrongBrush}" BorderThickness="1">
             <StackPanel>
                 <Grid Margin="0,5">
                     <Grid.ColumnDefinitions>
@@ -149,15 +149,15 @@
                     <TextBox Grid.Row="1" Grid.Column="3" x:Name="DescriptionSearchTextBox" Text="{Binding DescriptionSearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,10,0"/>
 
                     <StackPanel Grid.Row="1" Grid.Column="4" Grid.ColumnSpan="4" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
-                        <Button x:Name="ApplyFiltersButton" Content="تطبيق الفلاتر" Click="ApplyFiltersButton_Click" Background="#27AE60" BorderBrush="#229954"/>
-                        <Button x:Name="ClearFiltersButton" Content="مسح الفلاتر" Click="ClearFiltersButton_Click" Background="#E67E22" BorderBrush="#D35400"/>
+                        <Button x:Name="ApplyFiltersButton" Content="تطبيق الفلاتر" Click="ApplyFiltersButton_Click" Background="{DynamicResource UiSuccessBrush}" BorderBrush="{DynamicResource UiSuccessBrush}"/>
+                        <Button x:Name="ClearFiltersButton" Content="مسح الفلاتر" Click="ClearFiltersButton_Click" Background="{DynamicResource UiWarningBrush}" BorderBrush="{DynamicResource UiWarningBrush}"/>
                     </StackPanel>
                 </Grid>
             </StackPanel>
         </Border>
 
         <!-- جدول الحركات -->
-        <Border Grid.Row="2" Background="White" Padding="10" Margin="10,0,10,10" CornerRadius="10" BorderBrush="#E0E0E0" BorderThickness="1">
+        <Border Grid.Row="2" Background="{DynamicResource UiSurfaceBrush}" Padding="10" Margin="10,0,10,10" CornerRadius="10" BorderBrush="{DynamicResource UiBorderStrongBrush}" BorderThickness="1">
             <DataGrid x:Name="HistoryDataGrid"
                       AutoGenerateColumns="False"
                       IsReadOnly="True"
@@ -168,12 +168,12 @@
                       CanUserSortColumns="True"
                       HeadersVisibility="Column"
                       GridLinesVisibility="Horizontal"
-                      HorizontalGridLinesBrush="#E0E0E0"
-                      VerticalGridLinesBrush="#E0E0E0"
-                      BorderBrush="#E0E0E0"
+                      HorizontalGridLinesBrush="{DynamicResource UiBorderStrongBrush}"
+                      VerticalGridLinesBrush="{DynamicResource UiBorderStrongBrush}"
+                      BorderBrush="{DynamicResource UiBorderStrongBrush}"
                       BorderThickness="1"
-                      RowBackground="White"
-                      AlternatingRowBackground="#F8F8F8" EnableRowVirtualization="True" VirtualizingPanel.IsVirtualizing="True">
+                      RowBackground="{DynamicResource UiSurfaceBrush}"
+                      AlternatingRowBackground="{DynamicResource UiSurfaceBrush}" EnableRowVirtualization="True" VirtualizingPanel.IsVirtualizing="True">
                 <DataGrid.Columns>
                     <DataGridTextColumn Header="ID" Binding="{Binding Id}" Width="Auto"/>
                     <DataGridTextColumn Header="التاريخ والوقت" Binding="{Binding Date, StringFormat='yyyy-MM-dd HH:mm'}" Width="1.5*" MinWidth="150"/>
@@ -190,7 +190,7 @@
         </Border>
 
         <!-- الإجماليات والأزرار السفلية -->
-        <Border Grid.Row="3" Background="White" Padding="15" Margin="10,0,10,10" CornerRadius="10" BorderBrush="#E0E0E0" BorderThickness="1">
+        <Border Grid.Row="3" Background="{DynamicResource UiSurfaceBrush}" Padding="15" Margin="10,0,10,10" CornerRadius="10" BorderBrush="{DynamicResource UiBorderStrongBrush}" BorderThickness="1">
             <StackPanel>
                 <Grid Margin="0,5">
                     <Grid.ColumnDefinitions>
@@ -206,34 +206,34 @@
 
                     <StackPanel Grid.Column="0" Orientation="Horizontal" HorizontalAlignment="Center">
                         <TextBlock Text="إيرادات الفترة (حسب النوع):" FontWeight="SemiBold" Margin="0,0,5,0"/>
-                        <TextBlock Text="{Binding TotalDeposits, StringFormat={}{0:N2} ج.م}" FontWeight="Bold" Foreground="#27AE60"/>
+                        <TextBlock Text="{Binding TotalDeposits, StringFormat={}{0:N2} ج.م}" FontWeight="Bold" Foreground="{DynamicResource UiSuccessTextBrush}"/>
                     </StackPanel>
                     <StackPanel Grid.Column="1" HorizontalAlignment="Center">
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                             <TextBlock Text="مصروفات تشغيلية بالفترة (حسب النوع):" FontWeight="SemiBold" Margin="0,0,5,0"
                                        ToolTip="الشخصي ومسحوبات الشركاء خارجها ويظهران أسفلها صادرًا غير تشغيلي"/>
-                            <TextBlock Text="{Binding TotalWithdrawals, StringFormat={}{0:N2} ج.م}" FontWeight="Bold" Foreground="#E74C3C"/>
+                            <TextBlock Text="{Binding TotalWithdrawals, StringFormat={}{0:N2} ج.م}" FontWeight="Bold" Foreground="{DynamicResource UiDangerTextBrush}"/>
                         </StackPanel>
                         <TextBlock Text="{Binding TotalNonOperatingOutflow, StringFormat='صادر غير تشغيلي (شخصي + مسحوبات شركاء): {0:N2} ج.م'}"
-                                   FontSize="12" Foreground="#566573" HorizontalAlignment="Center" TextWrapping="Wrap"/>
+                                   FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}" HorizontalAlignment="Center" TextWrapping="Wrap"/>
                     </StackPanel>
                     <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Center">
                         <TextBlock Text="صافي الفترة التشغيلي (حسب النوع):" FontWeight="SemiBold" Margin="0,0,5,0"/>
-                        <TextBlock Text="{Binding NetMovement, StringFormat={}{0:N2} ج.م}" FontWeight="Bold" Foreground="#3498DB"/>
+                        <TextBlock Text="{Binding NetMovement, StringFormat={}{0:N2} ج.م}" FontWeight="Bold" Foreground="{DynamicResource UiPrimaryTextBrush}"/>
                     </StackPanel>
                     <StackPanel Grid.Column="3" Orientation="Horizontal" HorizontalAlignment="Center">
                         <TextBlock Text="رصيد الخزينة الرسمي (كاش+بنك+محفظة+عهد):" FontWeight="SemiBold" Margin="0,0,5,0"/>
-                        <TextBlock Text="{Binding FinalBalance, StringFormat={}{0:N2} ج.م}" FontWeight="Bold" Foreground="#2C3E50"/>
+                        <TextBlock Text="{Binding FinalBalance, StringFormat={}{0:N2} ج.م}" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}"/>
                     </StackPanel>
                     <StackPanel Grid.Column="4" Orientation="Horizontal" HorizontalAlignment="Center">
                         <TextBlock Text="منها عهد لدى الأفراد:" FontWeight="SemiBold" Margin="0,0,5,0"/>
-                        <TextBlock Text="{Binding CustodyBalance, StringFormat={}{0:N2} ج.م}" FontWeight="Bold" Foreground="#566573"/>
+                        <TextBlock Text="{Binding CustodyBalance, StringFormat={}{0:N2} ج.م}" FontWeight="Bold" Foreground="{DynamicResource UiTextSecondaryBrush}"/>
                     </StackPanel>
                 </Grid>
 
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,20,0,0">
                     <Button x:Name="BackToTreasuryButton" Content="الرجوع لصفحة الخزينة" Click="BackToTreasuryButton_Click"/>
-                    <Button x:Name="ExportButton" Content="تصدير التقرير" Click="ExportButton_Click" Background="#2ECC71" BorderBrush="#27AE60" ToolTip="تصدير المعروض بعد الفلاتر المطبقة: Excel / HTML / PDF / CSV"/>
+                    <Button x:Name="ExportButton" Content="تصدير التقرير" Click="ExportButton_Click" Background="{DynamicResource UiSuccessBrush}" BorderBrush="{DynamicResource UiSuccessBrush}" ToolTip="تصدير المعروض بعد الفلاتر المطبقة: Excel / HTML / PDF / CSV"/>
                 </StackPanel>
             </StackPanel>
         </Border>

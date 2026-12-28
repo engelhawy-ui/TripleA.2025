@@ -1,0 +1,402 @@
+<UserControl x:Class="SimpleAccountingAppNew.Views.Plan4.ComplianceContent"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             FlowDirection="RightToLeft"
+             Background="{DynamicResource UiContentBackgroundBrush}"
+             AutomationProperties.AutomationId="Plan4.Compliance">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="20">
+            <TextBlock Text="الامتثال — الفاتورة الإلكترونية ETA والضرائب"
+                       FontSize="24" FontWeight="Bold"
+                       Foreground="{DynamicResource UiTextBrush}"/>
+            <TextBlock Text="دورة حياة مستندات ETA وسجل عدم تكرار الإرسال وسقف الإشعارات الدائنة، وأكواد ضريبية مؤرخة بنسب مدخلة صراحة وحساب مستند وتقرير فترة."
+                       FontSize="13" Foreground="{DynamicResource UiTextSecondaryBrush}"
+                       Margin="0,4,0,12" TextWrapping="Wrap"/>
+
+            <!-- تنبيه صريح: لا إرسال فعلي -->
+            <Border Background="{DynamicResource UiSurfaceBrush}"
+                    BorderBrush="{DynamicResource UiWarningBrush}" BorderThickness="2"
+                    CornerRadius="10" Padding="14" Margin="0,0,0,14">
+                <TextBlock FontSize="14" FontWeight="Bold" TextWrapping="Wrap"
+                           Foreground="{DynamicResource UiDangerTextBrush}"
+                           Text="تنبيه صريح: هذه الصفحة لا ترسل أي مستند فعليًا إلى منظومة الفاتورة الإلكترونية ETA، ولا توقّع إلكترونيًا، ولا تتصل بأي بوابة أو شبكة. أزرار «تسجيل» هنا تدوّن فقط مراجع ونتائج حدثت خارج البرنامج (أداة التوقيع/بوابة المنظومة) وتمنع الانتقالات غير المشروعة وتكرار الإرسال. مستندات ETA وانتقالاتها وإيصالات عدم التكرار تُحفظ دائمًا في كيانات Plan4 بقاعدة البرنامج وتُحمَّل عند فتح الصفحة. الأكواد الضريبية بنسبها المدخلة وأسطر الفترة اليدوية محفوظة دائمًا في قاعدة البرنامج وتعود عند إعادة فتح الصفحة، وأسطر الفترة المشتقة تُعاد اشتقاقها من فواتير الشراء وحركات العملاء القائمة بكود تدخله أنت."/>
+            </Border>
+
+            <!-- مستندات ETA -->
+            <Border Background="{DynamicResource UiSurfaceBrush}"
+                    BorderBrush="{DynamicResource UiBorderBrush}" BorderThickness="1"
+                    CornerRadius="10" Padding="16" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="مستندات ETA — إنشاء مسودة وتسجيل دورة الحياة"
+                               FontSize="16" FontWeight="Bold"
+                               Foreground="{DynamicResource UiTextBrush}" Margin="0,0,0,4"/>
+                    <TextBlock Text="المسار: مسودة ← موقعة ← مرسلة ← مقبولة/مرفوضة، والمرفوض يُعاد فتحه للتصحيح. كل خطوة تتطلب مرجعها الخارجي الصريح في خانة «المرجع/السبب»."
+                               FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}"
+                               Margin="0,0,0,10" TextWrapping="Wrap"/>
+                    <WrapPanel>
+                        <StackPanel Margin="0,0,10,8">
+                            <TextBlock Text="الرقم الداخلي للمستند *"/>
+                            <TextBox x:Name="EtaInternalIdBox" Width="180" Height="32" Padding="5"/>
+                        </StackPanel>
+                        <StackPanel Margin="0,0,10,8">
+                            <TextBlock Text="نوع المستند"/>
+                            <ComboBox x:Name="EtaKindCombo" Width="160" Height="32"/>
+                        </StackPanel>
+                        <StackPanel Margin="0,0,10,8">
+                            <TextBlock Text="الإجمالي شامل الضريبة (جنيه) *"/>
+                            <TextBox x:Name="EtaTotalBox" Width="170" Height="32" Padding="5"/>
+                        </StackPanel>
+                        <StackPanel Margin="0,0,10,8">
+                            <TextBlock Text="بصمة حمولة المستند *"/>
+                            <TextBox x:Name="EtaPayloadHashBox" Width="260" Height="32" Padding="5"/>
+                        </StackPanel>
+                        <Button x:Name="CreateDraftButton" Content="إنشاء مسودة"
+                                Height="32" Width="130" Margin="0,18,0,8"
+                                Background="{DynamicResource UiPrimaryBrush}"
+                                Foreground="{DynamicResource UiOnColorBrush}" FontWeight="Bold"
+                                Click="CreateDraft_Click"/>
+                    </WrapPanel>
+
+                    <Button Content="إعادة تحميل المحفوظ من القاعدة"
+                                Height="32" Width="230" Margin="0,0,0,10" Click="ReloadCompliance_Click"/>
+                    <DataGrid x:Name="EtaDocumentsGrid" AutoGenerateColumns="False" IsReadOnly="True"
+                              CanUserAddRows="False" CanUserDeleteRows="False"
+                              HeadersVisibility="Column" GridLinesVisibility="Horizontal"
+                              RowHeight="30" FontSize="12.5" Height="190"
+                              Background="{DynamicResource UiSurfaceBrush}"
+                              AlternatingRowBackground="{DynamicResource UiSurfaceBrush}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="الرقم الداخلي" Binding="{Binding InternalId}" Width="150"/>
+                            <DataGridTextColumn Header="النوع" Binding="{Binding KindText}" Width="110"/>
+                            <DataGridTextColumn Header="الإجمالي" Binding="{Binding TotalAmount, StringFormat=N2}" Width="120"/>
+                            <DataGridTextColumn Header="الحالة" Binding="{Binding StatusText}" Width="110"/>
+                            <DataGridTextColumn Header="الإصدار" Binding="{Binding Version}" Width="80"/>
+                            <DataGridTextColumn Header="محاولات الإرسال المسجلة" Binding="{Binding SubmissionAttempts}" Width="150"/>
+                            <DataGridTextColumn Header="معرّف ETA / سبب الرفض" Binding="{Binding OutcomeText}" Width="*"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+
+                    <WrapPanel Margin="0,12,0,0">
+                        <StackPanel Margin="0,0,10,8">
+                            <TextBlock Text="المرجع/السبب الخارجي (توقيع/إرسال/معرّف ETA/سبب رفض)"/>
+                            <TextBox x:Name="EtaReferenceBox" Width="340" Height="32" Padding="5"/>
+                        </StackPanel>
+                        <Button x:Name="MarkSignedButton" Content="تسجيل موقعة" Height="32" Width="120" Margin="0,18,8,8"
+                                Background="{DynamicResource UiNeutralButtonBrush}"
+                                Foreground="{DynamicResource UiOnColorBrush}" FontWeight="Bold"
+                                Click="MarkSigned_Click"/>
+                        <Button x:Name="MarkSubmittedButton" Content="تسجيل مرسلة" Height="32" Width="120" Margin="0,18,8,8"
+                                Background="{DynamicResource UiWarningBrush}"
+                                Foreground="{DynamicResource UiOnColorBrush}" FontWeight="Bold"
+                                Click="MarkSubmitted_Click"/>
+                        <Button x:Name="MarkAcceptedButton" Content="تسجيل مقبولة" Height="32" Width="120" Margin="0,18,8,8"
+                                Background="{DynamicResource UiSuccessBrush}"
+                                Foreground="{DynamicResource UiOnColorBrush}" FontWeight="Bold"
+                                Click="MarkAccepted_Click"/>
+                        <Button x:Name="MarkRejectedButton" Content="تسجيل مرفوضة" Height="32" Width="120" Margin="0,18,8,8"
+                                Background="{DynamicResource UiDangerBrush}"
+                                Foreground="{DynamicResource UiOnColorBrush}" FontWeight="Bold"
+                                Click="MarkRejected_Click"/>
+                        <Button x:Name="ReopenButton" Content="إعادة فتح للتصحيح" Height="32" Width="160" Margin="0,18,8,8"
+                                Click="Reopen_Click"/>
+                        <Button x:Name="UpdateDraftButton" Content="تحديث حمولة المسودة" Height="32" Width="170" Margin="0,18,0,8"
+                                Click="UpdateDraft_Click"/>
+                        <Button x:Name="SimulateEtaSubmitButton" Content="محاكاة توقيع وإرسال ETA (لا يمس المستند)" Height="32" Width="300" Margin="0,18,8,8"
+                                Click="SimulateEtaSubmit_Click"/>
+                        <Button x:Name="SimulateEtaStatusButton" Content="استعلام حالة المحاكاة" Height="32" Width="190" Margin="0,18,0,8"
+                                Click="SimulateEtaStatus_Click"/>
+                    </WrapPanel>
+                    <TextBlock x:Name="EtaStatusText" FontSize="13" TextWrapping="Wrap"
+                               Foreground="{DynamicResource UiTextBrush}" Margin="0,6,0,0"
+                               Text="لا مستندات بعد — أنشئ مسودة برقمها الداخلي وإجماليها وبصمة حمولتها."/>
+                </StackPanel>
+            </Border>
+
+            <!-- الإشعارات الدائنة -->
+            <Border Background="{DynamicResource UiSurfaceBrush}"
+                    BorderBrush="{DynamicResource UiBorderBrush}" BorderThickness="1"
+                    CornerRadius="10" Padding="16" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="الإشعارات الدائنة — سقف تراكمي ضد فاتورة مقبولة"
+                               FontSize="16" FontWeight="Bold"
+                               Foreground="{DynamicResource UiTextBrush}" Margin="0,0,0,4"/>
+                    <TextBlock Text="مجموع الإشعارات الدائنة الفعّالة (غير المرفوضة) لا يتجاوز إجمالي الفاتورة الأصلية المقبولة أبدًا، والمرفوض يحرّر حجزه فورًا."
+                               FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}"
+                               Margin="0,0,0,10" TextWrapping="Wrap"/>
+                    <WrapPanel>
+                        <StackPanel Margin="0,0,10,8">
+                            <TextBlock Text="الفاتورة الأصلية المقبولة"/>
+                            <ComboBox x:Name="CreditOriginalCombo" Width="300" Height="32"
+                                      DisplayMemberPath="Label" SelectedValuePath="DocumentId"/>
+                        </StackPanel>
+                        <StackPanel Margin="0,0,10,8">
+                            <TextBlock Text="الإشعار الدائن"/>
+                            <ComboBox x:Name="CreditNoteCombo" Width="300" Height="32"
+                                      DisplayMemberPath="Label" SelectedValuePath="DocumentId"/>
+                        </StackPanel>
+                        <Button x:Name="RegisterCreditButton" Content="تسجيل الإشعار وفحص السقف"
+                                Height="32" Width="210" Margin="0,18,0,8"
+                                Background="{DynamicResource UiPrimaryBrush}"
+                                Foreground="{DynamicResource UiOnColorBrush}" FontWeight="Bold"
+                                Click="RegisterCredit_Click"/>
+                    </WrapPanel>
+                    <TextBlock x:Name="CreditStatusText" FontSize="13" TextWrapping="Wrap"
+                               Foreground="{DynamicResource UiTextBrush}" Margin="0,6,0,0"
+                               Text="اختر فاتورة أصلية مقبولة وإشعارًا دائنًا من مستندات الجلسة ثم سجّله."/>
+                </StackPanel>
+            </Border>
+
+            <!-- الأكواد الضريبية المؤرخة -->
+            <Border Background="{DynamicResource UiSurfaceBrush}"
+                    BorderBrush="{DynamicResource UiBorderBrush}" BorderThickness="1"
+                    CornerRadius="10" Padding="16" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="الأكواد الضريبية المؤرخة"
+                               FontSize="16" FontWeight="Bold"
+                               Foreground="{DynamicResource UiTextBrush}" Margin="0,0,0,4"/>
+                    <TextBlock Text="كل نسبة تُدخل صراحة هنا من المستخدم/المحاسب بفترة سريانها ومرجع مصدرها؛ لا توجد في البرنامج نسبة قانونية أو افتراضية، وغياب نسخة سارية في تاريخ الحركة رفض صريح لا افتراض."
+                               FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}"
+                               Margin="0,0,0,10" TextWrapping="Wrap"/>
+                    <WrapPanel>
+                        <StackPanel Margin="0,0,10,8">
+                            <TextBlock Text="الكود *"/>
+                            <TextBox x:Name="TaxCodeBox" Width="130" Height="32" Padding="5"/>
+                        </StackPanel>
+                        <StackPanel Margin="0,0,10,8">
+                            <TextBlock Text="الاسم *"/>
+                            <TextBox x:Name="TaxNameBox" Width="200" Height="32" Padding="5"/>
+                        </StackPanel>
+                        <StackPanel Margin="0,0,10,8">
+                            <TextBlock Text="النوع"/>
+                            <ComboBox x:Name="TaxKindCombo" Width="190" Height="32"/>
+                        </StackPanel>
+                        <StackPanel Margin="0,0,10,8">
+                            <TextBlock Text="النسبة المدخلة % *"/>
+                            <TextBox x:Name="TaxRateBox" Width="130" Height="32" Padding="5"/>
+                        </StackPanel>
+                        <StackPanel Margin="0,0,10,8">
+                            <TextBlock Text="سارية من *"/>
+                            <DatePicker x:Name="TaxFromPicker" Width="150" Height="32"/>
+                        </StackPanel>
+                        <StackPanel Margin="0,0,10,8">
+                            <TextBlock Text="سارية إلى (فارغ = مفتوحة)"/>
+                            <DatePicker x:Name="TaxToPicker" Width="170" Height="32"/>
+                        </StackPanel>
+                        <StackPanel Margin="0,0,10,8">
+                            <TextBlock Text="مرجع مصدر النسبة"/>
+                            <TextBox x:Name="TaxSourceBox" Width="200" Height="32" Padding="5"/>
+                        </StackPanel>
+                        <Button x:Name="AddTaxCodeButton" Content="إضافة نسخة كود"
+                                Height="32" Width="150" Margin="0,18,8,8"
+                                Background="{DynamicResource UiPrimaryBrush}"
+                                Foreground="{DynamicResource UiOnColorBrush}" FontWeight="Bold"
+                                Click="AddTaxCode_Click"/>
+                        <Button x:Name="RemoveTaxCodeButton" Content="حذف النسخة المختارة"
+                                Height="32" Width="170" Margin="0,18,0,8"
+                                Background="{DynamicResource UiDangerBrush}"
+                                Foreground="{DynamicResource UiOnColorBrush}" FontWeight="Bold"
+                                Click="RemoveTaxCode_Click"/>
+                    </WrapPanel>
+                    <DataGrid x:Name="TaxCodesGrid" AutoGenerateColumns="False" IsReadOnly="True"
+                              CanUserAddRows="False" CanUserDeleteRows="False"
+                              HeadersVisibility="Column" GridLinesVisibility="Horizontal"
+                              RowHeight="30" FontSize="12.5" Height="160"
+                              Background="{DynamicResource UiSurfaceBrush}"
+                              AlternatingRowBackground="{DynamicResource UiSurfaceBrush}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="الكود" Binding="{Binding Code}" Width="130"/>
+                            <DataGridTextColumn Header="الاسم" Binding="{Binding Name}" Width="*"/>
+                            <DataGridTextColumn Header="النوع" Binding="{Binding KindText}" Width="170"/>
+                            <DataGridTextColumn Header="النسبة المدخلة %" Binding="{Binding RatePercent, StringFormat=0.####}" Width="140"/>
+                            <DataGridTextColumn Header="السريان" Binding="{Binding EffectiveText}" Width="220"/>
+                            <DataGridTextColumn Header="مرجع المصدر" Binding="{Binding SourceReference}" Width="200"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <TextBlock x:Name="TaxCatalogStatusText" FontSize="13" TextWrapping="Wrap"
+                               Foreground="{DynamicResource UiTextBrush}" Margin="0,8,0,0"
+                               Text="الكتالوج فارغ — أدخل أكوادك المؤرخة بنسبها الصريحة قبل أي حساب."/>
+                </StackPanel>
+            </Border>
+
+            <!-- حساب مستند ضريبي -->
+            <Border Background="{DynamicResource UiSurfaceBrush}"
+                    BorderBrush="{DynamicResource UiBorderBrush}" BorderThickness="1"
+                    CornerRadius="10" Padding="16" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="حساب مستند (قيمة مضافة و/أو خصم من المنبع)"
+                               FontSize="16" FontWeight="Bold"
+                               Foreground="{DynamicResource UiTextBrush}" Margin="0,0,0,4"/>
+                    <TextBlock Text="أساس القيمة المضافة غير شامل الضريبة، وأساس خصم المنبع مدخل صريح مستقل؛ الصفحة لا تفترض قاعدة قانونية لأساس الخصم. اترك كودًا وأساسه فارغين معًا لاستبعاده."
+                               FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}"
+                               Margin="0,0,0,10" TextWrapping="Wrap"/>
+                    <WrapPanel>
+                        <StackPanel Margin="0,0,10,8">
+                            <TextBlock Text="تاريخ الحركة"/>
+                            <DatePicker x:Name="CalcDatePicker" Width="150" Height="32"/>
+                        </StackPanel>
+                        <StackPanel Margin="0,0,10,8">
+                            <TextBlock Text="كود القيمة المضافة"/>
+                            <TextBox x:Name="CalcVatCodeBox" Width="150" Height="32" Padding="5"/>
+                        </StackPanel>
+                        <StackPanel Margin="0,0,10,8">
+                            <TextBlock Text="أساس القيمة المضافة"/>
+                            <TextBox x:Name="CalcVatBaseBox" Width="160" Height="32" Padding="5"/>
+                        </StackPanel>
+                        <StackPanel Margin="0,0,10,8">
+                            <TextBlock Text="كود خصم المنبع"/>
+                            <TextBox x:Name="CalcWithholdingCodeBox" Width="150" Height="32" Padding="5"/>
+                        </StackPanel>
+                        <StackPanel Margin="0,0,10,8">
+                            <TextBlock Text="أساس خصم المنبع الصريح"/>
+                            <TextBox x:Name="CalcWithholdingBaseBox" Width="170" Height="32" Padding="5"/>
+                        </StackPanel>
+                        <Button x:Name="CalculateDocumentButton" Content="احسب المستند"
+                                Height="32" Width="140" Margin="0,18,0,8"
+                                Background="{DynamicResource UiPrimaryBrush}"
+                                Foreground="{DynamicResource UiOnColorBrush}" FontWeight="Bold"
+                                Click="CalculateDocument_Click"/>
+                    </WrapPanel>
+                    <TextBlock x:Name="CalcResultText" FontSize="13" TextWrapping="Wrap"
+                               Foreground="{DynamicResource UiTextBrush}" Margin="0,6,0,0"
+                               Text="لم يُحسب مستند بعد."/>
+                </StackPanel>
+            </Border>
+
+            <!-- تقرير فترة ضريبي -->
+            <Border Background="{DynamicResource UiSurfaceBrush}"
+                    BorderBrush="{DynamicResource UiBorderBrush}" BorderThickness="1"
+                    CornerRadius="10" Padding="16" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="أسطر حركات الفترة وتقريرها"
+                               FontSize="16" FontWeight="Bold"
+                               Foreground="{DynamicResource UiTextBrush}" Margin="0,0,0,4"/>
+                    <TextBlock Text="نسبة كل سطر تُحلّ من نسخة كوده السارية في تاريخ السطر نفسه. صافي القيمة المضافة = المخرجات − المدخلات القابلة للخصم، وخصم المنبع مجمّع منفصلًا لا يختلط بالصافي. أي خطأ يوقف التقرير كله بأسبابه."
+                               FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}"
+                               Margin="0,0,0,10" TextWrapping="Wrap"/>
+                    <WrapPanel>
+                        <StackPanel Margin="0,0,10,8">
+                            <TextBlock Text="اتجاه السطر"/>
+                            <ComboBox x:Name="EntryDirectionCombo" Width="210" Height="32"/>
+                        </StackPanel>
+                        <StackPanel Margin="0,0,10,8">
+                            <TextBlock Text="تاريخ السطر"/>
+                            <DatePicker x:Name="EntryDatePicker" Width="150" Height="32"/>
+                        </StackPanel>
+                        <StackPanel Margin="0,0,10,8">
+                            <TextBlock Text="الكود الضريبي *"/>
+                            <TextBox x:Name="EntryCodeBox" Width="140" Height="32" Padding="5"/>
+                        </StackPanel>
+                        <StackPanel Margin="0,0,10,8">
+                            <TextBlock Text="الأساس (السالب = إشعار/تصحيح) *"/>
+                            <TextBox x:Name="EntryBaseBox" Width="190" Height="32" Padding="5"/>
+                        </StackPanel>
+                        <CheckBox x:Name="EntryRecoverableCheck" Content="مدخلات قابلة للخصم"
+                                  IsChecked="True" Margin="0,24,12,8"/>
+                        <StackPanel Margin="0,0,10,8">
+                            <TextBlock Text="الطرف المقابل"/>
+                            <TextBox x:Name="EntryCounterpartyBox" Width="180" Height="32" Padding="5"/>
+                        </StackPanel>
+                        <StackPanel Margin="0,0,10,8">
+                            <TextBlock Text="مرجع"/>
+                            <TextBox x:Name="EntryReferenceBox" Width="150" Height="32" Padding="5"/>
+                        </StackPanel>
+                        <Button x:Name="AddEntryButton" Content="إضافة سطر"
+                                Height="32" Width="120" Margin="0,18,8,8"
+                                Background="{DynamicResource UiPrimaryBrush}"
+                                Foreground="{DynamicResource UiOnColorBrush}" FontWeight="Bold"
+                                Click="AddEntry_Click"/>
+                        <Button x:Name="RemoveEntryButton" Content="حذف السطر المختار"
+                                Height="32" Width="160" Margin="0,18,0,8"
+                                Background="{DynamicResource UiDangerBrush}"
+                                Foreground="{DynamicResource UiOnColorBrush}" FontWeight="Bold"
+                                Click="RemoveEntry_Click"/>
+                    </WrapPanel>
+                    <DataGrid x:Name="EntriesGrid" AutoGenerateColumns="False" IsReadOnly="True"
+                              CanUserAddRows="False" CanUserDeleteRows="False"
+                              HeadersVisibility="Column" GridLinesVisibility="Horizontal"
+                              RowHeight="30" FontSize="12.5" Height="160"
+                              Background="{DynamicResource UiSurfaceBrush}"
+                              AlternatingRowBackground="{DynamicResource UiSurfaceBrush}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="المعرف" Binding="{Binding Id}" Width="90"/>
+                            <DataGridTextColumn Header="التاريخ" Binding="{Binding DateText}" Width="110"/>
+                            <DataGridTextColumn Header="الاتجاه" Binding="{Binding DirectionText}" Width="190"/>
+                            <DataGridTextColumn Header="الكود" Binding="{Binding TaxCode}" Width="130"/>
+                            <DataGridTextColumn Header="الأساس" Binding="{Binding BaseAmount, StringFormat=N2}" Width="130"/>
+                            <DataGridTextColumn Header="قابلة للخصم" Binding="{Binding RecoverableText}" Width="110"/>
+                            <DataGridTextColumn Header="الطرف المقابل" Binding="{Binding CounterpartyName}" Width="*"/>
+                            <DataGridTextColumn Header="مرجع" Binding="{Binding Reference}" Width="150"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <WrapPanel Margin="0,12,0,0">
+                        <StackPanel Margin="0,0,10,8">
+                            <TextBlock Text="فترة التقرير من"/>
+                            <DatePicker x:Name="ReportFromPicker" Width="150" Height="32"/>
+                        </StackPanel>
+                        <StackPanel Margin="0,0,10,8">
+                            <TextBlock Text="إلى"/>
+                            <DatePicker x:Name="ReportToPicker" Width="150" Height="32"/>
+                        </StackPanel>
+                        <StackPanel Margin="0,0,10,8">
+                            <TextBlock Text="كود مخرجات القيمة المضافة (للحركات القائمة)"/>
+                            <TextBox x:Name="OutputTaxCodeBox" Width="170" Height="32" Padding="5"/>
+                        </StackPanel>
+                        <Button Content="جلب أسطر الفترة من الفواتير والحركات القائمة"
+                                Height="32" Width="330" Margin="0,18,8,8" Click="LoadTaxCandidates_Click"/>
+                        <Button x:Name="BuildReportButton" Content="بناء تقرير الفترة"
+                                Height="32" Width="170" Margin="0,18,0,8"
+                                Background="{DynamicResource UiPrimaryBrush}"
+                                Foreground="{DynamicResource UiOnColorBrush}" FontWeight="Bold"
+                                Click="BuildReport_Click"/>
+                        <Button x:Name="ReconcileTaxWithGlButton" Content="مطابقة تقرير الفترة مع GL" Height="32" Width="230" Margin="0,18,0,8"
+                                Click="ReconcileTaxWithGl_Click"/>
+                    </WrapPanel>
+                    <!-- موجة 2 خطة 4 (69-75): اختيار حساب مصروف غير القابلة للخصم واستبعاد التسويات -->
+                    <TextBlock Text="مطابقة GL: حسابات المخرجات 2109 والمدخلات القابلة للخصم 1112 وخصم المنبع 2110 من الدليل المعلن. المدخلات غير القابلة للخصم مصروف يختاره المحاسب صراحة من حسابات المصروف الورقة النشطة في الشجرة المحفوظة/المقترحة، ويُحفظ اختياره. قيود التسوية/السداد داخل الفترة ليست استحقاقها: اكتب معرّفاتها صراحة لتُستبعد وتظهر حركتها منفصلة؛ الفراغ يعني لا استبعاد."
+                               FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}"
+                               Margin="0,4,0,8" TextWrapping="Wrap"/>
+                    <WrapPanel>
+                        <StackPanel Margin="0,0,10,8">
+                            <TextBlock Text="حساب مصروف الضريبة غير القابلة للخصم"/>
+                            <ComboBox x:Name="NonRecoverableAccountCombo" Width="360" Height="32"
+                                      Loaded="NonRecoverableAccountCombo_Loaded"
+                                      AutomationProperties.AutomationId="Plan4.Compliance.NonRecoverableAccount"/>
+                        </StackPanel>
+                        <Button Content="تحديث حسابات المصروف" Height="32" Width="190" Margin="0,18,8,8"
+                                Click="RefreshNonRecoverableAccounts_Click"/>
+                        <StackPanel Margin="0,0,10,8">
+                            <TextBlock Text="معرّفات قيود التسوية المستبعدة (فواصل/أسطر)"/>
+                            <TextBox x:Name="TaxSettlementEntryIdsBox" Width="360" Height="52" Padding="5"
+                                     AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+                                     AutomationProperties.AutomationId="Plan4.Compliance.TaxSettlementEntryIds"/>
+                        </StackPanel>
+                    </WrapPanel>
+                    <TextBlock x:Name="ReportSummaryText" FontSize="13" TextWrapping="Wrap"
+                               Foreground="{DynamicResource UiTextBrush}" Margin="0,6,0,10"
+                               Text="لم يُبنَ تقرير فترة بعد."/>
+                    <DataGrid x:Name="ReportGroupsGrid" AutoGenerateColumns="False" IsReadOnly="True"
+                              CanUserAddRows="False" CanUserDeleteRows="False"
+                              HeadersVisibility="Column" GridLinesVisibility="Horizontal"
+                              RowHeight="30" FontSize="12.5" Height="170"
+                              Background="{DynamicResource UiSurfaceBrush}"
+                              AlternatingRowBackground="{DynamicResource UiSurfaceBrush}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="الاتجاه" Binding="{Binding DirectionText}" Width="190"/>
+                            <DataGridTextColumn Header="الكود" Binding="{Binding Code}" Width="120"/>
+                            <DataGridTextColumn Header="الاسم" Binding="{Binding CodeName}" Width="*"/>
+                            <DataGridTextColumn Header="النسبة %" Binding="{Binding RatePercent, StringFormat=0.####}" Width="110"/>
+                            <DataGridTextColumn Header="السريان" Binding="{Binding EffectiveText}" Width="210"/>
+                            <DataGridTextColumn Header="أسطر" Binding="{Binding EntryCount}" Width="70"/>
+                            <DataGridTextColumn Header="مجموع الأساس" Binding="{Binding BaseTotal, StringFormat=N2}" Width="140"/>
+                            <DataGridTextColumn Header="مجموع الضريبة/الخصم" Binding="{Binding TaxTotal, StringFormat=N2}" Width="170"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </StackPanel>
+            </Border>
+
+            <TextBlock x:Name="StatusText" FontSize="12" TextWrapping="Wrap"
+                       Foreground="{DynamicResource UiTextSecondaryBrush}"
+                       Text="جارٍ تحميل مستندات ETA المحفوظة من قاعدة البرنامج…"/>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

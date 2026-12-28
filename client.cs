@@ -1,7 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.ComponentModel.DataAnnotations;
+﻿using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 
 namespace SimpleAccountingAppNew
@@ -178,14 +175,6 @@ namespace SimpleAccountingAppNew
                 return false;
             LandWidth = calculated;
             return true;
-        }
-
-        public static int? CalculateRepeatedFloors(int? basementCount, int groundFloor, int? roofRooms, bool hasWaterTank, bool hasMezzanineFloor)
-        {
-            int totalFloors = (basementCount ?? 0) + groundFloor + (roofRooms ?? 0);
-            if (hasMezzanineFloor) totalFloors += 1;
-            if (hasWaterTank) totalFloors += 1;
-            return null;
         }
 
         // حقول المزامنة (فنية فقط - لا تؤثر على التواريخ التجارية)

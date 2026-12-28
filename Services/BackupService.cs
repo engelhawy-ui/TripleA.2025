@@ -1,9 +1,4 @@
-using System;
-using System.Collections.Generic;
 using System.IO;
-using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 
 namespace SimpleAccountingAppNew.Services
@@ -107,8 +102,7 @@ namespace SimpleAccountingAppNew.Services
             string? configured = SettingsManager.CurrentSettings?.BackupPath;
             return !string.IsNullOrWhiteSpace(configured)
                 ? configured
-                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    AppProfile.LocalRootName, "Backup");
+                : AppProfile.LocalPath("Backup");
         }
 
         private string LiveDbPath => _liveDbPathOverride ?? DataMigration.GetDatabasePath();
@@ -162,7 +156,7 @@ namespace SimpleAccountingAppNew.Services
             }
             finally
             {
-                try { if (File.Exists(plainTemp)) File.Delete(plainTemp); } catch { }
+                try { if (File.Exists(plainTemp)) File.Delete(plainTemp); } catch (Exception ex) { System.Diagnostics.Trace.WriteLine($"Backup plain temp cleanup: {ex.Message}"); }
             }
         }
 
@@ -198,7 +192,7 @@ namespace SimpleAccountingAppNew.Services
             }
             finally
             {
-                try { if (File.Exists(plainTemp)) File.Delete(plainTemp); } catch { }
+                try { if (File.Exists(plainTemp)) File.Delete(plainTemp); } catch (Exception ex) { System.Diagnostics.Trace.WriteLine($"Backup plain temp cleanup: {ex.Message}"); }
             }
         }
 
@@ -603,9 +597,7 @@ namespace SimpleAccountingAppNew.Services
         }
 
         /// <summary>كل النسخ المرئية (.db و.zip الشاملة)، الأحدث أولًا.</summary>
-        public List<string> GetBackupFiles() => BackupFileStore.ListBackupFiles(_backupPath);
-
-        /// <summary>
+         /// <summary>
         /// كل النسخ مميزة النوع للعرض: قاعدة فقط / شامل
         /// بالمرفقات، الأحدث إنشاءً أولًا (طابع الاسم ثم
         /// وقت الملف) فيأخذ زر تجربة الاستعادة الأحدث فعلًا.
@@ -652,7 +644,6 @@ namespace SimpleAccountingAppNew.Services
             if (_attachmentRootsOverride != null)
                 return _attachmentRootsOverride;
 
-            string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             var settings = SettingsManager.CurrentSettings;
 
             var candidates = new List<BackupFileStore.AttachmentRoot>
@@ -665,21 +656,21 @@ namespace SimpleAccountingAppNew.Services
                     : AppProfile.DocumentsPath("SimpleAccountingAppClientFiles")),
                 new("Contracts", !string.IsNullOrWhiteSpace(settings?.ContractsPath)
                     ? settings!.ContractsPath
-                    : Path.Combine(local, AppProfile.LocalRootName, "Contracts")),
+                    : AppProfile.LocalPath("Contracts")),
                 new("Logos", AppProfile.RoamingPath("SimpleAccountingAppNew", "Logos")),
-                new("AI", Path.Combine(local, AppProfile.LocalRootName, "AI")),
+                new("AI", AppProfile.LocalPath("AI")),
                 // جذرا استعادة الملفات المرجعية الخارجية (سير عمل/أغلفة)
-                new("WorkflowAttachments", Path.Combine(local, AppProfile.LocalRootName, "WorkflowAttachments")),
-                new("ProjectCovers", Path.Combine(local, AppProfile.LocalRootName, "ProjectCovers")),
+                new("WorkflowAttachments", AppProfile.LocalPath("WorkflowAttachments")),
+                new("ProjectCovers", AppProfile.LocalPath("ProjectCovers")),
                 // دفتر الأسعار ملف منفرد لا مجلد
-                new("PriceBook", Path.Combine(local, AppProfile.LocalRootName, "price-book.json"))
+                new("PriceBook", AppProfile.LocalPath("price-book.json"))
                     { IsFile = true },
                 // ملف الإعدادات نفسه حتى لا يفقد النقل لجهاز آخر
                 // إعدادات المكتب ووجهة النسخة الشاملة (v02.15.03)
                 new("AppSettings", AppProfile.RoamingPath("SimpleAccountingAppNew", "appsettings.json"))
                     { IsFile = true },
                 // قوالب التقارير المخصصة ملف منفرد (v02.15.06)
-                new("CustomReportTemplates", Path.Combine(local, AppProfile.LocalRootName, "custom-report-templates.json"))
+                new("CustomReportTemplates", AppProfile.LocalPath("custom-report-templates.json"))
                     { IsFile = true }
             };
 
@@ -1174,7 +1165,7 @@ namespace SimpleAccountingAppNew.Services
         public BackupProtectionStatus.Report GetProtectionStatus()
         {
             var entries = new List<BackupFileStore.BackupListEntry>();
-            try { entries.AddRange(GetBackupEntries()); } catch { }
+            try { entries.AddRange(GetBackupEntries()); } catch (Exception ex) { App.LogException(ex, "BackupProtectionStatus.List"); }
             string? fullDestination =
                 SettingsManager.CurrentSettings?.FullBackupDestinationPath;
             if (!string.IsNullOrWhiteSpace(fullDestination)

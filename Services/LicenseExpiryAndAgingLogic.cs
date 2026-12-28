@@ -10,9 +10,6 @@
 // 19) أعمار مديونية الموردين (0-30/31-60/+60 من تاريخ الفاتورة)
 //     وأقدم عهدة مفتوحة بعمرها (FIFO) — بلا أي إدخال جديد:
 //     كلاهما مشتق من الفواتير/الدفعات وحركات الخزينة القائمة.
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using SimpleAccountingAppNew.Models;
 
 namespace SimpleAccountingAppNew.Services

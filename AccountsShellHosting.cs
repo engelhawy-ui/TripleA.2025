@@ -1,6 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -8,6 +5,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using SimpleAccountingAppNew.Controls;
 using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Views.Ui;
 
 namespace SimpleAccountingAppNew
 {
@@ -88,13 +86,11 @@ namespace SimpleAccountingAppNew
         public static void ShowArabicWarning(
             FrameworkElement element, string message, string title)
         {
+            // مالك null = بلا مالك تمامًا كما قبل النقل
+            // (فرعا WpfDialogService مطابقان للفرعين القائمين).
             Window? owner = Window.GetWindow(element);
-            if (owner != null)
-                MessageBox.Show(owner, message, title,
-                    MessageBoxButton.OK, MessageBoxImage.Warning);
-            else
-                MessageBox.Show(message, title,
-                    MessageBoxButton.OK, MessageBoxImage.Warning);
+            AppDialogs.Show(owner, message, title,
+                MessageBoxButton.OK, MessageBoxImage.Warning);
         }
 
         /// <summary>تمرير صف إلى العرض بعد تحميل الشبكة إن لزم.</summary>
@@ -318,5 +314,72 @@ namespace SimpleAccountingAppNew
                 saveSucceeded: false,
                 source.HasUnsavedChanges);
         }
+    }
+
+    /// <summary>
+    /// وجه الاستضافة المشترك حرفيًا لمحتويات W5 التسعة
+    /// (ثمانية UserControl وصفحة الخزينة Page، فلا قاعدة
+    /// واحدة تجمعهما): حالة الاستضافة وإخفاء chrome، وحدث
+    /// طلب المسار، وعلم التنظيف مرة واحدة، وحارس المغادرة —
+    /// كانت منسوخة بنفس النص في كل *.Shell.cs. كل محتوى
+    /// يفوّض إليه ويحتفظ ببواباته ومعاملاته وتحديثه وذيل
+    /// تنظيفه؛ السطح العام كما هو بلا تغيير دلالة، والإنشاء
+    /// كسول لأن FindName يحتاج InitializeComponent منجزًا.
+    /// </summary>
+    internal sealed class AccountsShellHostingBehavior
+    {
+        private readonly FrameworkElement _owner;
+        private readonly string[] _chromeNames;
+        private bool _isHostedInShell;
+
+        public AccountsShellHostingBehavior(
+            FrameworkElement owner, params string[] chromeNames)
+        {
+            _owner = owner;
+            _chromeNames = chromeNames;
+        }
+
+        /// <summary>طلب انتقال لمسار Shell (routeKey + معاملات).</summary>
+        public event EventHandler<HomeRouteRequest>? RouteRequested;
+
+        internal bool RequestRoute(
+            string routeKey,
+            IReadOnlyDictionary<string, string>? parameters = null) =>
+            AccountsShellHosting.TryRequestRoute(
+                RouteRequested, _owner, routeKey, parameters);
+
+        public bool IsHostedInShell
+        {
+            get => _isHostedInShell;
+            set
+            {
+                _isHostedInShell = value;
+                AccountsShellHosting.ApplyChrome(
+                    _owner, value, _chromeNames);
+            }
+        }
+
+        /// <summary>هل نُظّف المحتوى عند إزالته النهائية؟</summary>
+        public bool IsCleanedUp { get; private set; }
+
+        /// <summary>بدء التنظيف النهائي مرة واحدة بنفس
+        /// ترتيب النسخ القديمة؛ false إن كان قد تم.</summary>
+        public bool TryBeginCleanup()
+        {
+            if (IsCleanedUp)
+                return false;
+            IsCleanedUp = true;
+            RouteRequested = null;
+            return true;
+        }
+
+        /// <summary>إعادة إحياء نسخة أُعيد تفعيلها
+        /// (صفحة الخزينة وحدها).</summary>
+        public void ResetCleanedUp() => IsCleanedUp = false;
+
+        public Task<bool> ConfirmLeaveAsync(
+            IUnsavedChangesSource source) =>
+            AccountsShellHosting.ConfirmLeaveAsync(
+                _owner, IsHostedInShell, source);
     }
 }

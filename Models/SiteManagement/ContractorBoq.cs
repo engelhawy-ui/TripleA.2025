@@ -1,5 +1,3 @@
-using System;
-using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 
@@ -13,12 +11,21 @@ namespace SimpleAccountingAppNew.Models.SiteManagement
         public static readonly string[] All = { Active, ClosedFinal };
     }
 
-    /// <summary>مصدر سطر جدول الكميات.</summary>
+    /// <summary>
+    /// مصدر سطر جدول الكميات. القيم نصوص في عمود
+    /// SourceKind القائم (TEXT بحد 50) فلا Migration:
+    /// «حصر CAD» مصدر مخصص لبنود مقايسة الحصر المحفوظة
+    /// عبر CadBoqDraftLink، لا تُوسم «عقد/اتفاق أصلي»
+    /// كذبًا، وأثرها الكامل (مفتاح دفتر الأسعار والرسم
+    /// المضبوط) في PriceSource كما كان.
+    /// </summary>
     public static class BoqLineSources
     {
         public const string Contract = "عقد/اتفاق أصلي";
         public const string ChangeOrder = "أمر تغيير معتمد";
-        public static readonly string[] All = { Contract, ChangeOrder };
+        public const string Cad = "حصر CAD";
+        public static readonly string[] All =
+            { Contract, ChangeOrder, Cad };
     }
 
     /// <summary>حالات مستخلص أعمال بجدول كميات.</summary>
@@ -405,9 +412,11 @@ namespace SimpleAccountingAppNew.Models.SiteManagement
     /// فاتورة مستخلص مستقلة أو إشعارها الدائن — الالتزام
     /// المالي الواحد لاعتماد المستخلص، بجدول ونوع مستقلين
     /// عن فواتير الشراء فلا تلوث مشتريات/ضريبة/أعمار
-    /// مديونية، ولا تدخل تعريفات الأرصدة القائمة (لا تغيير
-    /// دلالة قائمة)؛ رصيدها في ملخص الاتفاق/المقاول من
-    /// خدمة البند. قيد فريد (مستخلص + نوع) يمنع الازدواج:
+    /// مديونية؛ وتدخل دفتر المورد بحركاتها الخاصة (إجمالي
+    /// قبل الاحتجاز ناقص خصومات المعتمد، دافع المكتب فقط —
+    /// FinancialSummaryService.CertificateLedgerMovements)
+    /// بجانب ملخص الاتفاق/المقاول التفصيلي من خدمة البند.
+    /// قيد فريد (مستخلص + نوع) يمنع الازدواج:
     /// اعتماد مكرر لا ينشئ فاتورة ثانية، وعكس مكرر لا
     /// ينشئ إشعارًا ثانيًا. السجل إلحاقي: لا تعديل ولا حذف.
     /// المبلغ موقّع: فاتورة بقيمة الفترة الإجمالية، وإشعار

@@ -1,0 +1,401 @@
+// تفكيك معماري فقط (partial/نقل نوع): الأسطر منقولة حرفيًا من SettingsPage.xaml.cs
+// بلا تغيير سلوك أو أرقام أو واجهة؛ التبني الوحيد AppDialogs
+// بدل نداء MessageBox المباشر (نفس النص والعنوان والزر والأيقونة).
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using Microsoft.Win32;
+using Microsoft.EntityFrameworkCore;
+using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Views;
+using SimpleAccountingAppNew.Views.Ui;
+
+namespace SimpleAccountingAppNew
+{
+    partial class SettingsPage
+    {
+        private void SelectWordFile_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button clickedButton) return;
+
+            string? wordProperty = clickedButton.Tag?.ToString();
+            if (string.IsNullOrEmpty(wordProperty)) return;
+
+            OpenFileDialog openFileDialog = new OpenFileDialog();
+            // تعبئة القوالب (OpenXml) تدعم .docx فقط — .doc القديمة لا تُقبل
+            openFileDialog.Filter = "Word Documents (*.docx)|*.docx|All files (*.*)|*.*";
+            openFileDialog.Title = "اختيار قالب وورد (.docx)";
+
+            if (openFileDialog.ShowDialog() == true)
+            {
+                string selectedFilePath = openFileDialog.FileName;
+                string? wordGuidance = TemplatePathRules.WrongPickGuidance(selectedFilePath, excelSlot: false);
+                if (wordGuidance != null)
+                {
+                    AppDialogs.Show(
+                        $"صيغة الملف غير مدعومة لهذه الخانة: «{Path.GetFileName(selectedFilePath)}»\n\n" +
+                        wordGuidance + "\n\n" +
+                        "لم يتم تغيير الإعداد الحالي.",
+                        "صيغة غير مدعومة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+                if (SettingsManager.CurrentSettings != null)
+                {
+                    var propertyInfo = typeof(AppSettings).GetProperty(wordProperty);
+                    if (propertyInfo != null && propertyInfo.CanWrite)
+                    {
+                        object? previousPath = propertyInfo.GetValue(
+                            SettingsManager.CurrentSettings);
+                        propertyInfo.SetValue(SettingsManager.CurrentSettings, selectedFilePath);
+                        // حفظ فوري — وفشله يرجع بالمسار السابق
+                        // ولا يعرض الجديد كأنه ثبت
+                        if (!TrySaveSettingsOrWarn())
+                        {
+                            propertyInfo.SetValue(
+                                SettingsManager.CurrentSettings, previousPath);
+                            return;
+                        }
+                        if (FindName(wordProperty + "TextBox") is TextBox targetBox)
+                            targetBox.Text = selectedFilePath; // دون إعادة تحميل الصفحة ومسح تعديلات غير محفوظة
+                    }
+                    else
+                    {
+                        AppDialogs.Show($"خطأ: لا يمكن الوصول إلى خاصية الإعدادات '{wordProperty}'.", "خطأ في الإعدادات", MessageBoxButton.OK, MessageBoxImage.Error);
+                    }
+                }
+            }
+        }
+
+        private static bool IsSupportedTemplateExtension(string? filePath, string requiredExtension) =>
+            TemplatePathRules.IsSupportedExtension(filePath, requiredExtension);
+
+        /// <summary>
+        /// زر «مسح» بجوار كل خانة قالب (إكسل 1-12 ووورد 1-3):
+        /// الحقول للقراءة فقط، فمسار بصيغة خاطئة دخل من نسخة أقدم
+        /// كان يحبس حفظ الإعدادات بلا مخرج. المسح يفرّغ المسار
+        /// فقط (الملف لا يُحذف) ويحفظ فورًا كاختيار ملف، دون إعادة
+        /// تحميل الصفحة أو مسّ تعديلات أخرى غير محفوظة.
+        /// </summary>
+        private void ClearTemplatePath_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button clickedButton) return;
+
+            string? templateProperty = clickedButton.Tag?.ToString();
+            if (SettingsManager.CurrentSettings == null) return;
+
+            var templatePropertyInfo = templateProperty != null
+                ? typeof(AppSettings).GetProperty(templateProperty)
+                : null;
+            object? previousTemplatePath = templatePropertyInfo?.GetValue(
+                SettingsManager.CurrentSettings);
+            if (!TemplatePathRules.TryClearTemplatePath(
+                    SettingsManager.CurrentSettings, templateProperty))
+            {
+                AppDialogs.Show($"خطأ: لا يمكن الوصول إلى خاصية الإعدادات '{templateProperty}'.", "خطأ في الإعدادات", MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
+            // حفظ فوري كاختيار الملف — وفشله يرجع بالمسار السابق
+            // ولا يفرّغ الخانة كأن المسح ثبت
+            if (!TrySaveSettingsOrWarn())
+            {
+                templatePropertyInfo?.SetValue(
+                    SettingsManager.CurrentSettings, previousTemplatePath);
+                return;
+            }
+            if (FindName(templateProperty + "TextBox") is TextBox targetBox)
+                targetBox.Text = string.Empty; // دون إعادة تحميل الصفحة ومسح تعديلات غير محفوظة
+        }
+
+        /// <summary>
+        /// يتحقق من مسارات القوالب المكتوبة يدويًا في حقول الإعدادات قبل الحفظ:
+        /// إكسل .xlsx فقط ووورد .docx فقط. يعيد false (مع رسالة) عند وجود مسار غير مدعوم.
+        /// </summary>
+        private bool ValidateTemplatePathsBeforeSave()
+        {
+            var invalid = new List<string>();
+
+            var excelBoxes = new[]
+            {
+                ExcelFile1PathTextBox, ExcelFile2PathTextBox, ExcelFile3PathTextBox, ExcelFile4PathTextBox,
+                ExcelFile5PathTextBox, ExcelFile6PathTextBox, ExcelFile7PathTextBox, ExcelFile8PathTextBox,
+                ExcelFile9PathTextBox, ExcelFile10PathTextBox, ExcelFile11PathTextBox, ExcelFile12PathTextBox
+            };
+            for (int i = 0; i < excelBoxes.Length; i++)
+            {
+                string path = excelBoxes[i].Text.Trim();
+                if (path.Length > 0 && !IsSupportedTemplateExtension(path, ".xlsx"))
+                    invalid.Add($"ملف إكسل {i + 1}: {path}");
+            }
+
+            var wordBoxes = new[] { WordFile1PathTextBox, WordFile2PathTextBox, WordFile3PathTextBox };
+            for (int i = 0; i < wordBoxes.Length; i++)
+            {
+                string path = wordBoxes[i].Text.Trim();
+                if (path.Length > 0 && !IsSupportedTemplateExtension(path, ".docx"))
+                    invalid.Add($"ملف وورد {i + 1}: {path}");
+            }
+
+            if (invalid.Count == 0) return true;
+
+            AppDialogs.Show(
+                "لم يتم حفظ الإعدادات لأن مسارات القوالب التالية بصيغة غير مدعومة:\n\n" +
+                string.Join("\n", invalid) +
+                "\n\nقوالب الإكسل يجب أن تكون .xlsx فقط (ليس .xls)، وقوالب الوورد .docx فقط (ليس .doc)، " +
+                "لأن الصيغ القديمة لا تُعبَّأ ببيانات العميل.\n" +
+                "حوّل كل ملف من داخل Excel/Word بحفظه بالصيغة الجديدة ثم اختره، " +
+                "أو امسح المسار بزر «مسح» بجوار الخانة نفسها (يمسح المسار فقط ولا يحذف الملف).\n" +
+                "وإن كان الملف وورد فمكانه خانات «مسار ملف وورد 1-3» أسفل «مسار ملف إكسل 12»، " +
+                "وإن كان إكسل فمكانه خانات «مسار ملف إكسل 1-12» أعلى خانات الوورد.",
+                "صيغة قالب غير مدعومة", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+
+        /// <summary>
+        /// تحقق أمان الدخول والجلسة قبل أي حفظ: أرقام ضمن حدودها.
+        /// يعيد false بعد رسالة عربية إن رُفض الحفظ كله.
+        /// </summary>
+        private bool ValidateSecuritySettingsBeforeSave(
+            out int maxAttempts, out int idleMinutes)
+        {
+            maxAttempts = 5;
+            idleMinutes = 0;
+
+            if (!int.TryParse(MaxLoginAttemptsTextBox.Text.Trim(), out maxAttempts) ||
+                maxAttempts < 0 || maxAttempts > LoginAttemptLimiter.MaxConfigurableAttempts)
+            {
+                AppDialogs.Show(
+                    $"حد محاولات الدخول يجب أن يكون رقمًا بين 0 (معطَّل) و{LoginAttemptLimiter.MaxConfigurableAttempts}.",
+                    "أمان الدخول والجلسة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MaxLoginAttemptsTextBox.Focus();
+                return false;
+            }
+            if (!int.TryParse(IdleLockMinutesTextBox.Text.Trim(), out idleMinutes) ||
+                idleMinutes < 0 || idleMinutes > 480)
+            {
+                AppDialogs.Show(
+                    "قفل الخمول يجب أن يكون رقم دقائق بين 0 (معطَّل) و480.",
+                    "أمان الدخول والجلسة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                IdleLockMinutesTextBox.Focus();
+                return false;
+            }
+
+            return true;
+        }
+
+        private void SaveSettingsButton_Click(object sender, RoutedEventArgs e)
+        {
+            SaveSettings();
+        }
+
+        // حفظ حارس المغادرة بمسار زر الحفظ نفسه؛ true فقط إن
+        // ثبتت الكتابة فعلًا.
+        private bool SaveSettings()
+        {
+            if (!PermissionService.RequireOrWarn(AppPermission.ManageSettings,
+                    Window.GetWindow(this)))
+                return false;
+            if (SettingsManager.CurrentSettings == null) return false;
+            if (!ValidateTemplatePathsBeforeSave()) return false;
+            if (!ValidateSecuritySettingsBeforeSave(
+                    out int maxLoginAttempts, out int idleLockMinutes))
+                return false;
+            // إعدادا بندي 18 و19: أعداد صحيحة موجبة ضمن حد معقول
+            if (!int.TryParse(LicenseValidityMonthsTextBox.Text.Trim(), out int licenseMonths) ||
+                licenseMonths <= 0 ||
+                licenseMonths > SimpleAccountingAppNew.Services.LicenseExpiryLogic.MaxValidityMonths)
+            {
+                AppDialogs.Show("مدة صلاحية الرخصة يجب أن تكون عدد أشهر صحيحًا بين 1 و120 (الافتراضي الموثق 12).",
+                    "إعداد غير صحيح", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return false;
+            }
+            if (!int.TryParse(CustodyMaxAgeDaysTextBox.Text.Trim(), out int custodyDays) ||
+                custodyDays <= 0 || custodyDays > 365)
+            {
+                AppDialogs.Show("مدة تنبيه العهدة يجب أن تكون عدد أيام صحيحًا بين 1 و365 (الافتراضي 30).",
+                    "إعداد غير صحيح", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return false;
+            }
+
+            // خانة السماح بمسار مخصص: تبديلها مع مسار مخزن مخصص
+            // يبدّل القاعدة الحية نفسها عند إعادة التشغيل، فلا يُحفظ
+            // صامتًا. قارن المسار الحي الفعلي قبل التبديل بما سيصير
+            // بعده، وإن اختلفا فتأكيد صريح يسمي المسارين ويطلب
+            // إعادة التشغيل — قبل أي تعديل في الذاكرة أو حفظ كلمة سر.
+            // الرفض يرجع بالخانة لقيمتها ولا يُحفظ التبديل ولا الحفظ كله.
+            bool previousAllowCustomDatabasePath =
+                SettingsManager.CurrentSettings.AllowCustomDatabasePath;
+            bool requestedAllowCustomDatabasePath =
+                AllowCustomDatabasePathCheckBox.IsChecked ?? false;
+            string? liveDatabasePathAfterSwitch = null;
+            if (requestedAllowCustomDatabasePath != previousAllowCustomDatabasePath)
+            {
+                string liveDatabasePathBefore;
+                try
+                {
+                    liveDatabasePathBefore = DataMigration.GetDatabasePath();
+                }
+                catch (Exception ex)
+                {
+                    AppDialogs.Show(
+                        "تعذر تحديد مسار قاعدة البيانات الحي الحالي، " +
+                        "فلم يُحفظ تبديل خانة السماح ولا الإعدادات.\n\n" +
+                        ArabicError.Format("تحديد مسار قاعدة البيانات",
+                            ex.InnerException ?? ex),
+                        "مسار قاعدة البيانات", MessageBoxButton.OK, MessageBoxImage.Error);
+                    AllowCustomDatabasePathCheckBox.IsChecked =
+                        previousAllowCustomDatabasePath;
+                    return false;
+                }
+                string liveDatabasePathAfter =
+                    SettingsPageLogic.EffectiveLiveDatabasePath(
+                        requestedAllowCustomDatabasePath,
+                        SettingsManager.CurrentSettings.DatabasePath,
+                        DataMigration.DefaultDatabasePath);
+                if (!SettingsPageLogic.DatabasePathsEqual(
+                        liveDatabasePathBefore, liveDatabasePathAfter))
+                {
+                    bool switchConfirmed = SafeConfirm.Ask(
+                        Window.GetWindow(this),
+                        SettingsPageLogic.DatabasePathSwitchConfirmation(
+                            liveDatabasePathBefore, liveDatabasePathAfter),
+                        "تبديل مسار قاعدة البيانات الحي",
+                        yesText: "نعم، احفظ التبديل",
+                        noText: "لا، إلغاء الحفظ");
+                    if (!switchConfirmed)
+                    {
+                        AllowCustomDatabasePathCheckBox.IsChecked =
+                            previousAllowCustomDatabasePath;
+                        return false;
+                    }
+                    liveDatabasePathAfterSwitch = liveDatabasePathAfter;
+                }
+            }
+
+            SettingsManager.CurrentSettings.CompanyName = CompanyNameTextBox.Text;
+            SettingsManager.CurrentSettings.CompanyAddress = CompanyAddressTextBox.Text.Trim();
+            SettingsManager.CurrentSettings.CompanyPhone = CompanyPhoneTextBox.Text.Trim();
+            SettingsManager.CurrentSettings.CompanyEmail = CompanyEmailTextBox.Text.Trim();
+            SettingsManager.CurrentSettings.OfficeWhatsApp = OfficeWhatsAppTextBox.Text.Trim();
+            SettingsManager.CurrentSettings.OfficeWebsite = OfficeWebsiteTextBox.Text.Trim();
+            SettingsManager.CurrentSettings.ContractsPath = ContractsPathTextBox.Text;
+            SettingsManager.CurrentSettings.LicenseValidityMonths = licenseMonths;
+            SettingsManager.CurrentSettings.CustodyMaxAgeDays = custodyDays;
+            SettingsManager.CurrentSettings.ClientFilesSavePath = ClientFilesPathTextBox.Text;
+
+            SettingsManager.CurrentSettings.ExcelFile1Path = ExcelFile1PathTextBox.Text;
+            SettingsManager.CurrentSettings.ExcelFile2Path = ExcelFile2PathTextBox.Text;
+            SettingsManager.CurrentSettings.ExcelFile3Path = ExcelFile3PathTextBox.Text;
+            SettingsManager.CurrentSettings.ExcelFile4Path = ExcelFile4PathTextBox.Text;
+            SettingsManager.CurrentSettings.ExcelFile5Path = ExcelFile5PathTextBox.Text;
+            SettingsManager.CurrentSettings.ExcelFile6Path = ExcelFile6PathTextBox.Text;
+            SettingsManager.CurrentSettings.ExcelFile7Path = ExcelFile7PathTextBox.Text;
+            SettingsManager.CurrentSettings.ExcelFile8Path = ExcelFile8PathTextBox.Text;
+            SettingsManager.CurrentSettings.ExcelFile9Path = ExcelFile9PathTextBox.Text;
+            SettingsManager.CurrentSettings.ExcelFile10Path = ExcelFile10PathTextBox.Text;
+            SettingsManager.CurrentSettings.ExcelFile11Path = ExcelFile11PathTextBox.Text;
+            SettingsManager.CurrentSettings.ExcelFile12Path = ExcelFile12PathTextBox.Text;
+
+            SettingsManager.CurrentSettings.WordFile1Path = WordFile1PathTextBox.Text;
+            SettingsManager.CurrentSettings.WordFile2Path = WordFile2PathTextBox.Text;
+            SettingsManager.CurrentSettings.WordFile3Path = WordFile3PathTextBox.Text;
+
+            SettingsManager.CurrentSettings.AllowCustomDatabasePath = requestedAllowCustomDatabasePath;
+            SettingsManager.CurrentSettings.MaxFailedLoginAttempts = maxLoginAttempts;
+            SettingsManager.CurrentSettings.IdleSessionLockMinutes = idleLockMinutes;
+
+            // نجاح الحفظ يُبنى على ثبوت الكتابة: SaveSettings
+            // القديمة تبتلع الفشل فكانت رسالة النجاح تظهر ولو لم
+            // يُكتب شيء. عند الفشل لا رسالة نجاح، وتبديل خانة
+            // المسار يرجع في الذاكرة والواجهة حتى لا يثبت صامتًا
+            // في أول حفظ لاحق ناجح.
+            if (!SettingsManager.TrySaveSettings(out string? saveError))
+            {
+                SettingsManager.CurrentSettings.AllowCustomDatabasePath =
+                    previousAllowCustomDatabasePath;
+                AllowCustomDatabasePathCheckBox.IsChecked =
+                    previousAllowCustomDatabasePath;
+                AppDialogs.Show(
+                    "لم تُحفظ الإعدادات: " + saveError,
+                    "خطأ في حفظ الإعدادات", MessageBoxButton.OK, MessageBoxImage.Error);
+                return false;
+            }
+            ResetTrackedDirty();
+            AppDialogs.Show(
+                "تم حفظ الإعدادات بنجاح." +
+                (liveDatabasePathAfterSwitch != null
+                    ? "\n\nأعد تشغيل البرنامج لتطبيق تبديل مسار قاعدة " +
+                      "البيانات الحي إلى:\n" + liveDatabasePathAfterSwitch
+                    : string.Empty),
+                "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+            return true;
+        }
+
+        // فرعية الإعدادات وجهة رئيسية: طلب مسار مستضاف،
+        // وإطار الإعدادات للفرعيات الداخلية.
+
+        private void OpenSubPage(Page subPage)
+        {
+            // تبديل فرعية متسخة لا يفقد تعديلها صامتًا.
+            if (_currentSubPage is
+                    SimpleAccountingAppNew.Services.IUnsavedChangesSource current
+                && current.HasUnsavedChanges
+                && !SafeConfirm.Ask(
+                    Window.GetWindow(this),
+                    "توجد تغييرات غير محفوظة في الصفحة الفرعية الحالية. تجاهلها وفتح الصفحة المطلوبة؟",
+                    "تغييرات غير محفوظة",
+                    yesText: "نعم، تجاهل", noText: "لا، البقاء"))
+                return;
+            CleanupCurrentSubPage();
+            _currentSubPage = subPage;
+            WireSubPage(subPage);
+            SettingsTitleTextBlock.Visibility = Visibility.Collapsed;
+            SettingsScrollViewer.Visibility = Visibility.Collapsed;
+            SettingsActionButtonsPanel.Visibility = Visibility.Collapsed;
+            SettingsFrame.Visibility = Visibility.Visible;
+            SettingsFrame.Navigate(subPage);
+            BackToSettingsButton.Visibility = Visibility.Visible;
+        }
+
+        // طلبات الفرعية داخل إطار الإعدادات تُمرَّر للأعلى حتى
+        // لا تضيع إن كانت الإعدادات نفسها مستضافة؛ وطلب مسار
+        // الإعدادات نفسه رجوعٌ يغلق الفرعية داخل الإطار بدل
+        // تنقل Shell إلى الوجهة الحالية (AlreadyThere صامت).
+        private void WireSubPage(Page subPage)
+        {
+            switch (subPage)
+            {
+                case ManageEngineersPage engineers:
+                    engineers.IsShellHosted = IsShellHosted;
+                    engineers.RouteRequested += OnSubPageRouteRequested;
+                    engineers.CloseRequested += (_, _) =>
+                        BackToSettingsButton_Click(this, new RoutedEventArgs());
+                    break;
+                case ManageLicenseCostsPage licenseCosts:
+                    licenseCosts.IsShellHosted = IsShellHosted;
+                    licenseCosts.RouteRequested += OnSubPageRouteRequested;
+                    licenseCosts.CloseRequested += (_, _) =>
+                        BackToSettingsButton_Click(this, new RoutedEventArgs());
+                    break;
+                case MaterialPricesPage materialPrices:
+                    materialPrices.IsShellHosted = IsShellHosted;
+                    materialPrices.RouteRequested += OnSubPageRouteRequested;
+                    materialPrices.CloseRequested += (_, _) =>
+                        BackToSettingsButton_Click(this, new RoutedEventArgs());
+                    break;
+                case ManageClientModelsPage clientModels:
+                    clientModels.IsShellHosted = IsShellHosted;
+                    clientModels.RouteRequested += OnSubPageRouteRequested;
+                    clientModels.CloseRequested += (_, _) =>
+                        BackToSettingsButton_Click(this, new RoutedEventArgs());
+                    break;
+                case ManageTemplatePlaceholdersPage placeholders:
+                    placeholders.IsShellHosted = IsShellHosted;
+                    placeholders.RouteRequested += OnSubPageRouteRequested;
+                    placeholders.CloseRequested += (_, _) =>
+                        BackToSettingsButton_Click(this, new RoutedEventArgs());
+                    break;
+            }
+        }
+    }
+}

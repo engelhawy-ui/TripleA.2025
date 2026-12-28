@@ -1,14 +1,10 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Views.Ui;
 
 namespace SimpleAccountingAppNew
 {
@@ -128,6 +124,35 @@ namespace SimpleAccountingAppNew
 
         private void ApplySnapshot(HomeDashboardSnapshot snapshot)
         {
+            // خطة 4 مهمة 38: أنشطة اليوم (نواة + تدقيق مدموجة)
+            // في سطر الملخص نفسه بلا كسر ميزانية الارتفاع؛
+            // أحدث الأسطر في التلميح، والعدد الكلي ظاهر.
+            // نواة اليوم الواحدة (مهام/إشعارات/أنشطة) في
+            // سطر الملخص نفسه بلا كسر ميزانية الارتفاع؛
+            // أحدث البنود مرتبة في التلميح.
+            int kernelTasks = snapshot.KernelToday.Count(k =>
+                k.Kind == SimpleAccountingAppNew.Services.Plan4
+                    .Activities.RecordKernelKind.Task);
+            int kernelNotifications = snapshot.KernelToday.Count(k =>
+                k.Kind == SimpleAccountingAppNew.Services.Plan4
+                    .Activities.RecordKernelKind.Notification);
+            var summaryParts = new List<string>();
+            if (kernelTasks > 0)
+                summaryParts.Add($"مهام مستحقة: {kernelTasks}");
+            if (kernelNotifications > 0)
+                summaryParts.Add($"إشعارات مفتوحة: {kernelNotifications}");
+            if (snapshot.ActivitiesTodayTotal > 0)
+                summaryParts.Add(
+                    $"أنشطة اليوم: {snapshot.ActivitiesTodayTotal}");
+            TodaySummaryText.Text = summaryParts.Count == 0
+                ? "إليك ملخص اليوم في المكتب."
+                : "إليك ملخص اليوم في المكتب. "
+                    + string.Join("، ", summaryParts) + ".";
+            TodaySummaryText.ToolTip = snapshot.KernelToday.Count == 0
+                ? null
+                : string.Join("\n", snapshot.KernelToday
+                    .Take(8)
+                    .Select(k => k.KindText + ": " + k.Title));
             KpiGrid.Children.Clear();
             foreach (var kpi in snapshot.Kpis)
                 KpiGrid.Children.Add(BuildKpiButton(kpi));
@@ -158,8 +183,7 @@ namespace SimpleAccountingAppNew
                     Content = viewAll.Label,
                     Background = Brushes.Transparent,
                     BorderThickness = new Thickness(0),
-                    Foreground = new SolidColorBrush(
-                        Color.FromRgb(0x0B, 0x5E, 0xD7)),
+                    Foreground = ThemeService.Brush("UiPrimaryTextBrush"),
                     FontSize = 13.5,
                     Cursor = System.Windows.Input.Cursors.Hand,
                     Margin = new Thickness(14, 0, 0, 0),
@@ -184,9 +208,8 @@ namespace SimpleAccountingAppNew
                 Text = text,
                 FontSize = 13,
                 FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal,
-                Foreground = new SolidColorBrush(bold
-                    ? Color.FromRgb(0x0B, 0x2A, 0x5B)
-                    : Color.FromRgb(0x33, 0x47, 0x5B)),
+                Foreground = ThemeService.Brush(bold
+                    ? "UiTextBrush" : "UiTextSecondaryBrush"),
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(0, 0, 10, 0)
@@ -199,7 +222,7 @@ namespace SimpleAccountingAppNew
             };
             titlePanel.Children.Add(new Border
             {
-                Background = new SolidColorBrush(Color.FromRgb(0xE3, 0xED, 0xFB)),
+                Background = SimpleAccountingAppNew.Services.ThemeService.Brush("UiInfoSoftBrush"),
                 CornerRadius = new CornerRadius(8),
                 Padding = new Thickness(7, 1, 7, 1),
                 Margin = new Thickness(10, 0, 0, 0),
@@ -209,8 +232,7 @@ namespace SimpleAccountingAppNew
                     Text = row.Kind == HomeWorkKind.SiteProject
                         ? "مشروع" : "ترخيص",
                     FontSize = 10.5,
-                    Foreground = new SolidColorBrush(
-                        Color.FromRgb(0x0B, 0x5E, 0xD7))
+                    Foreground = ThemeService.Brush("UiPrimaryTextBrush")
                 }
             });
             titlePanel.Children.Add(Cell(row.Title, bold: true));
@@ -227,10 +249,8 @@ namespace SimpleAccountingAppNew
                     Minimum = 0, Maximum = 100,
                     Value = (double)row.ProgressPercentage.Value,
                     Width = 58, Height = 7,
-                    Foreground = new SolidColorBrush(
-                        Color.FromRgb(0x0B, 0x5E, 0xD7)),
-                    Background = new SolidColorBrush(
-                        Color.FromRgb(0xE6, 0xED, 0xF5)),
+                    Foreground = ThemeService.Brush("UiPrimaryBrush"),
+                    Background = ThemeService.Brush("UiMutedBackgroundBrush"),
                     BorderThickness = new Thickness(0),
                     Margin = new Thickness(8, 0, 0, 0),
                     VerticalAlignment = VerticalAlignment.Center
@@ -278,18 +298,17 @@ namespace SimpleAccountingAppNew
 
         private Button BuildKpiButton(HomeKpi kpi)
         {
-            var (glyph, color) = kpi.Key switch
+            var (glyph, colorToken) = kpi.Key switch
             {
-                "treasury" => ("👛", "#0B5ED7"),
-                "receivables" => ("👥", "#0E9F8A"),
-                "due-payments" => ("🗓️", "#2B4BD8"),
-                _ => ("📋", "#7B2CBF")
+                "treasury" => ("👛", "UiPrimaryBrush"),
+                "receivables" => ("👥", "UiTealBrush"),
+                "due-payments" => ("🗓️", "UiHeaderBrush"),
+                _ => ("📋", "UiPurpleBrush")
             };
             var icon = new Border
             {
                 Width = 38, Height = 38, CornerRadius = new CornerRadius(19),
-                Background = new SolidColorBrush(
-                    (Color)ColorConverter.ConvertFromString(color)),
+                Background = ThemeService.Brush(colorToken),
                 Margin = new Thickness(10, 0, 0, 0),
                 VerticalAlignment = VerticalAlignment.Center,
                 Child = new TextBlock
@@ -303,12 +322,12 @@ namespace SimpleAccountingAppNew
             texts.Children.Add(new TextBlock
             {
                 Text = kpi.Title, FontSize = 12.5,
-                Foreground = new SolidColorBrush(Color.FromRgb(0x5B, 0x6B, 0x7A))
+                Foreground = SimpleAccountingAppNew.Services.ThemeService.Brush("UiTextSecondaryBrush")
             });
             texts.Children.Add(new TextBlock
             {
                 Text = kpi.ValueText, FontSize = 20, FontWeight = FontWeights.Bold,
-                Foreground = new SolidColorBrush(Color.FromRgb(0x0B, 0x2A, 0x5B)),
+                Foreground = SimpleAccountingAppNew.Services.ThemeService.Brush("UiPrimaryTextBrush"),
                 Margin = new Thickness(0, 2, 0, 0),
                 TextTrimming = TextTrimming.CharacterEllipsis
             });
@@ -317,7 +336,7 @@ namespace SimpleAccountingAppNew
                 // سطر واحد دائمًا: الالتفاف كان يكسر ميزانية
                 // الارتفاع؛ النص الكامل في تلميح الزر.
                 Text = kpi.SupportText, FontSize = 11.5,
-                Foreground = new SolidColorBrush(Color.FromRgb(0x5B, 0x6B, 0x7A)),
+                Foreground = SimpleAccountingAppNew.Services.ThemeService.Brush("UiTextSecondaryBrush"),
                 Margin = new Thickness(0, 2, 0, 0),
                 TextTrimming = TextTrimming.CharacterEllipsis
             });
@@ -351,7 +370,7 @@ namespace SimpleAccountingAppNew
             var icon = new Border
             {
                 Width = 30, Height = 30, CornerRadius = new CornerRadius(15),
-                Background = new SolidColorBrush(Color.FromRgb(0xFD, 0xF0, 0xD5)),
+                Background = SimpleAccountingAppNew.Services.ThemeService.Brush("UiWarningSoftBrush"),
                 Margin = new Thickness(10, 0, 0, 0),
                 VerticalAlignment = VerticalAlignment.Center,
                 Child = new TextBlock
@@ -365,14 +384,14 @@ namespace SimpleAccountingAppNew
             texts.Children.Add(new TextBlock
             {
                 Text = item.Title, FontSize = 14, FontWeight = FontWeights.SemiBold,
-                Foreground = new SolidColorBrush(Color.FromRgb(0x0B, 0x2A, 0x5B)),
+                Foreground = SimpleAccountingAppNew.Services.ThemeService.Brush("UiPrimaryTextBrush"),
                 TextTrimming = TextTrimming.CharacterEllipsis
             });
             texts.Children.Add(new TextBlock
             {
                 // سطر واحد + تلميح كامل (ميزانية الارتفاع).
                 Text = item.Detail, FontSize = 12,
-                Foreground = new SolidColorBrush(Color.FromRgb(0x5B, 0x6B, 0x7A)),
+                Foreground = SimpleAccountingAppNew.Services.ThemeService.Brush("UiTextSecondaryBrush"),
                 Margin = new Thickness(0, 2, 0, 0),
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 ToolTip = item.Title + " — " + item.Detail
@@ -400,7 +419,7 @@ namespace SimpleAccountingAppNew
             {
                 Height = HomeLayoutBudget.AttentionRowHeight,
                 Padding = new Thickness(16, 5, 16, 5),
-                BorderBrush = new SolidColorBrush(Color.FromRgb(0xE6, 0xED, 0xF5)),
+                BorderBrush = SimpleAccountingAppNew.Services.ThemeService.Brush("UiBorderBrush"),
                 BorderThickness = new Thickness(0, 0, 0, 1),
                 Child = grid
             };
@@ -418,7 +437,7 @@ namespace SimpleAccountingAppNew
                 content.Children.Add(new Border
                 {
                     Width = 34, Height = 34, CornerRadius = new CornerRadius(17),
-                    Background = new SolidColorBrush(Color.FromRgb(0xE3, 0xED, 0xFB)),
+                    Background = SimpleAccountingAppNew.Services.ThemeService.Brush("UiInfoSoftBrush"),
                     HorizontalAlignment = HorizontalAlignment.Center,
                     Child = new TextBlock
                     {
@@ -431,7 +450,7 @@ namespace SimpleAccountingAppNew
                 {
                     Text = action.Title, FontSize = 14,
                     FontWeight = FontWeights.SemiBold,
-                    Foreground = new SolidColorBrush(Color.FromRgb(0x0B, 0x2A, 0x5B)),
+                    Foreground = SimpleAccountingAppNew.Services.ThemeService.Brush("UiPrimaryTextBrush"),
                     HorizontalAlignment = HorizontalAlignment.Center,
                     Margin = new Thickness(0, 4, 0, 0)
                 });
@@ -497,7 +516,7 @@ namespace SimpleAccountingAppNew
                 && sender is CheckBox box)
             {
                 box.IsChecked = false;
-                MessageBox.Show(
+                AppDialogs.Show(
                     "الإجراءات المثبتة الظاهرة 4 كحد أقصى — ألغِ واحدًا أولًا.",
                     "تعديل التثبيت", MessageBoxButton.OK,
                     MessageBoxImage.Information);
@@ -522,7 +541,7 @@ namespace SimpleAccountingAppNew
             catch (Exception ex)
             {
                 RotatingLogService.WriteInfo("HomePinnedSave", ex.Message);
-                MessageBox.Show(
+                AppDialogs.Show(
                     "تعذر حفظ التثبيت على هذا الجهاز. جرّب مرة أخرى.",
                     "تعديل التثبيت", MessageBoxButton.OK,
                     MessageBoxImage.Warning);

@@ -1,6 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using SimpleAccountingAppNew.Models;
 
 namespace SimpleAccountingAppNew.Services
@@ -68,7 +65,7 @@ namespace SimpleAccountingAppNew.Services
             {
                 var issues = new List<string>();
                 decimal linesTotal = lines.Sum(
-                    l => Math.Round(l.Quantity * l.UnitPrice, 2));
+                    l => Math.Round(l.Quantity * l.UnitPrice, 2, MidpointRounding.AwayFromZero));
 
                 if (supersededIds.Contains(quote.Id))
                     issues.Add("إصدار سابق استُبدل بإصدار أحدث — للتاريخ فقط");
@@ -126,12 +123,13 @@ namespace SimpleAccountingAppNew.Services
                         + (quote.TaxBasis == SupplierQuoteTaxBases.Excluded
                             ? quote.TaxAmount!.Value
                             : 0m)
-                        - quote.DiscountAmount!.Value, 2);
+                        - quote.DiscountAmount!.Value, 2,
+                        MidpointRounding.AwayFromZero);
                 }
 
                 bool eligible = landed.HasValue && issues.Count == 0;
                 decimal? landedUnit = eligible && request.Quantity > 0
-                    ? Math.Round(landed!.Value / request.Quantity, 2)
+                    ? Math.Round(landed!.Value / request.Quantity, 2, MidpointRounding.AwayFromZero)
                     : null;
 
                 results.Add(new SupplierQuoteComparison(
@@ -165,7 +163,7 @@ namespace SimpleAccountingAppNew.Services
                     Rank = index + 1,
                     DifferenceFromBest = diff,
                     DifferencePercentFromBest = best.Value > 0
-                        ? Math.Round(diff / best.Value * 100m, 2)
+                        ? Math.Round(diff / best.Value * 100m, 2, MidpointRounding.AwayFromZero)
                         : null,
                     IsFastestDelivery = hasFastest
                         && r.Quote.DeliveryDays.HasValue

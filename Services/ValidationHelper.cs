@@ -1,6 +1,4 @@
-using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
-using System.Linq;
 
 namespace SimpleAccountingAppNew.Services
 {
@@ -36,30 +34,12 @@ namespace SimpleAccountingAppNew.Services
         /// </summary>
         /// <param name="entity">The entity to validate</param>
         /// <exception cref="ValidationException">Thrown when validation fails</exception>
-        public static void ValidateOrThrow(object entity)
-        {
-            var errors = ValidateEntity(entity);
-            if (errors.Any())
-            {
-                throw new ValidationException(string.Join("\n", errors));
-            }
-        }
-
-        /// <summary>
+         /// <summary>
         /// Validates an entity and returns a user-friendly error message
         /// </summary>
         /// <param name="entity">The entity to validate</param>
         /// <returns>Error message string, null if valid</returns>
-        public static string? GetValidationErrorMessage(object entity)
-        {
-            var errors = ValidateEntity(entity);
-            if (errors.Any())
-            {
-                return string.Join("\n", errors);
-            }
-            return null;
-        }
-    }
+     }
 
     /// <summary>
     /// Custom exception for validation errors

@@ -62,7 +62,7 @@ namespace SimpleAccountingAppNew.Tests
             while (dir != null)
             {
                 var candidate = Path.Combine(dir.FullName, "Migrations",
-                    "20250813085150_InitialCreate.cs");
+                    "20261214190000_AddClientProjectReportFields.Designer.cs");
                 if (File.Exists(candidate))
                 {
                     var text = File.ReadAllText(candidate);

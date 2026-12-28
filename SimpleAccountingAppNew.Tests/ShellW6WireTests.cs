@@ -14,6 +14,58 @@ namespace SimpleAccountingAppNew.Tests
     /// </summary>
     public class ShellW6WireTests
     {
+
+        // صنف مفكك إلى partials مرقمة (موجة الشاشات الكبيرة
+        // 2026-12-26/27): مصدره مجموع أجزائه بترتيبها، النواة
+        // أولًا ثم الأجزاء المرقمة وبقية partials، لا ملف واحد
+        // بعينه. ملف بلا أجزاء مرقمة يُقرأ كما هو حرفيًا.
+        private static string ReadPartialAware(
+            string root, params string[] parts)
+        {
+            string path = Path.Combine(
+                new[] { root }.Concat(parts).ToArray());
+            string name = Path.GetFileName(path);
+            string? baseName =
+                name.EndsWith(".xaml.cs", StringComparison.Ordinal)
+                    ? name[..^".xaml.cs".Length]
+                : name.EndsWith(".cs", StringComparison.Ordinal)
+                    && !name[..^3].Contains('.')
+                    ? name[..^3]
+                    : null;
+            if (baseName == null)
+                return File.ReadAllText(path).Replace("\r\n", "\n");
+            string? dirName = Path.GetDirectoryName(path);
+            string dir = string.IsNullOrEmpty(dirName)
+                ? "." : dirName;
+            if (!Directory.Exists(dir))
+                return File.ReadAllText(path).Replace("\r\n", "\n");
+            string[] siblings = Directory.GetFiles(
+                dir, baseName + ".*.cs");
+            bool split = siblings.Any(f =>
+            {
+                string rest = Path.GetFileName(f)
+                    [(baseName.Length + 1)..];
+                return rest.Length > 2
+                    && char.IsDigit(rest[0])
+                    && char.IsDigit(rest[1]);
+            });
+            if (!split)
+                return File.ReadAllText(path).Replace("\r\n", "\n");
+            string fullPath = Path.GetFullPath(path);
+            return string.Concat(siblings
+                .Concat(File.Exists(path)
+                    ? new[] { path }
+                    : Array.Empty<string>())
+                .GroupBy(f => Path.GetFullPath(f),
+                    StringComparer.OrdinalIgnoreCase)
+                .Select(g => g.First())
+                .OrderBy(f => string.Equals(
+                    Path.GetFullPath(f), fullPath,
+                    StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+                .ThenBy(f => f, StringComparer.Ordinal)
+                .Select(f => File.ReadAllText(f)
+                    .Replace("\r\n", "\n")));
+        }
         private static string RepoRoot()
         {
             var dir = new DirectoryInfo(AppContext.BaseDirectory);
@@ -27,8 +79,7 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         private static string Source(params string[] parts) =>
-            File.ReadAllText(Path.Combine(RepoRoot(), Path.Combine(parts)))
-                .Replace("\r\n", "\n");
+            ReadPartialAware(RepoRoot(), parts);
 
         private static string S(string relativePath) =>
             Source(relativePath.Split('/'));
@@ -66,17 +117,27 @@ namespace SimpleAccountingAppNew.Tests
         [InlineData("MaterialPricesPage")]
         public void Page_ImplementsLifecycleAndDirtySource(string screen)
         {
-            string hosting = S(screen + ".Hosting.cs");
+            // سطح الاستضافة موحّد في ShellHostedPage (كانت ملفات
+            // *.Hosting.cs السبعة نسخًا حرفية)؛ الشاشة ترثه وتبقى
+            // Page عبره، فعقدا دورة الحياة والاتساخ من القاعدة.
+            string hosting = S("Views/ShellHostedPage.cs");
             Assert.Contains(
-                $"public partial class {screen} : IShellPageLifecycle, IShellDirtySource",
+                "public abstract class ShellHostedPage : Page,",
+                hosting);
+            Assert.Contains("IShellPageLifecycle, IShellDirtySource",
                 hosting);
             Assert.Contains("RouteRequested", hosting);
             Assert.Contains("ConfirmLeaveAsync(Window? owner)", hosting);
             Assert.Contains("SaveUnsavedChangesAsync()", hosting);
             Assert.Contains("DiscardUnsavedChanges()", hosting);
+            Assert.False(File.Exists(Path.Combine(RepoRoot(),
+                screen + ".Hosting.cs")));
             string code = S(screen + ".xaml.cs");
+            Assert.Contains(
+                $"public partial class {screen} : ShellHostedPage",
+                code);
             Assert.Contains("ConfigureShellHosting(", code);
-            Assert.Contains("public bool HasUnsavedChanges", code);
+            Assert.Contains("public override bool HasUnsavedChanges", code);
             Assert.Contains("public void RefreshOnActivate()", code);
             // لا تصريف سياق مشترك عند Unloaded تحت الصفحة التالية
             Assert.DoesNotContain("Unloaded +=", code);
@@ -215,6 +276,11 @@ namespace SimpleAccountingAppNew.Tests
         public void RouteRequests_CenterAndInternalTransitions()
         {
             string center = S("Views/ReportsCenterWindow.xaml.cs");
+            // مهمة 37: مسارات الأسطح في كتالوج التبويبات،
+            // والمركز يبني تبويباته منه ويستضيف محتواها.
+            string catalog = S(
+                "Services/Plan4/Reports/ReportSurfaceCatalog.cs");
+            Assert.Contains("ReportSurfaceCatalog.VisibleFor", center);
             foreach (string route in new[]
                      {
                          "ShellRoutes.AdvancedReports",
@@ -230,7 +296,8 @@ namespace SimpleAccountingAppNew.Tests
                          "ShellRoutes.Home"
                      })
             {
-                Assert.Contains(route, center);
+                Assert.Contains(route,
+                    route == "ShellRoutes.Home" ? center : catalog);
             }
             Assert.DoesNotContain("new CashFlowForecastWindow()", center);
             Assert.DoesNotContain("new AuditTrailWindow()", center);

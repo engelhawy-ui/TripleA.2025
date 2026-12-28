@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Linq;
 using System.Xml.Linq;
@@ -14,6 +14,42 @@ namespace SimpleAccountingAppNew.Tests
     /// </summary>
     public class TrialFixes21603Tests
     {
+
+        // صنف مفكك إلى partials (موجة الشاشات الكبيرة 2026-12-26):
+        // مصدره مجموع أجزائه بترتيبها الأصلي، النواة أولًا،
+        // لا ملف واحد بعينه — كما ReadGeminiPartials قبلها
+        private static string ReadPartialAware(
+            string root, params string[] parts)
+        {
+            string path = Path.Combine(
+                new[] { root }.Concat(parts).ToArray());
+            string name = Path.GetFileName(path);
+            string? pattern = name switch
+            {
+                "AccountsContent.xaml.cs" => "AccountsContent*.cs",
+                "AIChatPage.xaml.cs" => "AIChatPage*.cs",
+                "PurchaseInvoicesContent.xaml.cs" =>
+                    "PurchaseInvoicesContent*.cs",
+                "BackupRestoreWindow.xaml.cs" =>
+                    "BackupRestoreWindow*.cs",
+                "App.xaml.cs" => "App.*.cs",
+                "AppDbContext.cs" => "AppDbContext*.cs",
+                "ExcelFilesPage.xaml.cs" => "ExcelFilesPage*.cs",
+                "OfficeAccountsContent.xaml.cs" =>
+                    "OfficeAccountsContent*.cs",
+                "ProfessionalContractsPage.xaml.cs" =>
+                    "ProfessionalContractsPage*.cs",
+                _ => null
+            };
+            if (pattern == null)
+                return File.ReadAllText(path).Replace("\r\n", "\n");
+            return string.Concat(Directory
+                .GetFiles(Path.GetDirectoryName(path)!, pattern)
+                .OrderBy(f => f == path ? 0 : 1)
+                .ThenBy(f => f, StringComparer.Ordinal)
+                .Select(f => File.ReadAllText(f)
+                    .Replace("\r\n", "\n")));
+        }
         private static string RepoRoot()
         {
             var dir = new DirectoryInfo(AppContext.BaseDirectory);
@@ -26,7 +62,7 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         private static string Read(params string[] parts) =>
-            File.ReadAllText(Path.Combine(new[] { RepoRoot() }.Concat(parts).ToArray())).Replace("\r\n", "\n");
+            ReadPartialAware(RepoRoot(), parts);
 
         [Fact]
         public void NoComboBox_CombinesDisplayMemberPathWithItemTemplate()
@@ -123,8 +159,9 @@ namespace SimpleAccountingAppNew.Tests
         [InlineData("SettingsPage.xaml")]
         [InlineData("TreasuryHistoryContent.xaml")]
         [InlineData("Views", "CustomReportWindowContent.xaml")]
-        [InlineData("LicenseContractForm.xaml")]
-        [InlineData("SupervisionContractForm.xaml")]
+        // زر رئيسية العقدين في قسمهما المشترك الواحد
+        [InlineData("Views", "ContractSections",
+            "ContractNotesButtonsSection.xaml")]
         public void NavButtons_NotAlignedLeft(params string[] parts)
         {
             // لا الزر ولا أي سلف له محاذى لليسار

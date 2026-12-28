@@ -4,7 +4,7 @@
         Title="إضافة يومية جديدة" Height="600" Width="700"
         WindowStartupLocation="CenterScreen"
         FlowDirection="RightToLeft"
-        Background="#F5F6FA">
+        Background="{DynamicResource UiContentBackgroundBrush}">
 
     <Grid Margin="20">
         <Grid.RowDefinitions>
@@ -14,47 +14,47 @@
 
         <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto">
             <StackPanel>
-                <TextBlock Text="التاريخ *" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,0,0,5"/>
-                <DatePicker x:Name="LogDatePicker" Height="35" FontSize="14" BorderBrush="#BDC3C7"/>
+                <TextBlock Text="التاريخ *" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}" Margin="0,0,0,5"/>
+                <DatePicker x:Name="LogDatePicker" Height="35" FontSize="14" BorderBrush="{DynamicResource UiBorderStrongBrush}"/>
 
-                <TextBlock Text="المرحلة المرتبطة" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,5"/>
-                <ComboBox x:Name="StageComboBox" Height="35" FontSize="14" BorderBrush="#BDC3C7" Style="{StaticResource ComboBoxStyle}"/>
+                <TextBlock Text="المرحلة المرتبطة" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}" Margin="0,15,0,5"/>
+                <ComboBox x:Name="StageComboBox" Height="35" FontSize="14" BorderBrush="{DynamicResource UiBorderStrongBrush}" Style="{StaticResource ComboBoxStyle}"/>
 
                 <!-- اليومية الصوتية (بند 12): استيراد تسجيل، تفريغ
                      محلي مقفل ببوابة التسجيلات الحقيقية، ومراجعة
                      نص قبل الحفظ. الصوت لا يغادر الجهاز. -->
-                <Border Background="White" CornerRadius="8" Padding="12" Margin="0,15,0,0">
+                <Border Background="{DynamicResource UiSurfaceBrush}" CornerRadius="8" Padding="12" Margin="0,15,0,0">
                     <StackPanel>
-                        <TextBlock Text="يومية صوتية (اختياري)" FontSize="14" FontWeight="Bold" Foreground="#2C3E50"/>
+                        <TextBlock Text="يومية صوتية (اختياري)" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}"/>
                         <TextBlock Text="سجّل بترتيب ثابت: أعمال منجزة، عمالة وساعات، معدات، توريدات، تأخيرات وأسبابها، سلامة — وانطق الوحدات دائمًا. أعلم الحاضرين بالتسجيل."
-                                   FontSize="12" Foreground="#5D6D7E" TextWrapping="Wrap" Margin="0,4,0,8"/>
+                                   FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}" TextWrapping="Wrap" Margin="0,4,0,8"/>
                         <WrapPanel>
                             <Button x:Name="ImportAudioButton" Content="استيراد تسجيل صوتي" Width="170" Height="34" Margin="0,0,8,6"
-                                    Background="#2471A3" Foreground="White" FontWeight="Bold" Click="ImportAudioButton_Click"/>
+                                    Background="{DynamicResource UiPrimaryHoverBrush}" Foreground="{DynamicResource UiOnColorBrush}" FontWeight="Bold" Click="ImportAudioButton_Click"/>
                             <Button x:Name="TranscribeButton" Content="فرّغ محليًا" Width="130" Height="34" Margin="0,0,8,6"
-                                    Background="#5D6D7E" Foreground="White" FontWeight="Bold" Click="TranscribeButton_Click"/>
-                            <TextBlock x:Name="AudioFileLabel" VerticalAlignment="Center" FontSize="12" Foreground="#2C3E50"/>
+                                    Background="{DynamicResource UiNeutralButtonBrush}" Foreground="{DynamicResource UiOnColorBrush}" FontWeight="Bold" Click="TranscribeButton_Click"/>
+                            <TextBlock x:Name="AudioFileLabel" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource UiTextBrush}"/>
                         </WrapPanel>
-                        <TextBlock x:Name="GateStatusLabel" FontSize="12" Foreground="#B7950B" TextWrapping="Wrap" Margin="0,2,0,6"/>
-                        <TextBlock Text="النص المفرّغ الخام (لا يظهر للعميل)" FontSize="12" FontWeight="Bold" Foreground="#2C3E50"/>
+                        <TextBlock x:Name="GateStatusLabel" FontSize="12" Foreground="{DynamicResource UiWarningTextBrush}" TextWrapping="Wrap" Margin="0,2,0,6"/>
+                        <TextBlock Text="النص المفرّغ الخام (لا يظهر للعميل)" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}"/>
                         <TextBox x:Name="RawTranscriptTextBox" Height="70" Padding="8" FontSize="13"
-                                 TextWrapping="Wrap" AcceptsReturn="True" IsReadOnly="True" BorderBrush="#BDC3C7"/>
-                        <TextBlock x:Name="TranscriptNumbersLabel" FontSize="12" Foreground="#C0392B" TextWrapping="Wrap" Margin="0,4,0,6"/>
-                        <TextBlock Text="النص المراجع (صحّح الأرقام والأسماء هنا)" FontSize="12" FontWeight="Bold" Foreground="#2C3E50"/>
+                                 TextWrapping="Wrap" AcceptsReturn="True" IsReadOnly="True" BorderBrush="{DynamicResource UiBorderStrongBrush}"/>
+                        <TextBlock x:Name="TranscriptNumbersLabel" FontSize="12" Foreground="{DynamicResource UiDangerTextBrush}" TextWrapping="Wrap" Margin="0,4,0,6"/>
+                        <TextBlock Text="النص المراجع (صحّح الأرقام والأسماء هنا)" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}"/>
                         <TextBox x:Name="ReviewedTranscriptTextBox" Height="70" Padding="8" FontSize="13"
-                                 TextWrapping="Wrap" AcceptsReturn="True" BorderBrush="#BDC3C7"/>
+                                 TextWrapping="Wrap" AcceptsReturn="True" BorderBrush="{DynamicResource UiBorderStrongBrush}"/>
                         <CheckBox x:Name="ReviewConfirmedCheckBox" Margin="0,8,0,0"
                                   Content="راجعت النص المفرّغ مقابل التسجيل وصحّحت أرقامه وأسماءه"/>
                     </StackPanel>
                 </Border>
 
-                <TextBlock Text="الأعمال المنفذة" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,5"/>
+                <TextBlock Text="الأعمال المنفذة" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}" Margin="0,15,0,5"/>
                 <TextBox x:Name="WorksCompletedTextBox" Height="60" Padding="10" FontSize="14"
-                         TextWrapping="Wrap" AcceptsReturn="True" BorderBrush="#BDC3C7"/>
+                         TextWrapping="Wrap" AcceptsReturn="True" BorderBrush="{DynamicResource UiBorderStrongBrush}"/>
 
-                <TextBlock Text="الأعمال الجاري تنفيذها" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,5"/>
+                <TextBlock Text="الأعمال الجاري تنفيذها" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}" Margin="0,15,0,5"/>
                 <TextBox x:Name="WorksInProgressTextBox" Height="60" Padding="10" FontSize="14"
-                         TextWrapping="Wrap" AcceptsReturn="True" BorderBrush="#BDC3C7"/>
+                         TextWrapping="Wrap" AcceptsReturn="True" BorderBrush="{DynamicResource UiBorderStrongBrush}"/>
 
                 <Grid Margin="0,15,0,0">
                     <Grid.ColumnDefinitions>
@@ -63,39 +63,39 @@
                     </Grid.ColumnDefinitions>
 
                     <StackPanel Grid.Column="0">
-                        <TextBlock Text="العمالة/الفرق" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,0,0,5"/>
-                        <TextBox x:Name="LaborTextBox" Height="35" Padding="10" FontSize="14" BorderBrush="#BDC3C7"/>
+                        <TextBlock Text="العمالة/الفرق" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}" Margin="0,0,0,5"/>
+                        <TextBox x:Name="LaborTextBox" Height="35" Padding="10" FontSize="14" BorderBrush="{DynamicResource UiBorderStrongBrush}"/>
                     </StackPanel>
 
                     <StackPanel Grid.Column="1" Margin="20,0,0,0">
-                        <TextBlock Text="المعدات" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,0,0,5"/>
-                        <TextBox x:Name="EquipmentTextBox" Height="35" Padding="10" FontSize="14" BorderBrush="#BDC3C7"/>
+                        <TextBlock Text="المعدات" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}" Margin="0,0,0,5"/>
+                        <TextBox x:Name="EquipmentTextBox" Height="35" Padding="10" FontSize="14" BorderBrush="{DynamicResource UiBorderStrongBrush}"/>
                     </StackPanel>
                 </Grid>
 
-                <TextBlock Text="الخامات والتوريدات" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,5"/>
-                <TextBox x:Name="MaterialsTextBox" Height="35" Padding="10" FontSize="14" BorderBrush="#BDC3C7"/>
+                <TextBlock Text="الخامات والتوريدات" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}" Margin="0,15,0,5"/>
+                <TextBox x:Name="MaterialsTextBox" Height="35" Padding="10" FontSize="14" BorderBrush="{DynamicResource UiBorderStrongBrush}"/>
 
-                <TextBlock Text="المشكلات والعوائق" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,5"/>
+                <TextBlock Text="المشكلات والعوائق" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}" Margin="0,15,0,5"/>
                 <TextBox x:Name="ProblemsTextBox" Height="60" Padding="10" FontSize="14"
-                         TextWrapping="Wrap" AcceptsReturn="True" BorderBrush="#BDC3C7"/>
+                         TextWrapping="Wrap" AcceptsReturn="True" BorderBrush="{DynamicResource UiBorderStrongBrush}"/>
 
-                <TextBlock Text="الملاحظات الفنية" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,5"/>
+                <TextBlock Text="الملاحظات الفنية" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}" Margin="0,15,0,5"/>
                 <TextBox x:Name="TechnicalNotesTextBox" Height="60" Padding="10" FontSize="14"
-                         TextWrapping="Wrap" AcceptsReturn="True" BorderBrush="#BDC3C7"/>
+                         TextWrapping="Wrap" AcceptsReturn="True" BorderBrush="{DynamicResource UiBorderStrongBrush}"/>
 
-                <TextBlock Text="الإجراءات المطلوبة" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,5"/>
+                <TextBlock Text="الإجراءات المطلوبة" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}" Margin="0,15,0,5"/>
                 <TextBox x:Name="RequiredActionsTextBox" Height="60" Padding="10" FontSize="14"
-                         TextWrapping="Wrap" AcceptsReturn="True" BorderBrush="#BDC3C7"/>
+                         TextWrapping="Wrap" AcceptsReturn="True" BorderBrush="{DynamicResource UiBorderStrongBrush}"/>
             </StackPanel>
         </ScrollViewer>
 
         <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
             <Button Content="إلغاء" Width="100" Height="40" Margin="10,0,10,0"
-                    Background="#5D6D7E" Foreground="White" FontSize="14" FontWeight="Bold"
+                    Background="{DynamicResource UiNeutralButtonBrush}" Foreground="{DynamicResource UiOnColorBrush}" FontSize="14" FontWeight="Bold"
                     Click="CancelButton_Click"/>
             <Button Content="حفظ" Width="120" Height="40" Margin="10,0,0,0"
-                    Background="#27AE60" Foreground="White" FontSize="14" FontWeight="Bold"
+                    Background="{DynamicResource UiSuccessBrush}" Foreground="{DynamicResource UiOnColorBrush}" FontSize="14" FontWeight="Bold"
                     Click="SaveButton_Click"/>
         </StackPanel>
     </Grid>

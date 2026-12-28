@@ -1,11 +1,8 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Windows;
+﻿using System.Windows;
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models.Workflow;
 using SimpleAccountingAppNew.Services;
-using SimpleAccountingAppNew.Models;
+using SimpleAccountingAppNew.Views.Ui;
 using WorkflowEntity = SimpleAccountingAppNew.Models.Workflow.Workflow;
 
 namespace SimpleAccountingAppNew.Views.Workflow
@@ -18,7 +15,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
         public CreateWorkflowWindow()
         {
             InitializeComponent();
-            _context = new AppDbContext();
+            _context = AppDbContextFactory.Default.CreateDbContext();
             _workflowService = new WorkflowService(_context);
 
             Loaded += CreateWorkflowWindow_Loaded;
@@ -82,19 +79,19 @@ namespace SimpleAccountingAppNew.Views.Workflow
             {
                 if (ClientComboBox.SelectedItem == null)
                 {
-                    MessageBox.Show("يرجى اختيار العميل", "تحذير", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    AppDialogs.Warning("يرجى اختيار العميل", "تحذير");
                     return;
                 }
 
                 if (WorkflowTypeComboBox.SelectedItem == null)
                 {
-                    MessageBox.Show("يرجى اختيار نوع المعاملة", "تحذير", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    AppDialogs.Warning("يرجى اختيار نوع المعاملة", "تحذير");
                     return;
                 }
 
                 if (TemplateComboBox.SelectedItem == null)
                 {
-                    MessageBox.Show("يرجى اختيار القالب", "تحذير", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    AppDialogs.Warning("يرجى اختيار القالب", "تحذير");
                     return;
                 }
 

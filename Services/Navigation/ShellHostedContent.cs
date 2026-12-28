@@ -6,10 +6,7 @@
 // IsShellHosted. المصنع وحده يترجم كل عقد إلى هذا الشكل الواحد
 // بمفوَّضات مكتوبة النوع — لا انعكاس (reflection) لقراءة معاملات
 // أو استدعاء أعضاء، ولا تعديل في محتوى الكتّاب من هنا.
-using System;
-using System.Threading.Tasks;
 using System.Windows;
-using SimpleAccountingAppNew.Services;
 
 namespace SimpleAccountingAppNew.Services.Navigation
 {

@@ -1,4 +1,4 @@
-<Page x:Class="SimpleAccountingAppNew.ManageTemplatePlaceholdersPage"
+<views:ShellHostedPage x:Class="SimpleAccountingAppNew.ManageTemplatePlaceholdersPage"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -6,7 +6,7 @@
         xmlns:views="clr-namespace:SimpleAccountingAppNew.Views"
         mc:Ignorable="d"
         FlowDirection="RightToLeft"
-        Background="{StaticResource PrimaryBackgroundColor}"
+        Background="{DynamicResource PrimaryBackgroundColor}"
         Title="عناصر القوالب"
         AutomationProperties.AutomationId="W6.ManageTemplatePlaceholdersPage">
 
@@ -16,13 +16,13 @@
          Styles/CommonStyles.xaml فقط، فتُدمج هنا كما في صفحتي
          التكاليف ونماذج العملاء (غياب الدمج كان يكسر فتح الصفحة
          بـXamlParseException). -->
-    <Page.Resources>
+    <views:ShellHostedPage.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="Styles/CommonStyles.xaml"/>
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
-    </Page.Resources>
+    </views:ShellHostedPage.Resources>
     <Grid Margin="16">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*"/>
@@ -61,7 +61,7 @@
                                Style="{StaticResource PageTitleStyle}"
                                HorizontalAlignment="Center"/>
                     <TextBlock TextWrapping="Wrap" HorizontalAlignment="Center" TextAlignment="Center"
-                               Foreground="{StaticResource DarkTextColor}"
+                               Foreground="{DynamicResource DarkTextColor}"
                                Text="كل عنصر نائب في قالب Excel أو Word مثل [اسم المالك] يقابله حقل من البرنامج أو نص ثابت. العنصر غير الموجود هنا أو المعطَّل يوقف معاينة القالب وطباعته حتى يُضاف أو يُفعَّل."/>
                 </StackPanel>
             </Grid>
@@ -97,7 +97,7 @@
                                         ToolTip="إظهار كل العناصر من جديد"
                                         AutomationProperties.AutomationId="ManageTemplatePlaceholdersPage.ClearSearchButton" Click="ClearSearchButton_Click"/>
                                 <TextBlock Grid.Column="3" x:Name="CountTextBlock" VerticalAlignment="Center"
-                                           Foreground="{StaticResource DarkTextColor}"/>
+                                           Foreground="{DynamicResource DarkTextColor}"/>
                             </Grid>
                             <WrapPanel HorizontalAlignment="Center">
                                 <Button x:Name="AddButton" Content="إضافة عنصر جديد"
@@ -209,10 +209,10 @@
                                             <GroupStyle>
                                                 <GroupStyle.HeaderTemplate>
                                                     <DataTemplate>
-                                                        <Border Background="{StaticResource SecondaryBackgroundColor}"
+                                                        <Border Background="{DynamicResource SecondaryBackgroundColor}"
                                                                 Padding="6,3" Margin="0,4,0,2">
                                                             <TextBlock Text="{Binding Name}" FontWeight="Bold"
-                                                                       Foreground="{StaticResource DarkTextColor}"/>
+                                                                       Foreground="{DynamicResource DarkTextColor}"/>
                                                         </Border>
                                                     </DataTemplate>
                                                 </GroupStyle.HeaderTemplate>
@@ -222,7 +222,7 @@
 
                                     <TextBlock Grid.Row="2" Grid.Column="1" x:Name="FieldDescriptionTextBlock"
                                                Margin="5,0,5,4" TextWrapping="Wrap"
-                                               Foreground="{StaticResource DarkTextColor}"/>
+                                               Foreground="{DynamicResource DarkTextColor}"/>
 
                                     <Label Grid.Row="3" Grid.Column="0" x:Name="ConstantLabel"
                                            Content="النص الثابت:"
@@ -267,7 +267,7 @@
                         </Grid.RowDefinitions>
 
                         <TextBlock Grid.Row="0" TextWrapping="Wrap" Margin="0,0,0,10"
-                                   Foreground="{StaticResource DarkTextColor}"
+                                   Foreground="{DynamicResource DarkTextColor}"
                                    Text="اختر قالب Excel بصيغة .xlsx أو Word بصيغة .docx لعرض عناصره النائبة مصنفة: معروفة مفعَّلة ستُستبدل، ومعروفة معطَّلة ستوقف الإخراج حتى تُفعَّل، ومجهولة تحتاج إضافتها إلى الخريطة. ملفات PDF خارج المسح والتعبئة."/>
 
                         <StackPanel Grid.Row="1" Margin="0,0,0,10">
@@ -284,7 +284,7 @@
                                         AutomationProperties.AutomationId="ManageTemplatePlaceholdersPage.AddUnknownButton" Click="AddUnknownButton_Click"/>
                             </WrapPanel>
                             <TextBlock x:Name="ScanFileTextBlock" TextWrapping="Wrap"
-                                       Foreground="{StaticResource DarkTextColor}"
+                                       Foreground="{DynamicResource DarkTextColor}"
                                        Text="لم يُمسح أي قالب بعد."/>
                         </StackPanel>
 
@@ -320,14 +320,14 @@
                         </Grid>
 
                         <TextBlock Grid.Row="3" TextWrapping="Wrap" Margin="0,10,0,0"
-                                   Foreground="{StaticResource DarkTextColor}"
+                                   Foreground="{DynamicResource DarkTextColor}"
                                    Text="بعد إضافة عنصر مجهول وحفظه يُعاد مسح نفس القالب تلقائيًا فتنتقل العناصر المضافة إلى «معروفة ومفعَّلة»."/>
                     </Grid>
                 </TabItem>
             </TabControl>
 
             <TextBlock Grid.Row="2" x:Name="StatusTextBlock" TextWrapping="Wrap"
-                       Margin="0,8,0,0" Foreground="{StaticResource DarkTextColor}"/>
+                       Margin="0,8,0,0" Foreground="{DynamicResource DarkTextColor}"/>
 
             <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,8,0,0">
                 <Button x:Name="BackToSettingsButton" Content="رجوع للإعدادات"
@@ -340,4 +340,4 @@
         </ScrollViewer>
 
     </Grid>
-</Page>
+</views:ShellHostedPage>

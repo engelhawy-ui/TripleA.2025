@@ -7,7 +7,7 @@
         xmlns:views="clr-namespace:SimpleAccountingAppNew.Views"
         mc:Ignorable="d"
         FlowDirection="RightToLeft"
-        Background="{StaticResource PrimaryBackgroundColor}"
+        Background="{DynamicResource PrimaryBackgroundColor}"
         AutomationProperties.AutomationId="W6.ExcelFilesPage">
 
     <views:ReportsAdminContentBase.Resources>
@@ -54,7 +54,7 @@
                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Grid>
             <TextBlock Grid.Row="1" Text="💡 انقر بزر الماوس الأيمن على أي ملف للطباعة المباشرة"
-                       FontSize="14" Foreground="#6B7280" Margin="0,0,0,20"/>
+                       FontSize="14" Foreground="{DynamicResource UiTextSecondaryBrush}" Margin="0,0,0,20"/>
 
             <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
                 <Grid>
@@ -239,7 +239,7 @@
                             AutomationProperties.AutomationId="ExcelFilesPage.WordButton" Click="WordButton_Click"
                             Tag="WordFile1Path"
                             Style="{StaticResource PrimaryButtonStyle}"
-                            Background="#8B4513">
+                            Background="{DynamicResource UiWarningBrush}">
                         <Button.ContextMenu>
                             <ContextMenu>
                                 <MenuItem Header="👁️ معاينة" Click="WordButton_Click" Tag="WordFile1Path"/>
@@ -253,7 +253,7 @@
                             AutomationProperties.AutomationId="ExcelFilesPage.WordButton2" Click="WordButton_Click"
                             Tag="WordFile2Path"
                             Style="{StaticResource PrimaryButtonStyle}"
-                            Background="#8B4513">
+                            Background="{DynamicResource UiWarningBrush}">
                         <Button.ContextMenu>
                             <ContextMenu>
                                 <MenuItem Header="👁️ معاينة" Click="WordButton_Click" Tag="WordFile2Path"/>
@@ -267,7 +267,7 @@
                             AutomationProperties.AutomationId="ExcelFilesPage.WordButton3" Click="WordButton_Click"
                             Tag="WordFile3Path"
                             Style="{StaticResource PrimaryButtonStyle}"
-                            Background="#8B4513">
+                            Background="{DynamicResource UiWarningBrush}">
                         <Button.ContextMenu>
                             <ContextMenu>
                                 <MenuItem Header="👁️ معاينة" Click="WordButton_Click" Tag="WordFile3Path"/>
@@ -287,7 +287,7 @@
                               ToolTip="طابعة طباعة قوالب Word/Excel — يُتذكَّر آخر اختيار بين الجلسات، والتصيير يبقى عبر Office نفسه"/>
                     <TextBlock x:Name="NoPrinterTextBlock" Text="لا توجد طابعات مثبتة — ستُستخدم الافتراضية إن وُجدت"
                                Visibility="Collapsed" Margin="8,0,0,0" VerticalAlignment="Center"
-                               FontSize="13" Foreground="#B45309"/>
+                               FontSize="13" Foreground="{DynamicResource UiWarningTextBrush}"/>
                 </StackPanel>
 
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,15,0">

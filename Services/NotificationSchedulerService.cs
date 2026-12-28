@@ -1,11 +1,6 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using System.Media;
-using System.Threading;
-using System.Threading.Tasks;
 using System.Timers;
-using System.Windows;
+using SimpleAccountingAppNew.Services.Contracts;
 
 namespace SimpleAccountingAppNew.Services
 {
@@ -204,12 +199,8 @@ namespace SimpleAccountingAppNew.Services
                     ? "لديك إشعار جديد! اضغط على زر الإشعارات 🔔 لعرضه."
                     : $"لديك {newCount} إشعارات جديدة غير مقروءة! اضغط على زر الإشعارات 🔔 لعرضها.");
 
-                // Must use Dispatcher to show UI from timer thread
-                Application.Current?.Dispatcher.Invoke(() =>
-                {
-                    var toast = new ToastNotificationWindow(title, message);
-                    toast.Show();
-                });
+                // العرض عبر منفذ الإشعار: الخدمة لا تعرف WPF
+                UserNotifier.Toast(title, message);
             }
             catch (Exception ex)
             {
@@ -224,12 +215,8 @@ namespace SimpleAccountingAppNew.Services
         {
             try
             {
-                // Must use Dispatcher to show UI from timer thread
-                Application.Current?.Dispatcher.Invoke(() =>
-                {
-                    var toast = new ToastNotificationWindow(title, message);
-                    toast.Show();
-                });
+                // العرض عبر منفذ الإشعار: الخدمة لا تعرف WPF
+                UserNotifier.Toast(title, message);
             }
             catch (Exception ex)
             {

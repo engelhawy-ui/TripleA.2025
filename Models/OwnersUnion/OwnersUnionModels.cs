@@ -1,5 +1,3 @@
-using System;
-using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 
@@ -140,14 +138,22 @@ namespace SimpleAccountingAppNew.Models.OwnersUnion
         [Column(TypeName = "decimal(18, 4)")]
         public decimal Coefficient { get; set; } = 1m;
 
-        /// <summary>المالك الحالي أو المشتري عند البيع.</summary>
+        /// <summary>
+        /// الاسم بحسب الحالة: لا اسم للمتاحة للبيع، الحاجز
+        /// للمحجوزة، المشتري للمباعة، المالك للملك القائم —
+        /// والخدمة تفرضه قبل الحفظ (OwnersUnionLogic).
+        /// </summary>
         [MaxLength(200)]
         public string? OwnerName { get; set; }
 
         [MaxLength(50)]
         public string? OwnerPhone { get; set; }
 
-        /// <summary>سعر بيع الوحدة إن كانت للبيع (اختياري).</summary>
+        /// <summary>
+        /// السعر بحسب الحالة: سعر عرض اختياري للمتاحة، متفق
+        /// عليه اختياري للمحجوزة، سعر بيع مطلوب للمباعة، ولا
+        /// سعر للملك القائم — والخدمة تفرضه قبل الحفظ.
+        /// </summary>
         [Column(TypeName = "decimal(18, 2)")]
         public decimal? SalePrice { get; set; }
 
@@ -157,8 +163,12 @@ namespace SimpleAccountingAppNew.Models.OwnersUnion
             OwnersUnionConstants.UnitOwned;
 
         /// <summary>
-        /// تشارك في مطالبات الاتحاد؟ وحدة متاحة للبيع لم تُسلَّم
-        /// قد تُستثنى بقرار صريح، والافتراضي مشاركة.
+        /// تشارك في مطالبات الاتحاد؟ اختيار صريح للمستخدم
+        /// تحفظه الخدمة كما هو ولا تقلبه بتغيير الحالة.
+        /// افتراضي الوحدة الجديدة بحسب حالتها (المتاحة للبيع
+        /// لا تشارك، وغيرها يشارك) تضعه الشاشة من قاعدة
+        /// الحالة؛ قيمة النموذج الافتراضية هنا للملك القائم
+        /// وهي الحالة الافتراضية للوحدة.
         /// </summary>
         public bool ParticipatesInCharges { get; set; } = true;
 
@@ -306,6 +316,28 @@ namespace SimpleAccountingAppNew.Models.OwnersUnion
         public string? RecordedByUser { get; set; }
 
         public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+
+        /// <summary>
+        /// خطة 4 مهمة 57 (الموجة الثانية): عكس سداد قائم
+        /// (PAY-…) بلا حذف — الصف يبقى للتدقيق بسبب ووقت
+        /// وصاحب، ويخرج من كل مجموع/متبقٍ/صندوق عبر
+        /// <see cref="EffectiveAmount"/> وحراس الاستعلام.
+        /// العكس نهائي لا يُلغى ولا يُكرر (الخدمة ترفض).
+        /// </summary>
+        public bool IsReversed { get; set; }
+
+        [MaxLength(500)]
+        public string? ReversalReason { get; set; }
+
+        public DateTime? ReversedAtUtc { get; set; }
+
+        [MaxLength(100)]
+        public string? ReversedByUser { get; set; }
+
+        /// <summary>المبلغ الداخل في الحساب: المعكوس صفر.</summary>
+        [NotMapped]
+        public decimal EffectiveAmount =>
+            IsReversed ? 0m : Amount;
 
         [MaxLength(36)]
         public string? SyncId { get; set; }

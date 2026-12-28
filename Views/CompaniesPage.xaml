@@ -1,0 +1,210 @@
+<Page x:Class="SimpleAccountingAppNew.Views.CompaniesPage"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        mc:Ignorable="d"
+        FlowDirection="RightToLeft"
+        Background="{DynamicResource UiContentBackgroundBrush}"
+        Title="الشركات"
+        AutomationProperties.AutomationId="CompaniesPage">
+    <Page.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/Styles/CommonStyles.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Page.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="20">
+            <TextBlock Text="الشركات" FontSize="24" FontWeight="Bold"
+                       HorizontalAlignment="Center" Margin="0,0,0,10"
+                       Foreground="{DynamicResource UiPurpleTextBrush}"/>
+            <TextBlock TextWrapping="Wrap" Margin="0,0,0,15" FontSize="14"
+                       Text="كل شركة لها قاعدة بيانات ومجلد بيانات ونسخ وملفات عملاء وعقود وشعار واسم وإعدادات مزامنة مستقلة تمامًا عن غيرها. تبديل الشركة يسري بعد إعادة تشغيل البرنامج، والمزامنة ممنوعة بين التبديل وإعادة التشغيل حتى لا تذهب قاعدة شركة إلى حساب شركة أخرى."/>
+
+            <Border Style="{StaticResource BorderStyle}" Margin="0,0,0,20">
+                <StackPanel>
+                    <TextBlock Text="الشركات المسجلة" FontWeight="Bold"
+                               FontSize="18" Margin="0,0,0,10"
+                               Foreground="{DynamicResource DarkTextColor}"/>
+                    <DataGrid x:Name="CompaniesDataGrid"
+                              AutoGenerateColumns="False" IsReadOnly="True"
+                              CanUserAddRows="False" SelectionMode="Single"
+                              Height="220"
+                              Style="{StaticResource DataGridStyle}"
+                              AutomationProperties.AutomationId="CompaniesPage.CompaniesDataGrid"
+                              SelectionChanged="CompaniesDataGrid_SelectionChanged">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="الشركة"
+                                                Binding="{Binding Name}" Width="*"/>
+                            <DataGridTextColumn Header="الحالة"
+                                                Binding="{Binding StateText}" Width="130"/>
+                            <DataGridTextColumn Header="مجلد البيانات"
+                                                Binding="{Binding DatabaseFolderPath}" Width="2*"/>
+                            <DataGridTextColumn Header="آخر استخدام"
+                                                Binding="{Binding LastUsedText}" Width="150"/>
+                            <DataGridTextColumn Header="حساب المزامنة"
+                                                Binding="{Binding SyncAccountText}" Width="*"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+
+                    <TextBlock x:Name="SelectedCompanyDetailsTextBlock"
+                               TextWrapping="Wrap" Margin="0,10,0,0"
+                               FontSize="13"
+                               AutomationProperties.AutomationId="CompaniesPage.SelectedDetails"/>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,15,0,0">
+                        <Button x:Name="SwitchCompanyButton"
+                                Content="تبديل إلى الشركة المحددة"
+                                Height="40" Width="220"
+                                Style="{StaticResource PrimaryButtonStyle}"
+                                AutomationProperties.AutomationId="CompaniesPage.SwitchButton"
+                                Click="SwitchCompanyButton_Click"/>
+                        <Button x:Name="SelectLogoButton"
+                                Content="اختيار شعار الشركة"
+                                Height="40" Width="180" Margin="10,0,0,0"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                AutomationProperties.AutomationId="CompaniesPage.SelectLogoButton"
+                                Click="SelectLogoButton_Click"/>
+                        <Button x:Name="RemoveCompanyButton"
+                                Content="حذف من السجل فقط"
+                                Height="40" Width="180" Margin="10,0,0,0"
+                                Style="{StaticResource DangerButtonStyle}"
+                                AutomationProperties.AutomationId="CompaniesPage.RemoveButton"
+                                Click="RemoveCompanyButton_Click"
+                                ToolTip="يزيل سطر السجل وحده؛ مجلد الشركة وقاعدتها وملفاتها لا تُحذف أبدًا"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource BorderStyle}" Margin="0,0,0,20">
+                <StackPanel>
+                    <TextBlock Text="شركة جديدة" FontWeight="Bold"
+                               FontSize="18" Margin="0,0,0,10"
+                               Foreground="{DynamicResource DarkTextColor}"/>
+                    <TextBlock TextWrapping="Wrap" Margin="0,0,0,10" FontSize="13"
+                               Text="تُهيَّأ قاعدة الشركة الجديدة ومجلداتها قبل تسجيلها، بمدير أول خاص بها وحدها (لا يُنسخ مستخدمو شركة أخرى ولا كلمات سرهم). إن كان المجلد يحمل قاعدة TRIPLE.A موجودة اعتُمدت بعد فحصها ومديرها القائم، فاترك حقلي المدير فارغين."/>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <Label Content="اسم الشركة:" Grid.Row="0" Grid.Column="0"
+                               Margin="0,5" VerticalAlignment="Center"/>
+                        <TextBox x:Name="NewCompanyNameTextBox" Grid.Row="0"
+                                 Grid.Column="1" Margin="5" Height="32"
+                                 AutomationProperties.AutomationId="CompaniesPage.NewName"/>
+
+                        <Label Content="مجلد بيانات الشركة:" Grid.Row="1"
+                               Grid.Column="0" Margin="0,5"
+                               VerticalAlignment="Center"/>
+                        <TextBox x:Name="NewCompanyFolderTextBox" Grid.Row="1"
+                                 Grid.Column="1" Margin="5" Height="32"
+                                 AutomationProperties.AutomationId="CompaniesPage.NewFolder"/>
+                        <Button x:Name="BrowseFolderButton" Content="اختيار مجلد"
+                                Grid.Row="1" Grid.Column="2" Margin="5,0,0,0"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                Padding="10,5"
+                                AutomationProperties.AutomationId="CompaniesPage.BrowseFolderButton"
+                                Click="BrowseFolderButton_Click"/>
+
+                        <Label Content="اسم مدير الشركة الأول:" Grid.Row="2"
+                               Grid.Column="0" Margin="0,5"
+                               VerticalAlignment="Center"/>
+                        <TextBox x:Name="AdminUsernameTextBox" Grid.Row="2"
+                                 Grid.Column="1" Margin="5" Height="32"
+                                 AutomationProperties.AutomationId="CompaniesPage.AdminUsername"/>
+
+                        <Label Content="كلمة سر المدير الأول:" Grid.Row="3"
+                               Grid.Column="0" Margin="0,5"
+                               VerticalAlignment="Center"/>
+                        <PasswordBox x:Name="AdminPasswordBox" Grid.Row="3"
+                                     Grid.Column="1" Margin="5" Height="32"
+                                     AutomationProperties.AutomationId="CompaniesPage.AdminPassword"/>
+                    </Grid>
+
+                    <Button x:Name="CreateCompanyButton"
+                            Content="إنشاء الشركة وتهيئة قاعدتها"
+                            Height="42" Width="280" Margin="0,15,0,0"
+                            HorizontalAlignment="Center"
+                            Style="{StaticResource SuccessButtonStyle}"
+                            AutomationProperties.AutomationId="CompaniesPage.CreateButton"
+                            Click="CreateCompanyButton_Click"/>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource BorderStyle}" Margin="0,0,0,20">
+                <StackPanel>
+                    <TextBlock Text="أسس الشركة الحالية (خطة 4 — مهمة 40)"
+                               FontWeight="Bold" FontSize="18"
+                               Margin="0,0,0,10"
+                               Foreground="{DynamicResource DarkTextColor}"/>
+                    <TextBlock x:Name="FoundationNoteTextBlock"
+                               TextWrapping="Wrap" Margin="0,0,0,10"
+                               FontSize="13"
+                               AutomationProperties.AutomationId="CompaniesPage.FoundationNote"/>
+                    <TextBlock TextWrapping="Wrap" Margin="0,0,0,10" FontSize="13"
+                               Text="إعدادات العرض والهوية المهنية للشركة الحالية وحدها: تُحفظ فعليًا في إعدادات البرنامج وتُلتقط في لقطة هذه الشركة عند التبديل لغيرها وتعود عند الرجوع إليها، فلا ترث شركة أسس أخرى. الهوية المهنية فارغة حتى تُدخلها صراحة ولا تُشتق من اسم الدخول."/>
+                    <WrapPanel>
+                        <StackPanel Margin="0,0,12,8">
+                            <TextBlock Text="العملة (3 حروف)"/>
+                            <TextBox x:Name="FoundationCurrencyTextBox" Width="110" Height="32" Padding="5"
+                                     AutomationProperties.AutomationId="CompaniesPage.FoundationCurrency"/>
+                        </StackPanel>
+                        <StackPanel Margin="0,0,12,8">
+                            <TextBlock Text="اللغة/المنطقة"/>
+                            <TextBox x:Name="FoundationLocaleTextBox" Width="130" Height="32" Padding="5"
+                                     AutomationProperties.AutomationId="CompaniesPage.FoundationLocale"/>
+                        </StackPanel>
+                        <StackPanel Margin="0,0,12,8">
+                            <TextBlock Text="الخانات العشرية (0-4)"/>
+                            <TextBox x:Name="FoundationDecimalPlacesTextBox" Width="110" Height="32" Padding="5"
+                                     AutomationProperties.AutomationId="CompaniesPage.FoundationDecimalPlaces"/>
+                        </StackPanel>
+                        <StackPanel Margin="0,0,12,8">
+                            <TextBlock Text="صيغة التاريخ"/>
+                            <TextBox x:Name="FoundationDateFormatTextBox" Width="150" Height="32" Padding="5"
+                                     AutomationProperties.AutomationId="CompaniesPage.FoundationDateFormat"/>
+                        </StackPanel>
+                        <StackPanel Margin="0,0,12,8">
+                            <TextBlock Text="اسم المهني المسؤول"/>
+                            <TextBox x:Name="ProfessionalNameTextBox" Width="220" Height="32" Padding="5"
+                                     AutomationProperties.AutomationId="CompaniesPage.ProfessionalName"/>
+                        </StackPanel>
+                        <StackPanel Margin="0,0,12,8">
+                            <TextBlock Text="صفته"/>
+                            <TextBox x:Name="ProfessionalTitleTextBox" Width="180" Height="32" Padding="5"
+                                     AutomationProperties.AutomationId="CompaniesPage.ProfessionalTitle"/>
+                        </StackPanel>
+                        <StackPanel Margin="0,0,12,8">
+                            <TextBlock Text="مرجع القيد (كما هو مسجل)"/>
+                            <TextBox x:Name="ProfessionalRegistrationRefTextBox" Width="200" Height="32" Padding="5"
+                                     AutomationProperties.AutomationId="CompaniesPage.ProfessionalRegistrationRef"/>
+                        </StackPanel>
+                    </WrapPanel>
+                    <Button x:Name="SaveFoundationButton"
+                            Content="حفظ أسس الشركة الحالية"
+                            Height="42" Width="280" Margin="0,8,0,0"
+                            HorizontalAlignment="Center"
+                            Style="{StaticResource SuccessButtonStyle}"
+                            AutomationProperties.AutomationId="CompaniesPage.SaveFoundationButton"
+                            Click="SaveFoundationButton_Click"/>
+                </StackPanel>
+            </Border>
+
+            <TextBlock x:Name="StatusTextBlock" TextWrapping="Wrap"
+                       FontSize="14" Margin="0,0,0,10"
+                       AutomationProperties.AutomationId="CompaniesPage.Status"/>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

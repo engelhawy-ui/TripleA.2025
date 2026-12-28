@@ -6,7 +6,7 @@
       mc:Ignorable="d"
       Title="قائمة المهام"
       FlowDirection="RightToLeft"
-      Background="#F8F9FA"
+      Background="{DynamicResource UiContentBackgroundBrush}"
       d:DesignHeight="800" d:DesignWidth="1200">
 
     <Grid>
@@ -19,7 +19,7 @@
         </Grid.RowDefinitions>
 
         <!-- Header -->
-        <Border Grid.Row="0" Background="#2C3E50">
+        <Border Grid.Row="0" Background="{DynamicResource UiHeaderBrush}">
             <Grid Margin="20,15">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
@@ -27,20 +27,20 @@
                 </Grid.ColumnDefinitions>
 
                 <!-- Title -->
-                <TextBlock Grid.Column="1" Text="قائمة المهام" FontSize="24" FontWeight="Bold" Foreground="White" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="1" Text="قائمة المهام" FontSize="24" FontWeight="Bold" Foreground="{DynamicResource UiOnColorBrush}" VerticalAlignment="Center"/>
 
                 <!-- Navigation Buttons -->
                 <StackPanel Grid.Column="0" Orientation="Horizontal" x:Name="NavigationChrome">
                     <Button Content="الرئيسية" AutomationProperties.AutomationId="TodoHomeButton" AutomationProperties.Name="الرئيسية"
-                            Background="#3498DB"
-                            Foreground="White"
+                            Background="{DynamicResource UiPrimaryBrush}"
+                            Foreground="{DynamicResource UiOnColorBrush}"
                             Padding="15,8"
                             BorderThickness="0"
                             Margin="0,0,10,0"
                             Click="HomeButton_Click"/>
                     <Button Content="الخروج من البرنامج" AutomationProperties.AutomationId="TodoExitButton" AutomationProperties.Name="الخروج من البرنامج"
-                            Background="#E74C3C"
-                            Foreground="White"
+                            Background="{DynamicResource UiDangerBrush}"
+                            Foreground="{DynamicResource UiOnColorBrush}"
                             Padding="15,8"
                             BorderThickness="0"
                             Click="ExitButton_Click"/>
@@ -49,13 +49,13 @@
         </Border>
 
         <!-- Date Navigator -->
-        <Border Grid.Row="1" Background="#ECF0F1" Margin="20,10,20,0" Padding="15" CornerRadius="5">
+        <Border Grid.Row="1" Background="{DynamicResource UiSurfaceAltBrush}" Margin="20,10,20,0" Padding="15" CornerRadius="5">
             <StackPanel>
                 <!-- Calendar Toggle Button -->
                 <Button x:Name="CalendarToggleButton" AutomationProperties.AutomationId="TodoCalendarToggleButton" AutomationProperties.Name="التقويم"
                         Content="📅 التقويم"
-                        Background="#9B59B6"
-                        Foreground="White"
+                        Background="{DynamicResource UiPurpleBrush}"
+                        Foreground="{DynamicResource UiOnColorBrush}"
                         Padding="15,8"
                         BorderThickness="0"
                         Margin="0,0,10,0"
@@ -63,24 +63,24 @@
 
                 <!-- Date Navigation -->
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                    <Button Content="◄" AutomationProperties.AutomationId="TodoPreviousDayButton" AutomationProperties.Name="اليوم السابق" ToolTip="اليوم السابق" Click="PreviousDay_Click" Width="40" Height="40" Background="#3498DB" Foreground="White" Margin="0,0,10,0"/>
-                    <Button Content="اليوم" AutomationProperties.AutomationId="TodoTodayButton" AutomationProperties.Name="اليوم" Click="TodayButton_Click" Width="80" Height="40" Background="#27AE60" Foreground="White" Margin="0,0,10,0"/>
-                    <Button Content="►" AutomationProperties.AutomationId="TodoNextDayButton" AutomationProperties.Name="اليوم التالي" ToolTip="اليوم التالي" Click="NextDay_Click" Width="40" Height="40" Background="#3498DB" Foreground="White" Margin="0,0,20,0"/>
-                    <TextBlock Text="{Binding DateDisplayText}" FontSize="18" FontWeight="Bold" Foreground="#2C3E50" VerticalAlignment="Center"/>
+                    <Button Content="◄" AutomationProperties.AutomationId="TodoPreviousDayButton" AutomationProperties.Name="اليوم السابق" ToolTip="اليوم السابق" Click="PreviousDay_Click" Width="40" Height="40" Background="{DynamicResource UiPrimaryBrush}" Foreground="{DynamicResource UiOnColorBrush}" Margin="0,0,10,0"/>
+                    <Button Content="اليوم" AutomationProperties.AutomationId="TodoTodayButton" AutomationProperties.Name="اليوم" Click="TodayButton_Click" Width="80" Height="40" Background="{DynamicResource UiSuccessBrush}" Foreground="{DynamicResource UiOnColorBrush}" Margin="0,0,10,0"/>
+                    <Button Content="►" AutomationProperties.AutomationId="TodoNextDayButton" AutomationProperties.Name="اليوم التالي" ToolTip="اليوم التالي" Click="NextDay_Click" Width="40" Height="40" Background="{DynamicResource UiPrimaryBrush}" Foreground="{DynamicResource UiOnColorBrush}" Margin="0,0,20,0"/>
+                    <TextBlock Text="{Binding DateDisplayText}" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}" VerticalAlignment="Center"/>
                 </StackPanel>
 
                 <!-- Quick Add to Today -->
                 <Button Content="إضافة لليوم"
-                        Background="#E67E22"
-                        Foreground="White"
+                        Background="{DynamicResource UiWarningBrush}"
+                        Foreground="{DynamicResource UiOnColorBrush}"
                         Padding="15,8"
                         BorderThickness="0"
                         Click="QuickAddToday_Click"/>
 
                 <!-- Calendar (hidden by default) -->
                 <Border x:Name="CalendarContainer"
-                        Background="White"
-                        BorderBrush="#BDC3C7"
+                        Background="{DynamicResource UiSurfaceBrush}"
+                        BorderBrush="{DynamicResource UiBorderStrongBrush}"
                         BorderThickness="1"
                         CornerRadius="5"
                         Padding="10"
@@ -98,11 +98,11 @@
                                 <Style TargetType="CalendarDayButton">
                                     <Style.Triggers>
                                         <Trigger Property="IsSelected" Value="True">
-                                            <Setter Property="Background" Value="#3498DB"/>
-                                            <Setter Property="Foreground" Value="White"/>
+                                            <Setter Property="Background" Value="{DynamicResource UiPrimaryBrush}"/>
+                                            <Setter Property="Foreground" Value="{DynamicResource UiOnColorBrush}"/>
                                         </Trigger>
                                         <Trigger Property="IsMouseOver" Value="True">
-                                            <Setter Property="Background" Value="#ECF0F1"/>
+                                            <Setter Property="Background" Value="{DynamicResource UiSurfaceAltBrush}"/>
                                         </Trigger>
                                     </Style.Triggers>
                                 </Style>
@@ -111,15 +111,15 @@
 
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,10,0,0">
                             <Button Content="عرض مهام هذا اليوم"
-                                    Background="#3498DB"
-                                    Foreground="White"
+                                    Background="{DynamicResource UiPrimaryBrush}"
+                                    Foreground="{DynamicResource UiOnColorBrush}"
                                     Padding="15,8"
                                     BorderThickness="0"
                                     Margin="0,0,10,0"
                                     Click="ViewTasksForSelectedDate_Click"/>
                             <Button Content="إضافة مهمة لهذا اليوم"
-                                    Background="#27AE60"
-                                    Foreground="White"
+                                    Background="{DynamicResource UiSuccessBrush}"
+                                    Foreground="{DynamicResource UiOnColorBrush}"
                                     Padding="15,8"
                                     BorderThickness="0"
                                     Click="AddTaskForSelectedDate_Click"/>
@@ -132,7 +132,7 @@
 
 
         <!-- Statistics Bar -->
-        <Border Grid.Row="2" Background="#FFFFFF" Margin="20,10,20,0" Padding="15" CornerRadius="5" BorderBrush="#BDC3C7" BorderThickness="1">
+        <Border Grid.Row="2" Background="{DynamicResource UiSurfaceBrush}" Margin="20,10,20,0" Padding="15" CornerRadius="5" BorderBrush="{DynamicResource UiBorderStrongBrush}" BorderThickness="1">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
@@ -142,30 +142,30 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0" Margin="0,0,10,0">
-                    <TextBlock Text="المجموع" FontSize="12" Foreground="#566573"/>
-                    <TextBlock Text="{Binding TotalCount}" FontSize="24" FontWeight="Bold" Foreground="#2C3E50"/>
+                    <TextBlock Text="المجموع" FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}"/>
+                    <TextBlock Text="{Binding TotalCount}" FontSize="24" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}"/>
                 </StackPanel>
 
                 <StackPanel Grid.Column="1" Margin="0,0,10,0">
-                    <TextBlock Text="المكتمل" FontSize="12" Foreground="#566573"/>
-                    <TextBlock Text="{Binding CompletedCount}" FontSize="24" FontWeight="Bold" Foreground="#27AE60"/>
+                    <TextBlock Text="المكتمل" FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}"/>
+                    <TextBlock Text="{Binding CompletedCount}" FontSize="24" FontWeight="Bold" Foreground="{DynamicResource UiSuccessTextBrush}"/>
                 </StackPanel>
 
                 <StackPanel Grid.Column="2" Margin="0,0,10,0">
-                    <TextBlock Text="المتبقي" FontSize="12" Foreground="#566573"/>
-                    <TextBlock Text="{Binding RemainingCount}" FontSize="24" FontWeight="Bold" Foreground="#E74C3C"/>
+                    <TextBlock Text="المتبقي" FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}"/>
+                    <TextBlock Text="{Binding RemainingCount}" FontSize="24" FontWeight="Bold" Foreground="{DynamicResource UiDangerTextBrush}"/>
                 </StackPanel>
 
                 <StackPanel Grid.Column="3">
                     <ProgressBar Value="{Binding CompletionPercentage, Mode=OneWay}"
                                  Maximum="100"
                                  Height="8"
-                                 Foreground="#27AE60"
-                                 Background="#E0E0E0"
+                                 Foreground="{DynamicResource UiSuccessTextBrush}"
+                                 Background="{DynamicResource UiMutedBackgroundBrush}"
                                  Margin="0,5,0,0"/>
                     <TextBlock Text="{Binding CompletionPercentage, StringFormat={}{0:F0}%, Mode=OneWay}"
                                FontSize="12"
-                               Foreground="#566573"
+                               Foreground="{DynamicResource UiTextSecondaryBrush}"
                                HorizontalAlignment="Center"
                                VerticalAlignment="Center"/>
                 </StackPanel>
@@ -173,7 +173,7 @@
         </Border>
 
         <!-- Quick Add -->
-        <Border Grid.Row="3" Background="#FFFFFF" Margin="20,10,20,0" Padding="15" CornerRadius="5" BorderBrush="#BDC3C7" BorderThickness="1">
+        <Border Grid.Row="3" Background="{DynamicResource UiSurfaceBrush}" Margin="20,10,20,0" Padding="15" CornerRadius="5" BorderBrush="{DynamicResource UiBorderStrongBrush}" BorderThickness="1">
             <StackPanel>
                 <Grid>
                     <Grid.ColumnDefinitions>
@@ -185,9 +185,9 @@
                     <TextBox x:Name="QuickAddTextBox" AutomationProperties.AutomationId="TodoQuickAddBox" AutomationProperties.Name="أضف مهمة جديدة"
                              Grid.Column="0"
                              Text="أضف مهمة جديدة..."
-                             Foreground="#BDC3C7"
+                             Foreground="{DynamicResource UiTextMutedBrush}"
                              Padding="10"
-                             BorderBrush="#BDC3C7"
+                             BorderBrush="{DynamicResource UiBorderStrongBrush}"
                              BorderThickness="1"
                              GotFocus="QuickAddTextBox_GotFocus"
                              LostFocus="QuickAddTextBox_LostFocus"
@@ -197,8 +197,8 @@
 
                     <Button Grid.Column="1"
                             Content="تفاصيل إضافية" AutomationProperties.AutomationId="TodoDetailsToggleButton" AutomationProperties.Name="تفاصيل إضافية للمهمة"
-                            Background="#5D6D7E"
-                            Foreground="White"
+                            Background="{DynamicResource UiNeutralButtonBrush}"
+                            Foreground="{DynamicResource UiOnColorBrush}"
                             Padding="15,8"
                             BorderThickness="0"
                             Margin="0,0,10,0"
@@ -207,8 +207,8 @@
                     <Button Grid.Column="2"
                             x:Name="AddTaskButton" AutomationProperties.AutomationId="TodoAddTaskButton" AutomationProperties.Name="إضافة مهمة"
                             Content="إضافة"
-                            Background="#27AE60"
-                            Foreground="White"
+                            Background="{DynamicResource UiSuccessBrush}"
+                            Foreground="{DynamicResource UiOnColorBrush}"
                             Padding="20,8"
                             BorderThickness="0"
                             Click="AddTaskButton_Click"/>
@@ -216,8 +216,8 @@
 
                 <!-- Additional Details (collapsible) -->
                 <Border x:Name="DetailsBorder"
-                        Background="#F8F9FA"
-                        BorderBrush="#BDC3C7"
+                        Background="{DynamicResource UiSurfaceBrush}"
+                        BorderBrush="{DynamicResource UiBorderStrongBrush}"
                         BorderThickness="1"
                         CornerRadius="5"
                         Padding="15"
@@ -235,29 +235,29 @@
                         </Grid.RowDefinitions>
 
                         <StackPanel Grid.Column="0" Margin="0,0,10,0">
-                            <TextBlock Text="الوقت المحدد" FontSize="12" Foreground="#566573" Margin="0,0,0,5"/>
+                            <TextBlock Text="الوقت المحدد" FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}" Margin="0,0,0,5"/>
                             <TextBox x:Name="ReminderTimeTextBox"
                                      Text=""
                                      Padding="8"
-                                     BorderBrush="#BDC3C7"
+                                     BorderBrush="{DynamicResource UiBorderStrongBrush}"
                                      BorderThickness="1"
                                      FontSize="12"/>
-                            <TextBlock Text="مثال: 14:30" FontSize="10" Foreground="#5D6D7E" Margin="0,2,0,0"/>
+                            <TextBlock Text="مثال: 14:30" FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}" Margin="0,2,0,0"/>
                         </StackPanel>
 
                         <StackPanel Grid.Column="1" Margin="0,0,10,0">
-                            <TextBlock Text="التصنيف" FontSize="12" Foreground="#566573" Margin="0,0,0,5"/>
+                            <TextBlock Text="التصنيف" FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}" Margin="0,0,0,5"/>
                             <TextBox x:Name="CategoryTextBox"
                                      Text=""
                                      Padding="8"
-                                     BorderBrush="#BDC3C7"
+                                     BorderBrush="{DynamicResource UiBorderStrongBrush}"
                                      BorderThickness="1"
                                      FontSize="12"/>
-                            <TextBlock Text="مثال: زيارة عميل" FontSize="10" Foreground="#5D6D7E" Margin="0,2,0,0"/>
+                            <TextBlock Text="مثال: زيارة عميل" FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}" Margin="0,2,0,0"/>
                         </StackPanel>
 
                         <StackPanel Grid.Column="2">
-                            <TextBlock Text="التكرار" FontSize="12" Foreground="#566573" Margin="0,0,0,5"/>
+                            <TextBlock Text="التكرار" FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}" Margin="0,0,0,5"/>
                             <ComboBox x:Name="RecurrenceComboBox" Padding="8" FontSize="12"
                                       ToolTip="عند إكمال مهمة متكررة تُنشأ التالية تلقائيًا">
                                 <ComboBoxItem Content="بدون تكرار" Tag="None" IsSelected="True"/>
@@ -268,14 +268,14 @@
                         </StackPanel>
 
                         <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,10,10,0">
-                            <TextBlock Text="العميل المرتبط (اختياري)" FontSize="12" Foreground="#566573" Margin="0,0,0,5"/>
+                            <TextBlock Text="العميل المرتبط (اختياري)" FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}" Margin="0,0,0,5"/>
                             <ComboBox x:Name="ClientComboBox" Padding="8" FontSize="12"
                                       DisplayMemberPath="Name" SelectedValuePath="Id"
                                       ToolTip="اربط المهمة بعميل إن كانت تخصه، أو اتركها بدون ربط"/>
                         </StackPanel>
 
                         <StackPanel Grid.Row="1" Grid.Column="1" Margin="0,10,10,0">
-                            <TextBlock Text="المشروع المرتبط (اختياري)" FontSize="12" Foreground="#566573" Margin="0,0,0,5"/>
+                            <TextBlock Text="المشروع المرتبط (اختياري)" FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}" Margin="0,0,0,5"/>
                             <ComboBox x:Name="ProjectComboBox" Padding="8" FontSize="12"
                                       DisplayMemberPath="Name" SelectedValuePath="Id"
                                       ToolTip="اربط المهمة بمشروع موقع إن كانت تخصه، أو اتركها بدون ربط"/>
@@ -288,11 +288,11 @@
         <!-- Content -->
         <ScrollViewer Grid.Row="4" VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="20">
-                <ItemsControl ItemsSource="{Binding Tasks}">
+                <ItemsControl x:Name="TasksItemsControl" ItemsSource="{Binding Tasks}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Border Background="#FFFFFF"
-                                    BorderBrush="#BDC3C7"
+                            <Border Background="{DynamicResource UiSurfaceBrush}"
+                                    BorderBrush="{DynamicResource UiBorderStrongBrush}"
                                     BorderThickness="1"
                                     CornerRadius="5"
                                     Padding="15"
@@ -315,27 +315,27 @@
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                         <TextBlock Text="{Binding Title}"
                                                    FontSize="16"
-                                                   Foreground="#2C3E50"
+                                                   Foreground="{DynamicResource UiTextBrush}"
                                                    TextWrapping="Wrap"/>
                                         <TextBlock Text="{Binding LinkLabel}"
                                                    FontSize="12"
-                                                   Foreground="#566573"
+                                                   Foreground="{DynamicResource UiTextSecondaryBrush}"
                                                    Margin="0,3,0,0"
                                                    TextWrapping="Wrap"/>
                                     </StackPanel>
 
                                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                                         <Button Content="عرض"
-                                                Background="#3498DB"
-                                                Foreground="White"
+                                                Background="{DynamicResource UiPrimaryBrush}"
+                                                Foreground="{DynamicResource UiOnColorBrush}"
                                                 Padding="10,5"
                                                 BorderThickness="0"
                                                 Margin="5,0"
                                                 Click="ViewTask_Click"
                                                 Tag="{Binding}"/>
                                         <Button Content="حذف"
-                                                Background="#E74C3C"
-                                                Foreground="White"
+                                                Background="{DynamicResource UiDangerBrush}"
+                                                Foreground="{DynamicResource UiOnColorBrush}"
                                                 Padding="10,5"
                                                 BorderThickness="0"
                                                 Margin="5,0"
@@ -350,8 +350,8 @@
 
                 <!-- Empty State -->
                 <Border x:Name="EmptyStateBorder"
-                        Background="#F8F9FA"
-                        BorderBrush="#BDC3C7"
+                        Background="{DynamicResource UiSurfaceBrush}"
+                        BorderBrush="{DynamicResource UiBorderStrongBrush}"
                         BorderThickness="1"
                         CornerRadius="5"
                         Padding="30"
@@ -360,11 +360,11 @@
                         <TextBlock Text="لا توجد مهام لهذا اليوم 🎉"
                                    FontSize="20"
                                    FontWeight="Bold"
-                                   Foreground="#27AE60"
+                                   Foreground="{DynamicResource UiSuccessTextBrush}"
                                    HorizontalAlignment="Center"/>
                         <TextBlock Text="أضف مهمة جديدة للبدء"
                                    FontSize="14"
-                                   Foreground="#566573"
+                                   Foreground="{DynamicResource UiTextSecondaryBrush}"
                                    HorizontalAlignment="Center"
                                    Margin="0,10,0,0"/>
                     </StackPanel>

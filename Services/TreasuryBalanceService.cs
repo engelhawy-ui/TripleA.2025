@@ -8,10 +8,10 @@
 // الأفراد» بتفصيل لكل شخص.
 // التعريف حسب النوع (إيرادات − مصروفات) يبقى لتحليل الفترة في
 // التقارير فقط، ولا يُعرض أبدًا على أنه «رصيد الخزينة».
-using System;
-using System.Collections.Generic;
-using System.Linq;
+using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
+using SimpleAccountingAppNew.Services.Navigation;
+using SimpleAccountingAppNew.Services.Plan4.Modules;
 
 namespace SimpleAccountingAppNew.Services
 {
@@ -151,9 +151,41 @@ namespace SimpleAccountingAppNew.Services
         public static decimal GetCustodyBalance(IEnumerable<TreasuryTransaction> transactions) =>
             transactions.Sum(CustodyDelta);
 
+        /// <summary>
+        /// رصيد حساب واحد (إلى − من) باستعلام SQL، كما كانت
+        /// نوافذ التحويل/السحب المباشرة تحسبه حرفيًا قبل فصل
+        /// الطبقات: حساب العهدة يجمع كل حسابات العهدة معًا
+        /// (أي اسم يحمل «عهدة») لا شخصًا بعينه — سلوك قائم
+        /// لم يُغيَّر في النقل (مراجعة المشرف ب 2026-12-26).
+        /// </summary>
+        public static async Task<decimal> GetAccountBalanceAsync(
+            IQueryable<TreasuryTransaction> transactions,
+            string accountToCheck)
+        {
+            // خطة 4 مهمة 39: رصيد الحساب سجل مديول
+            // الحسابات؛ تعطيل المديول يرفض القراءة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Treasury, "treasury-account",
+                accountToCheck, RecordAction.View);
+            IQueryable<TreasuryTransaction> toTransactions;
+            IQueryable<TreasuryTransaction> fromTransactions;
+
+            if (accountToCheck.Contains(CustodyMarker))
+            {
+                toTransactions = transactions.Where(t => t.ToAccount != null && t.ToAccount.Contains(CustodyMarker));
+                fromTransactions = transactions.Where(t => t.FromAccount != null && t.FromAccount.Contains(CustodyMarker));
+            }
+            else
+            {
+                toTransactions = transactions.Where(t => t.ToAccount == accountToCheck);
+                fromTransactions = transactions.Where(t => t.FromAccount == accountToCheck);
+            }
+
+            decimal totalIn = await toTransactions.SumAsync(t => t.Amount);
+            decimal totalOut = await fromTransactions.SumAsync(t => t.Amount);
+            return totalIn - totalOut;
+        }
+
         /// <summary>رصيد الخزينة الرسمي حتى نهاية اليوم المحدد (شاملًا حركاته).</summary>
-        public static decimal GetOfficialBalanceAtDate(
-            IEnumerable<TreasuryTransaction> transactions, DateTime date) =>
-            GetOfficialBalance(transactions.Where(t => t.Date.Date <= date.Date));
-    }
+     }
 }

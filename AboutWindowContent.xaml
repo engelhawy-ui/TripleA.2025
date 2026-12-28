@@ -5,7 +5,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
-        Background="#F5F5F5"
+        Background="{DynamicResource UiSurfaceAltBrush}"
         FlowDirection="RightToLeft"
         FontFamily="Segoe UI"
         AutomationProperties.AutomationId="W6.AboutWindow">
@@ -29,19 +29,19 @@
             <TextBlock Text="TRIPLE.A"
                        FontSize="36"
                        FontWeight="Bold"
-                       Foreground="#2C3E50"
+                       Foreground="{DynamicResource UiTextBrush}"
                        HorizontalAlignment="Center"/>
             <TextBlock Text="نظام المحاسبة الهندسية المتكامل"
                        FontSize="16"
-                       Foreground="#566573"
+                       Foreground="{DynamicResource UiTextBrush}"
                        HorizontalAlignment="Center"
                        Margin="0,5,0,0"/>
         </StackPanel>
 
         <!-- Content -->
         <Border Grid.Row="1"
-                Background="White"
-                BorderBrush="#BDC3C7"
+                Background="{DynamicResource UiSurfaceAltBrush}"
+                BorderBrush="{DynamicResource UiBorderStrongBrush}"
                 BorderThickness="1"
                 CornerRadius="5"
                 Padding="20">
@@ -56,11 +56,11 @@
                     <TextBlock Grid.Column="0"
                                Text="الإصدار:"
                                FontWeight="SemiBold"
-                               Foreground="#2C3E50"
+                               Foreground="{DynamicResource UiTextBrush}"
                                VerticalAlignment="Center"/>
                     <TextBlock Grid.Column="1"
                                Text="{Binding Version}"
-                               Foreground="#34495E"
+                               Foreground="{DynamicResource UiTextBrush}"
                                VerticalAlignment="Center"
                                Margin="10,0,0,0"/>
                 </Grid>
@@ -74,11 +74,11 @@
                     <TextBlock Grid.Column="0"
                                Text="حزمة التثبيت:"
                                FontWeight="SemiBold"
-                               Foreground="#2C3E50"
+                               Foreground="{DynamicResource UiTextBrush}"
                                VerticalAlignment="Center"/>
                     <TextBlock Grid.Column="1"
                                Text="TripleAApp"
-                               Foreground="#34495E"
+                               Foreground="{DynamicResource UiTextBrush}"
                                VerticalAlignment="Center"
                                Margin="10,0,0,0"/>
                 </Grid>
@@ -90,13 +90,14 @@
                     </Grid.ColumnDefinitions>
 
                     <TextBlock Grid.Column="0"
-                               Text="موقع البيانات:"
+                               Text="مكان قاعدة البيانات:"
                                FontWeight="SemiBold"
-                               Foreground="#2C3E50"
+                               Foreground="{DynamicResource UiTextBrush}"
                                VerticalAlignment="Center"/>
-                    <TextBlock Grid.Column="1"
-                               Text="%LocalAppData%\TripleA_UserData\" FlowDirection="LeftToRight"
-                               Foreground="#34495E"
+                    <TextBlock x:Name="DatabaseLocationTextBlock" Grid.Column="1"
+                               TextWrapping="Wrap"
+                               FlowDirection="LeftToRight"
+                               Foreground="{DynamicResource UiTextBrush}"
                                VerticalAlignment="Center"
                                Margin="10,0,0,0"/>
                 </Grid>
@@ -105,7 +106,7 @@
 
                 <TextBlock Text="معلومات التواصل:"
                            FontWeight="SemiBold"
-                           Foreground="#2C3E50"
+                           Foreground="{DynamicResource UiTextBrush}"
                            Margin="0,10,0,5"/>
                 <Grid Margin="0,0,0,15">
                     <Grid.ColumnDefinitions>
@@ -116,11 +117,11 @@
                     <TextBlock Grid.Column="0"
                                Text="البريد الإلكتروني:"
                                FontWeight="SemiBold"
-                               Foreground="#2C3E50"
+                               Foreground="{DynamicResource UiTextBrush}"
                                VerticalAlignment="Center"/>
                     <TextBlock Grid.Column="1" x:Name="EmailTextBlock"
                                Text="" FlowDirection="LeftToRight"
-                               Foreground="#3498DB"
+                               Foreground="{DynamicResource UiTextBrush}"
                                TextDecorations="Underline"
                                Cursor="Hand"
                                VerticalAlignment="Center"
@@ -132,34 +133,34 @@
 
                 <TextBlock Text="حول البرنامج:"
                            FontWeight="SemiBold"
-                           Foreground="#2C3E50"
+                           Foreground="{DynamicResource UiTextBrush}"
                            Margin="0,10,0,5"/>
                 <TextBlock Text="TRIPLE.A هو نظام محاسبة هندسية متكامل لإدارة:"
-                           Foreground="#34495E"
+                           Foreground="{DynamicResource UiTextBrush}"
                            TextWrapping="Wrap"
                            Margin="0,0,0,5"/>
                 <TextBlock Text="• الحسابات والمعاملات المالية"
-                           Foreground="#34495E"
+                           Foreground="{DynamicResource UiTextBrush}"
                            TextWrapping="Wrap"
                            Margin="20,0,0,5"/>
                 <TextBlock Text="• الخزينة ومصروفات المكتب"
-                           Foreground="#34495E"
+                           Foreground="{DynamicResource UiTextBrush}"
                            TextWrapping="Wrap"
                            Margin="20,0,0,5"/>
                 <TextBlock Text="• إدارة المشاريع والمواقع"
-                           Foreground="#34495E"
+                           Foreground="{DynamicResource UiTextBrush}"
                            TextWrapping="Wrap"
                            Margin="20,0,0,5"/>
                 <TextBlock Text="• العقود والموظفين"
-                           Foreground="#34495E"
+                           Foreground="{DynamicResource UiTextBrush}"
                            TextWrapping="Wrap"
                            Margin="20,0,0,5"/>
                 <TextBlock Text="• التقارير والملفات"
-                           Foreground="#34495E"
+                           Foreground="{DynamicResource UiTextBrush}"
                            TextWrapping="Wrap"
                            Margin="20,0,0,5"/>
                 <TextBlock Text="• المساعد الذكي (AI)"
-                           Foreground="#34495E"
+                           Foreground="{DynamicResource UiTextBrush}"
                            TextWrapping="Wrap"
                            Margin="20,0,0,0"/>
             </StackPanel>
@@ -170,7 +171,7 @@
         <StackPanel Grid.Row="2" Margin="0,20,0,0">
             <TextBlock x:Name="CopyrightTextBlock" Text="جميع الحقوق محفوظة — مكتب تريبل إيه للاستشارات الهندسية"
                        HorizontalAlignment="Center"
-                       Foreground="#566573"
+                       Foreground="{DynamicResource UiTextBrush}"
                        FontSize="12"/>
             <Button Content="إغلاق"
                     HorizontalAlignment="Center"
@@ -178,8 +179,8 @@
                     Height="35"
                     Margin="0,15,0,0"
                     AutomationProperties.AutomationId="AboutWindow.CloseButton" Click="CloseButton_Click"
-                    Background="#3498DB"
-                    Foreground="White"
+                    Background="{DynamicResource UiSurfaceAltBrush}"
+                    Foreground="{DynamicResource UiTextBrush}"
                     BorderThickness="0"
                     Cursor="Hand">
                 <Button.Style>
@@ -197,7 +198,7 @@
                         </Setter>
                         <Style.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter Property="Background" Value="#2980B9"/>
+                                <Setter Property="Background" Value="{DynamicResource UiPrimaryBrush}"/>
                             </Trigger>
                         </Style.Triggers>
                     </Style>

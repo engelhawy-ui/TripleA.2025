@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- خطة 4 مهمة 80: بروفة وهمية وحدها خارج بناء المشروع
+       (لا بناء WPF ولا نشر): تربط ملفات الخدمات الحقيقية
+       نفسها وتشغّلها بمفاتيح وهمية مؤقتة في مجلد مؤقت.
+       البدائل في Stubs.cs لأسطح ويندوز/تسجيل فقط. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="BouncyCastle.Cryptography" Version="2.6.2" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="9.0.7" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="9.0.8" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../../../Services/UpdateSignature.cs" Link="Services/UpdateSignature.cs" />
+    <Compile Include="../../../Services/DeltaUpdate.cs" Link="Services/DeltaUpdate.cs" />
+    <Compile Include="../../../Services/DatabaseAtRestEncryption.cs" Link="Services/DatabaseAtRestEncryption.cs" />
+    <Compile Include="../../../Services/DeviceUpdateKey.cs" Link="Services/DeviceUpdateKey.cs" />
+    <Compile Include="../../../Services/SyncAtomicFile.cs" Link="Services/SyncAtomicFile.cs" />
+    <Compile Include="../../../Services/SqliteConnectionStrings.cs" Link="Services/SqliteConnectionStrings.cs" />
+  </ItemGroup>
+</Project>

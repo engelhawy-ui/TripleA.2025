@@ -4,12 +4,7 @@
 // نافذة المعاينة/الطباعة الموحدة من نفس المستند — أُلغي راديو الصيغة
 // وزر «تصدير PDF» الذي كان يرفض
 // تقرير العميل، وطباعة النص القديمة المقصوصة.
-using System;
-using System.Collections.Generic;
-using System.IO;
-using System.Linq;
 using System.Diagnostics;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using SimpleAccountingAppNew.Models.SiteManagement;
@@ -17,6 +12,7 @@ using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.Export;
 using SimpleAccountingAppNew.Services.Navigation;
 using SimpleAccountingAppNew.Services.SiteManagement;
+using SimpleAccountingAppNew.Views.Ui;
 
 namespace SimpleAccountingAppNew.Views.SiteManagement
 {
@@ -194,7 +190,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         private SiteReportsContent(int? preselectedProjectId)
         {
             InitializeComponent();
-            _context = new AppDbContext();
+            _context = AppDbContextFactory.Default.CreateDbContext();
             _preselectedProjectId = preselectedProjectId;
             LoadProjects();
             ProjectComboBox.SelectionChanged += (_, _) => UpdateActionButtons();
@@ -297,7 +293,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
             if (ProjectComboBox.SelectedItem is not SiteProject project || project.Id <= 0)
             {
-                MessageBox.Show("الرجاء اختيار مشروع", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppDialogs.Show("الرجاء اختيار مشروع", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return false;
             }
 
@@ -312,7 +308,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             };
             if (!Enum.IsDefined(kind))
             {
-                MessageBox.Show("نوع التقرير غير مدعوم", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                AppDialogs.Show("نوع التقرير غير مدعوم", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                 return false;
             }
 
@@ -365,7 +361,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 {
                     try
                     {
-                        using var markContext = new AppDbContext();
+                        using var markContext = AppDbContextFactory.Default.CreateDbContext();
                         new SiteReportService(markContext)
                             .MarkClientReportIssued(builtProjectId, DateTime.Now);
                     }
@@ -434,7 +430,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 return;
             if (ProjectComboBox.SelectedItem is not SiteProject project || project.Id <= 0)
             {
-                MessageBox.Show("الرجاء اختيار مشروع", "تنبيه",
+                AppDialogs.Show("الرجاء اختيار مشروع", "تنبيه",
                     MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
@@ -447,7 +443,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 var phone = WhatsAppPhoneNormalizer.Normalize(clientPhone);
                 if (!phone.IsValid)
                 {
-                    MessageBox.Show(
+                    AppDialogs.Show(
                         phone.ErrorMessage +
                         (copied
                             ? "\n\nنُسخ ملخص التقرير في الحافظة احتياطيًا؛ الصقه يدويًا في محادثة العميل إن أردت."
@@ -459,7 +455,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 var url = WhatsAppPhoneNormalizer.BuildWaMeUrl(
                     phone.InternationalDigits!, summary);
                 Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
-                MessageBox.Show(
+                AppDialogs.Show(
                     $"فُتحت محادثة واتساب العميل{(string.IsNullOrWhiteSpace(clientName) ? string.Empty : $" ({clientName})")} وملخص التقرير جاهز فيها — لم يُرسل شيء تلقائيًا؛ راجعه وأرفق PDF التقرير يدويًا ثم اضغط إرسال بنفسك." +
                     (copied
                         ? "\nونُسخ الملخص أيضًا في الحافظة احتياطيًا."

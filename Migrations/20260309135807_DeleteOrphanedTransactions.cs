@@ -10,9 +10,18 @@ namespace SimpleAccountingAppNew.Migrations
     {
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            // لا حذف لمعاملات مالية: المعاملة المرتبطة بعميل محذوف
+            // تُفصل عنه (ClientId قابل للNULL) مع حفظ رقم العميل
+            // الأصلي في ملاحظتها للمراجعة اليدوية. الحذف السابق
+            // كان يمحو أي معاملة حقيقية يتيمة في قاعدة قديمة، لا
+            // التجريبية وحدها.
             migrationBuilder.Sql(@"
-                DELETE FROM Transactions 
-                WHERE ClientId IS NOT NULL 
+                UPDATE Transactions
+                SET Notes = TRIM(COALESCE(Notes, '') ||
+                        ' [عميل محذوف #' || ClientId ||
+                        ' — فُصلت المعاملة عند الترقية وحُفظت للمراجعة]'),
+                    ClientId = NULL
+                WHERE ClientId IS NOT NULL
                 AND ClientId NOT IN (SELECT ID FROM Clients)
             ");
         }

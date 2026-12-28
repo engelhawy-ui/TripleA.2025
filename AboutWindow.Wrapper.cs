@@ -3,7 +3,6 @@
 // itself is AboutWindowContent (hostable inside the Shell); this wrapper keeps
 // every existing entry point working unchanged (new AboutWindow(...) +
 // Show/ShowDialog/Owner, WindowStateService transitions, title/size).
-using System;
 using System.Windows;
 using SimpleAccountingAppNew.Views;
 

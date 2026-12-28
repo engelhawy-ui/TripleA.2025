@@ -426,15 +426,19 @@ namespace SimpleAccountingAppNew.Migrations
                     { 7, "الخزان الارضي", new DateTime(2024, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), 5000.00m }
                 });
 
-            migrationBuilder.InsertData(
-                table: "Users",
-                columns: new[] { "Id", "EmployeeId", "PasswordHash", "Role", "Username" },
-                values: new object[,]
-                {
-                    { 1, null, "v2:600000:xuD04OsD5xLZr89CNAp4Uw==:3D8K+RLAODa4u669iY6YOd47vxhGX0AI+PXvQlhh4Vg=", 0, "admin" },
-                    { 2, null, "v2:600000:PSXfGm5bJtbCO0sbAAZm6g==:btIWwdXgAzZnooU3bJp67/Y+9Xk5vpGoqYpdeTzFHA0=", 2, "accountant" },
-                    { 3, null, "v2:600000:6LpI3RntUf1zgLU+92o9mA==:1UVSqjJtlzWJItGUqIUi3RlcOJXh+z7/zGNwk9+c9fE=", 4, "viewer" }
-                });
+            // لا زرع لحسابات مستخدمين (2026-12-26): كان هنا
+            // InsertData لثلاثة حسابات بهاشات كلمات مرور ثابتة
+            // معروفة، فتبدأ كل قاعدة جديدة بحساب مدير معروف كلمة
+            // المرور ولا يزول إلا بتدقيق وقت التشغيل. الآن تبدأ
+            // القاعدة الجديدة بلا مستخدمين، ومديرها الأول يُنشأ
+            // من شاشة أول تشغيل بكلمة يختارها صاحب البرنامج
+            // (FirstRunAdminService). قواعد طبّقت هذا الترحيل
+            // لا تتأثر: EF يطابق السجل بالمعرّف فقط ولا يعيد
+            // تشغيل الجسم، وحساباتها القائمة كما هي يعالج
+            // الافتراضيَّ منها DefaultAccountGuard عند بدء
+            // التشغيل. ملفات Designer التاريخية ما زالت تحمل
+            // HasData القديم كبيانات نموذج هدف فقط؛ لا تُنفَّذ
+            // عند Migrate (العمليات في Up وحدها).
 
             migrationBuilder.InsertData(
                 table: "Transactions",

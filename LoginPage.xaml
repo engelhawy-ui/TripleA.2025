@@ -5,25 +5,28 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:SimpleAccountingAppNew"
         mc:Ignorable="d"
-        Title="نظام المحاسبة المتقدم - تسجيل الدخول"
+        Title="TRIPLE.A - تسجيل الدخول"
         Height="700"
         Width="450"
         WindowStartupLocation="CenterScreen"
         ResizeMode="NoResize"
         FlowDirection="RightToLeft"
-        Background="#F8F9FA"
+        Background="{DynamicResource UiContentBackgroundBrush}"
+        Foreground="{DynamicResource UiTextBrush}"
+        FontFamily="Segoe UI"
         WindowStyle="None"
         AllowsTransparency="True">
 
     <Window.Effect>
-        <DropShadowEffect Color="Black" Direction="270" ShadowDepth="5" BlurRadius="10" Opacity="0.3"/>
+        <!-- لون الظل مركزي: مفاتيح *BrushColor لا يبدّلها الثيم فتبقى داكنة في الوضعين كالظل الطبيعي -->
+        <DropShadowEffect Color="{DynamicResource ShellNavyDeepBrushColor}" Direction="270" ShadowDepth="5" BlurRadius="10" Opacity="0.3"/>
     </Window.Effect>
 
     <Grid>
         <!-- Header Bar -->
         <Border x:Name="HeaderBar"
                 Height="40"
-                Background="#2C3E50"
+                Background="{DynamicResource UiHeaderBrush}"
                 VerticalAlignment="Top"
                 MouseLeftButtonDown="HeaderBar_MouseLeftButtonDown">
             <Grid>
@@ -32,10 +35,10 @@
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
-                <TextBlock x:Name="SystemTitleTextBlock" Text="نظام المحاسبة المتقدم"
+                <TextBlock x:Name="SystemTitleTextBlock" Text="TRIPLE.A"
                          FontSize="14"
                          FontWeight="SemiBold"
-                         Foreground="White"
+                         Foreground="{DynamicResource UiOnColorBrush}"
                          VerticalAlignment="Center"
                          Margin="15,0,0,0"/>
 
@@ -43,7 +46,7 @@
                     <Button x:Name="MinimizeButton"
                             Content="−"
                             Background="Transparent"
-                            Foreground="White"
+                            Foreground="{DynamicResource UiOnColorBrush}"
                             BorderThickness="0"
                             Width="40"
                             Height="40"
@@ -53,7 +56,7 @@
                     <Button x:Name="CloseButton"
                             Content="×"
                             Background="Transparent"
-                            Foreground="White"
+                            Foreground="{DynamicResource UiOnColorBrush}"
                             BorderThickness="0"
                             Width="40"
                             Height="40"
@@ -65,10 +68,10 @@
         </Border>
 
         <!-- Main Content -->
-        <Border Background="White"
+        <Border Background="{DynamicResource UiSurfaceBrush}"
                 CornerRadius="10"
                 Margin="20,60,20,20"
-                BorderBrush="#E8EAED"
+                BorderBrush="{DynamicResource UiBorderBrush}"
                 BorderThickness="1">
             <Grid Margin="40,30">
                 <Grid.RowDefinitions>
@@ -80,23 +83,23 @@
                 <!-- Logo and Title -->
                 <StackPanel Grid.Row="0" HorizontalAlignment="Center" Margin="0,0,0,30">
                     <!-- Logo Icon -->
-                    <Border Width="60" Height="60" CornerRadius="30" Background="#3498DB" Margin="0,0,0,10">
+                    <Border Width="60" Height="60" CornerRadius="30" Background="{DynamicResource UiPrimaryBrush}" Margin="0,0,0,10">
                         <TextBlock Text="ح"
                                    FontSize="24"
                                    FontWeight="Bold"
-                                   Foreground="White"
+                                   Foreground="{DynamicResource UiOnColorBrush}"
                                    HorizontalAlignment="Center"
                                    VerticalAlignment="Center"/>
                     </Border>
 
-                    <TextBlock Text="نظام المحاسبة المتقدم"
+                    <TextBlock Text="TRIPLE.A"
                                FontSize="20"
                                FontWeight="Bold"
-                               Foreground="#2C3E50"
+                               Foreground="{DynamicResource UiTextBrush}"
                                HorizontalAlignment="Center"/>
                     <TextBlock Text="يرجى تسجيل الدخول للمتابعة"
                                FontSize="12"
-                               Foreground="#566573"
+                               Foreground="{DynamicResource UiTextSecondaryBrush}"
                                HorizontalAlignment="Center"
                                Margin="0,5,0,0"/>
                 </StackPanel>
@@ -107,11 +110,11 @@
                     <TextBlock Text="اسم المستخدم"
                                FontSize="14"
                                FontWeight="SemiBold"
-                               Foreground="#374151"
+                               Foreground="{DynamicResource UiTextBrush}"
                                Margin="0,0,0,8"/>
                     <Border x:Name="UsernameBorder"
-                            Background="#F8F9FA"
-                            BorderBrush="#E1E4E8"
+                            Background="{DynamicResource UiInputBackgroundBrush}"
+                            BorderBrush="{DynamicResource UiBorderStrongBrush}"
                             BorderThickness="1"
                             CornerRadius="8"
                             Margin="0,0,0,20">
@@ -122,10 +125,12 @@
                             </Grid.ColumnDefinitions>
 
                             <TextBlock Text="👤"
+                                       Foreground="{DynamicResource UiTextSecondaryBrush}"
                                        FontSize="16"
                                        VerticalAlignment="Center"
                                        Margin="12,0"/>
                             <TextBox x:Name="UsernameTextBox"
+                                     Foreground="{DynamicResource UiTextBrush}"
                                      Grid.Column="1"
                                      Height="45"
                                      FontSize="14"
@@ -140,11 +145,11 @@
                     <TextBlock Text="كلمة المرور"
                                FontSize="14"
                                FontWeight="SemiBold"
-                               Foreground="#374151"
+                               Foreground="{DynamicResource UiTextBrush}"
                                Margin="0,0,0,8"/>
                     <Border x:Name="PasswordBorder"
-                            Background="#F8F9FA"
-                            BorderBrush="#E1E4E8"
+                            Background="{DynamicResource UiInputBackgroundBrush}"
+                            BorderBrush="{DynamicResource UiBorderStrongBrush}"
                             BorderThickness="1"
                             CornerRadius="8"
                             Margin="0,0,0,20">
@@ -156,12 +161,14 @@
                             </Grid.ColumnDefinitions>
 
                             <TextBlock Text="🔒"
+                                       Foreground="{DynamicResource UiTextSecondaryBrush}"
                                        FontSize="16"
                                        VerticalAlignment="Center"
                                        Margin="12,0,0,0"/>
 
                             <!-- PasswordBox (الوضع الافتراضي مخفي) -->
                             <PasswordBox x:Name="PasswordBox"
+                                         Foreground="{DynamicResource UiTextBrush}"
                                          Grid.Column="1"
                                          Height="45"
                                          FontSize="14"
@@ -173,6 +180,7 @@
 
                             <!-- TextBox (يظهر عند النقر على زر العين) -->
                             <TextBox x:Name="VisiblePasswordTextBox"
+                                     Foreground="{DynamicResource UiTextBrush}"
                                      Grid.Column="1"
                                      Height="45"
                                      FontSize="14"
@@ -185,29 +193,33 @@
 
                             <!-- زر العين الصغير لإظهار وإخفاء كلمة المرور -->
                             <Button x:Name="TogglePasswordButton"
+                                    Foreground="{DynamicResource UiTextSecondaryBrush}"
                                     Grid.Column="2"
                                     Width="35"
                                     Height="45"
                                     Background="Transparent"
                                     BorderThickness="0"
                                     Cursor="Hand"
+                                    ToolTip="إظهار كلمة المرور أو إخفاؤها"
+                                    AutomationProperties.Name="إظهار كلمة المرور أو إخفاؤها"
                                     Click="TogglePasswordButton_Click">
-                                <TextBlock x:Name="EyeIconTextBlock" Text="👁" FontSize="14" Foreground="#6B7280" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="EyeIconTextBlock" Text="👁" FontSize="14" Foreground="{DynamicResource UiTextSecondaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             </Button>
                         </Grid>
                     </Border>
 
-                    <!-- Remember Me -->
+                    <!-- Remember username only: never the password -->
                     <CheckBox x:Name="RememberMeCheckBox"
-                              Content="تذكرني"
+                              Content="تذكّر اسم المستخدم فقط"
+                              ToolTip="يُحفظ اسم المستخدم وحده لتعبئته في المرة القادمة، ولا تُحفظ كلمة المرور ولا تُعبَّأ أبدًا"
                               FontSize="13"
-                              Foreground="#6B7280"
+                              Foreground="{DynamicResource UiTextBrush}"
                               Margin="0,0,0,25"/>
 
                     <!-- Error Message -->
                     <TextBlock x:Name="ErrorMessageTextBlock"
                                Text=""
-                               Foreground="#E53E3E"
+                               Foreground="{DynamicResource UiDangerTextBrush}"
                                FontSize="12"
                                Margin="0,10,0,0"
                                HorizontalAlignment="Center"
@@ -219,8 +231,8 @@
                             Height="55"
                             FontSize="16"
                             FontWeight="SemiBold"
-                            Background="#3498DB"
-                            Foreground="White"
+                            Background="{DynamicResource UiPrimaryBrush}"
+                            Foreground="{DynamicResource UiOnColorBrush}"
                             BorderThickness="0"
                             Cursor="Hand"
                             Click="LoginButton_Click"
@@ -231,24 +243,24 @@
                                         CornerRadius="8"
                                         BorderThickness="{TemplateBinding BorderThickness}"
                                         BorderBrush="{TemplateBinding BorderBrush}">
-                                    <ContentPresenter HorizontalAlignment="Center"
+                                    <ContentPresenter TextElement.Foreground="{TemplateBinding Foreground}" HorizontalAlignment="Center"
                                                       VerticalAlignment="Center"/>
                                 </Border>
                             </ControlTemplate>
                         </Button.Template>
                         <Button.Effect>
-                            <DropShadowEffect Color="#3498DB" Direction="270" ShadowDepth="2" BlurRadius="5" Opacity="0.3"/>
+                            <DropShadowEffect Color="{DynamicResource UiPrimaryBrushColor}" Direction="270" ShadowDepth="2" BlurRadius="5" Opacity="0.3"/>
                         </Button.Effect>
                         <Button.Style>
                             <Style TargetType="Button">
-                                <Setter Property="Background" Value="#3498DB"/>
-                                <Setter Property="Foreground" Value="White"/>
+                                <Setter Property="Background" Value="{DynamicResource UiPrimaryBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource UiOnColorBrush}"/>
                                 <Style.Triggers>
                                     <Trigger Property="IsMouseOver" Value="True">
-                                        <Setter Property="Background" Value="#2980B9"/>
+                                        <Setter Property="Background" Value="{DynamicResource UiPrimaryBrush}"/>
                                     </Trigger>
                                     <Trigger Property="IsPressed" Value="True">
-                                        <Setter Property="Background" Value="#21618C"/>
+                                        <Setter Property="Background" Value="{DynamicResource UiPrimaryBrush}"/>
                                     </Trigger>
                                 </Style.Triggers>
                             </Style>

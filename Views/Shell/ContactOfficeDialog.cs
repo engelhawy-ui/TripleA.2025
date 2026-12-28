@@ -1,6 +1,4 @@
-using System;
 using System.Diagnostics;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -32,7 +30,7 @@ namespace SimpleAccountingAppNew.Views.Shell
             {
                 Text = "اختر وسيلة التواصل، أو انسخ البيانات كما هي.",
                 FontSize = 13,
-                Foreground = Brushes.DimGray,
+                Foreground = SimpleAccountingAppNew.Services.ThemeService.Brush("UiTextSecondaryBrush"),
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 12, 0, 0)
             };
@@ -51,7 +49,7 @@ namespace SimpleAccountingAppNew.Views.Shell
                 Text = $"بيانات المكتب كما هي في الإعدادات — " +
                        $"إصدار البرنامج {AppVersion.Display}",
                 FontSize = 13,
-                Foreground = Brushes.DimGray,
+                Foreground = SimpleAccountingAppNew.Services.ThemeService.Brush("UiTextSecondaryBrush"),
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 0, 0, 14)
             });

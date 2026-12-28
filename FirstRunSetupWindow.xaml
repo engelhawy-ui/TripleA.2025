@@ -5,11 +5,14 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:SimpleAccountingAppNew"
         mc:Ignorable="d"
-        Title="إعداد أول تشغيل - TRIPLE.A" Height="500" Width="600"
+        Title="إعداد أول تشغيل - TRIPLE.A" Height="660" Width="640"
+        MinHeight="520" MinWidth="560"
         WindowStartupLocation="CenterScreen"
-        ResizeMode="NoResize"
+        ResizeMode="CanResize"
         FlowDirection="RightToLeft"
-        Background="#F5F5F5">
+        Background="{DynamicResource UiContentBackgroundBrush}"
+        Foreground="{DynamicResource UiTextBrush}"
+        FontFamily="Segoe UI">
     <Grid Margin="20">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -22,15 +25,67 @@
                    Text="إعداد أول تشغيل"
                    FontSize="24"
                    FontWeight="Bold"
-                   Foreground="#2C3E50"
+                   Foreground="{DynamicResource UiTextBrush}"
                    HorizontalAlignment="Center"
                    Margin="0,0,0,20"/>
 
         <!-- الخيارات -->
-        <StackPanel Grid.Row="1">
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+        <StackPanel>
+            <!-- مكان قاعدة البيانات: الافتراضي معروض، واختيار مجلد آخر اختياري -->
+            <Border x:Name="borderDatabaseLocation" Background="{DynamicResource UiSurfaceBrush}"
+                    BorderBrush="{DynamicResource UiBorderStrongBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="20"
+                    Margin="0,10,0,5">
+                <StackPanel>
+                    <TextBlock Text="مكان قاعدة البيانات"
+                               Foreground="{DynamicResource UiTextBrush}"
+                               FontSize="16"
+                               FontWeight="SemiBold"
+                               Margin="0,0,0,10"/>
+
+                    <TextBlock Text="المجلد الذي سيُحفظ فيه ملف قاعدة البيانات (database.db):"
+                               Foreground="{DynamicResource UiTextBrush}"
+                               Margin="0,0,0,5"/>
+                    <TextBox x:Name="txtDatabaseFolder"
+                             IsReadOnly="True"
+                             Background="{DynamicResource UiInputBackgroundBrush}"
+                             Foreground="{DynamicResource UiTextBrush}"
+                             FlowDirection="LeftToRight"
+                             TextAlignment="Left"
+                             Margin="0,0,0,10"
+                             AutomationProperties.AutomationId="FirstRun.DatabaseFolder"/>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                        <Button x:Name="btnChooseDatabaseFolder"
+                                Content="اختيار مجلد آخر…"
+                                Background="{DynamicResource UiSurfaceAltBrush}"
+                                Foreground="{DynamicResource UiTextBrush}"
+                                Padding="14,6"
+                                Margin="0,0,10,0"
+                                AutomationProperties.AutomationId="FirstRun.ChooseDatabaseFolder"
+                                Click="btnChooseDatabaseFolder_Click"/>
+                        <Button x:Name="btnDefaultDatabaseFolder"
+                                Content="استخدام المكان الافتراضي"
+                                Background="{DynamicResource UiSurfaceAltBrush}"
+                                Foreground="{DynamicResource UiTextBrush}"
+                                Padding="14,6"
+                                AutomationProperties.AutomationId="FirstRun.DefaultDatabaseFolder"
+                                Click="btnDefaultDatabaseFolder_Click"/>
+                    </StackPanel>
+
+                    <TextBlock x:Name="txtDatabaseLocationNote"
+                               FontSize="12"
+                               Foreground="{DynamicResource UiTextBrush}"
+                               TextWrapping="Wrap"/>
+                </StackPanel>
+            </Border>
+
             <!-- خيار قاعدة جديدة -->
-            <Border Background="White"
-                    BorderBrush="#BDC3C7"
+            <Border x:Name="borderNewDatabase" Background="{DynamicResource UiSurfaceBrush}"
+                    BorderBrush="{DynamicResource UiBorderStrongBrush}"
                     BorderThickness="1"
                     CornerRadius="8"
                     Padding="20"
@@ -38,6 +93,7 @@
                 <StackPanel>
                     <RadioButton x:Name="rbNewDatabase"
                                  Content="إنشاء قاعدة بيانات جديدة"
+                                 Foreground="{DynamicResource UiTextBrush}"
                                  FontSize="16"
                                  FontWeight="SemiBold"
                                  IsChecked="True"
@@ -45,21 +101,27 @@
                                  Checked="rbNewDatabase_Checked"/>
 
                     <StackPanel x:Name="panelNewDatabase" Visibility="Visible">
-                        <TextBlock Text="اسم المستخدم:" Margin="0,5,0,5"/>
+                        <TextBlock Text="اسم المستخدم:" Foreground="{DynamicResource UiTextBrush}" Margin="0,5,0,5"/>
                         <TextBox x:Name="txtUsername"
+                                 Background="{DynamicResource UiInputBackgroundBrush}"
+                                 Foreground="{DynamicResource UiTextBrush}"
                                  Margin="0,0,0,10"/>
 
-                        <TextBlock Text="كلمة المرور:" Margin="0,5,0,5"/>
+                        <TextBlock Text="كلمة المرور:" Foreground="{DynamicResource UiTextBrush}" Margin="0,5,0,5"/>
                         <PasswordBox x:Name="txtPassword"
+                                     Background="{DynamicResource UiInputBackgroundBrush}"
+                                     Foreground="{DynamicResource UiTextBrush}"
                                      Margin="0,0,0,10"/>
 
-                        <TextBlock Text="تأكيد كلمة المرور:" Margin="0,5,0,5"/>
+                        <TextBlock Text="تأكيد كلمة المرور:" Foreground="{DynamicResource UiTextBrush}" Margin="0,5,0,5"/>
                         <PasswordBox x:Name="txtConfirmPassword"
+                                     Background="{DynamicResource UiInputBackgroundBrush}"
+                                     Foreground="{DynamicResource UiTextBrush}"
                                      Margin="0,0,0,10"/>
 
                         <TextBlock x:Name="txtPasswordError"
                                    Text="كلمة المرور يجب أن تكون 8 أحرف على الأقل"
-                                   Foreground="Red"
+                                   Foreground="{DynamicResource UiDangerTextBrush}"
                                    FontSize="12"
                                    Visibility="Collapsed"
                                    Margin="0,5,0,0"/>
@@ -68,8 +130,8 @@
             </Border>
 
             <!-- خيار الاتصال بالسحابة -->
-            <Border Background="White"
-                    BorderBrush="#BDC3C7"
+            <Border x:Name="borderCloudDatabase" Background="{DynamicResource UiSurfaceBrush}"
+                    BorderBrush="{DynamicResource UiBorderStrongBrush}"
                     BorderThickness="1"
                     CornerRadius="8"
                     Padding="20"
@@ -77,6 +139,7 @@
                 <StackPanel>
                     <RadioButton x:Name="rbCloudDatabase"
                                  Content="الاتصال بالسحابة وتنزيل قاعدة البيانات الموجودة"
+                                 Foreground="{DynamicResource UiTextBrush}"
                                  FontSize="16"
                                  FontWeight="SemiBold"
                                  Checked="rbCloudDatabase_Checked"/>
@@ -84,12 +147,13 @@
                     <TextBlock x:Name="txtCloudStatus"
                                Text="سيتصل البرنامج بـ Google Drive وينز قاعدة البيانات من السحابة"
                                FontSize="12"
-                               Foreground="#566573"
+                               Foreground="{DynamicResource UiTextBrush}"
                                Margin="0,10,0,0"
                                TextWrapping="Wrap"/>
                 </StackPanel>
             </Border>
         </StackPanel>
+        </ScrollViewer>
 
         <!-- الأزرار -->
         <StackPanel Grid.Row="2"
@@ -101,8 +165,8 @@
                     Width="120"
                     Height="35"
                     Margin="0,0,10,0"
-                    Background="#3498DB"
-                    Foreground="White"
+                    Background="{DynamicResource UiPrimaryBrush}"
+                    Foreground="{DynamicResource UiOnColorBrush}"
                     FontSize="14"
                     Click="btnOK_Click"/>
 
@@ -110,8 +174,8 @@
                     Content="إلغاء"
                     Width="120"
                     Height="35"
-                    Background="#E74C3C"
-                    Foreground="White"
+                    Background="{DynamicResource UiPrimaryBrush}"
+                    Foreground="{DynamicResource UiOnColorBrush}"
                     FontSize="14"
                     Click="btnCancel_Click"/>
         </StackPanel>

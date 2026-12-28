@@ -1,5 +1,6 @@
 using SimpleAccountingAppNew.Models.SiteManagement;
 using System.Windows;
+using SimpleAccountingAppNew.Views.Ui;
 
 namespace SimpleAccountingAppNew.Views.SiteManagement
 {
@@ -52,19 +53,19 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             // التحقق من الحقول المطلوبة
             if (string.IsNullOrWhiteSpace(StageNameTextBox.Text))
             {
-                MessageBox.Show("يرجى إدخال اسم المرحلة", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppDialogs.Show("يرجى إدخال اسم المرحلة", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
             if (!int.TryParse(DurationTextBox.Text, out int duration) || duration <= 0)
             {
-                MessageBox.Show("يرجى إدخال مدة صحيحة (عدد أيام)", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppDialogs.Show("يرجى إدخال مدة صحيحة (عدد أيام)", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
             if (!decimal.TryParse(WeightTextBox.Text, out decimal weight) || weight <= 0)
             {
-                MessageBox.Show("يرجى إدخال وزن صحيح", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppDialogs.Show("يرجى إدخال وزن صحيح", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 

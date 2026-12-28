@@ -7,7 +7,7 @@
              FlowDirection="RightToLeft"
              AutomationProperties.AutomationId="ShellSidebar"
              AutomationProperties.Name="القائمة الجانبية">
-    <Border Background="{StaticResource ShellNavyBrush}">
+    <Border Background="{DynamicResource ShellNavyBrush}" BorderBrush="{DynamicResource ShellBorderBrush}" BorderThickness="1,0,0,0">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
@@ -25,7 +25,7 @@
                     </Grid.ColumnDefinitions>
                     <Border Grid.Column="0" x:Name="CompanyLogoBorder"
                             Visibility="Collapsed"
-                            Background="White" CornerRadius="8"
+                            Background="{DynamicResource UiSurfaceAltBrush}" CornerRadius="8"
                             Padding="4" Margin="0,0,10,0"
                             VerticalAlignment="Center"
                             AutomationProperties.AutomationId="ShellCompanyLogo"
@@ -37,18 +37,18 @@
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
                         <TextBlock x:Name="LogoText" Text="TRIPLE.A"
                                    FontSize="24" FontWeight="Bold"
-                                   Foreground="White"
+                                   Foreground="{DynamicResource ShellSidebarTextBrush}"
                                    FlowDirection="LeftToRight"
                                    HorizontalAlignment="Right"/>
                         <TextBlock x:Name="LogoSubtitleText" Text="مكتب هندسي"
                                    FontSize="14"
-                                   Foreground="{StaticResource ShellSidebarMutedBrush}"
+                                   Foreground="{DynamicResource ShellSidebarMutedBrush}"
                                    HorizontalAlignment="Right"/>
                     </StackPanel>
                 </Grid>
                 <TextBlock x:Name="TrialBanner" Visibility="Collapsed"
                            Text="🧪 نسخة تجريبية — بيانات وهمية"
-                           Foreground="#F9E79F" FontWeight="Bold"
+                           Foreground="{DynamicResource UiWarningTextBrush}" FontWeight="Bold"
                            Margin="0,10,0,0" TextWrapping="Wrap"/>
             </StackPanel>
 
@@ -58,9 +58,10 @@
                 <StackPanel x:Name="GroupsPanel" Margin="0,4,0,8"/>
             </ScrollViewer>
 
-            <!-- المستخدم والإصدار والطي -->
-            <Border Grid.Row="2" BorderBrush="{StaticResource ShellNavyHoverBrush}"
+            <!-- المستخدم والإصدار والطي، وتسجيل الخروج تحت خالص -->
+            <Border Grid.Row="2" BorderBrush="{DynamicResource ShellNavyHoverBrush}"
                     BorderThickness="0,1,0,0" Padding="14,12">
+                <StackPanel>
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
@@ -69,14 +70,14 @@
                     <StackPanel Grid.Column="0" x:Name="UserPanel">
                         <TextBlock x:Name="UserNameText" Text=""
                                    FontSize="15" FontWeight="SemiBold"
-                                   Foreground="White"
+                                   Foreground="{DynamicResource ShellSidebarTextBrush}"
                                    TextTrimming="CharacterEllipsis"/>
                         <TextBlock x:Name="UserRoleText" Text=""
                                    FontSize="13"
-                                   Foreground="{StaticResource ShellSidebarMutedBrush}"/>
+                                   Foreground="{DynamicResource ShellSidebarMutedBrush}"/>
                         <TextBlock x:Name="VersionText" Text=""
                                    FontSize="12" Margin="0,6,0,0"
-                                   Foreground="{StaticResource ShellSidebarMutedBrush}"
+                                   Foreground="{DynamicResource ShellSidebarMutedBrush}"
                                    FlowDirection="LeftToRight"
                                    HorizontalAlignment="Right"/>
                     </StackPanel>
@@ -90,6 +91,15 @@
                             ToolTip="طي القائمة الجانبية أو توسيعها"
                             Click="CollapseButton_Click"/>
                 </Grid>
+                <Button x:Name="LogoutButton" Content="🚪 تسجيل الخروج"
+                        Style="{StaticResource ShellLogoutButtonStyle}"
+                        HorizontalAlignment="Stretch"
+                        Margin="0,12,0,0" Padding="12,9"
+                        AutomationProperties.AutomationId="ShellLogout"
+                        AutomationProperties.Name="تسجيل الخروج"
+                        ToolTip="حفظ كل شيء وتسجيل الخروج بأمان"
+                        Click="LogoutButton_Click"/>
+                </StackPanel>
             </Border>
         </Grid>
     </Border>

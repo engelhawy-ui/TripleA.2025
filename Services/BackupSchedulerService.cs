@@ -1,7 +1,4 @@
-using System;
-using System.Threading;
-using System.Threading.Tasks;
-using System.Windows;
+using SimpleAccountingAppNew.Services.Contracts;
 
 namespace SimpleAccountingAppNew.Services
 {
@@ -190,9 +187,7 @@ namespace SimpleAccountingAppNew.Services
                     "\nافتح نافذة النسخ الاحتياطي واضغط «تجربة استعادة " +
                     "(لا تمس بياناتك)» على أحدث نسخة لإثبات أنها قابلة " +
                     "للاستعادة فعلًا.";
-                Application.Current?.Dispatcher.BeginInvoke(() =>
-                    MessageBox.Show(message, "تنبيه تجربة الاستعادة",
-                        MessageBoxButton.OK, MessageBoxImage.Warning));
+                UserNotifier.Warning("تنبيه تجربة الاستعادة", message);
             }
             catch
             {
@@ -209,9 +204,7 @@ namespace SimpleAccountingAppNew.Services
                     return;
                 _warningShown = true;
             }
-            Application.Current?.Dispatcher.BeginInvoke(() =>
-                MessageBox.Show(warning, "تنبيه النسخة الشاملة",
-                    MessageBoxButton.OK, MessageBoxImage.Warning));
+            UserNotifier.Warning("تنبيه النسخة الشاملة", warning);
         }
     }
 }

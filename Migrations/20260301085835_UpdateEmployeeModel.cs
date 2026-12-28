@@ -11,6 +11,19 @@ namespace SimpleAccountingAppNew.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            // حفظ قبل الإسقاط: تاريخ انتهاء الخدمة وسببه يُنقلان
+            // إلى ملاحظات الموظف بدل محوهما.
+            migrationBuilder.Sql(@"
+UPDATE Employees
+SET Notes = TRIM(COALESCE(Notes, '') ||
+        CASE WHEN EndDate IS NOT NULL
+             THEN ' [انتهاء الخدمة قبل الترقية: ' || EndDate || ']' ELSE '' END ||
+        CASE WHEN TRIM(COALESCE(DepartureReason, '')) <> ''
+             THEN ' [سبب المغادرة قبل الترقية: ' || DepartureReason || ']' ELSE '' END)
+WHERE EndDate IS NOT NULL
+   OR TRIM(COALESCE(DepartureReason, '')) <> '';
+");
+
             migrationBuilder.DropColumn(
                 name: "DepartureReason",
                 table: "Employees");

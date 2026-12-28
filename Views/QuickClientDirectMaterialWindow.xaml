@@ -8,7 +8,7 @@
         WindowStartupLocation="CenterOwner"
         ResizeMode="CanResizeWithGrip"
         FlowDirection="RightToLeft"
-        Background="#F8F9FA">
+        Background="{DynamicResource UiContentBackgroundBrush}">
     <Grid Margin="16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -16,24 +16,24 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <Border Grid.Row="0" Background="#6C3483" Padding="16,12" CornerRadius="8"
+        <Border Grid.Row="0" Background="{DynamicResource UiPurpleSoftBrush}" BorderBrush="{DynamicResource UiPurpleBrush}" BorderThickness="1" Padding="16,12" CornerRadius="8"
                 Margin="0,0,0,12">
             <StackPanel>
                 <TextBlock x:Name="HeaderText" Text="خامات دفعها العميل مباشرة"
-                           FontSize="18" FontWeight="Bold" Foreground="White"/>
+                           FontSize="18" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}"/>
                 <TextBlock Text="تُسجَّل فاتورة معتمدة بقيمة الخامات توثيقيًا خارج الخزينة، والمستحق على العميل هو أتعاب الإشراف فقط. الإلغاء بلا أي أثر."
-                           FontSize="12.5" Foreground="#E8DAEF" Margin="0,4,0,0"
+                           FontSize="12.5" Foreground="{DynamicResource UiPurpleTextBrush}" Margin="0,4,0,0"
                            TextWrapping="Wrap"/>
             </StackPanel>
         </Border>
 
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
                       HorizontalScrollBarVisibility="Disabled">
-            <Border Background="White" BorderBrush="#E5E7EB" BorderThickness="1"
+            <Border Background="{DynamicResource UiSurfaceBrush}" BorderBrush="{DynamicResource UiBorderBrush}" BorderThickness="1"
                     CornerRadius="8" Padding="16">
                 <StackPanel>
                     <TextBlock Text="بند / وصف الخامات *" FontSize="13"
-                               FontWeight="SemiBold" Foreground="#374151"/>
+                               FontWeight="SemiBold" Foreground="{DynamicResource UiTextBrush}"/>
                     <TextBox x:Name="DescriptionBox" Height="38" FontSize="13"
                              Margin="0,6,0,0" Padding="8,0"
                              VerticalContentAlignment="Center"
@@ -47,7 +47,7 @@
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0">
                             <TextBlock Text="المبلغ الإجمالي (ج.م)" FontSize="13"
-                                       FontWeight="SemiBold" Foreground="#374151"/>
+                                       FontWeight="SemiBold" Foreground="{DynamicResource UiTextBrush}"/>
                             <TextBox x:Name="AmountBox" Height="38" FontSize="13"
                                      Margin="0,6,0,0" Padding="8,0"
                                      VerticalContentAlignment="Center"
@@ -57,14 +57,14 @@
                         </StackPanel>
                         <StackPanel Grid.Column="2">
                             <TextBlock Text="التاريخ *" FontSize="13"
-                                       FontWeight="SemiBold" Foreground="#374151"/>
+                                       FontWeight="SemiBold" Foreground="{DynamicResource UiTextBrush}"/>
                             <DatePicker x:Name="DateBox" Height="38" FontSize="13"
                                         Margin="0,6,0,0" SelectedDateFormat="Short"/>
                         </StackPanel>
                     </Grid>
 
                     <TextBlock Text="أو بالكمية × سعر الوحدة" FontSize="12.5"
-                               Foreground="#6B7280" Margin="0,12,0,0"/>
+                               Foreground="{DynamicResource UiTextSecondaryBrush}" Margin="0,12,0,0"/>
                     <Grid Margin="0,6,0,0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
@@ -75,7 +75,7 @@
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0">
                             <TextBlock Text="الكمية" FontSize="13"
-                                       FontWeight="SemiBold" Foreground="#374151"/>
+                                       FontWeight="SemiBold" Foreground="{DynamicResource UiTextBrush}"/>
                             <TextBox x:Name="QuantityBox" Height="38" FontSize="13"
                                      Margin="0,6,0,0" Padding="8,0"
                                      VerticalContentAlignment="Center"
@@ -84,7 +84,7 @@
                         </StackPanel>
                         <StackPanel Grid.Column="2">
                             <TextBlock Text="سعر الوحدة (ج.م)" FontSize="13"
-                                       FontWeight="SemiBold" Foreground="#374151"/>
+                                       FontWeight="SemiBold" Foreground="{DynamicResource UiTextBrush}"/>
                             <TextBox x:Name="UnitPriceBox" Height="38" FontSize="13"
                                      Margin="0,6,0,0" Padding="8,0"
                                      VerticalContentAlignment="Center"
@@ -93,7 +93,7 @@
                         </StackPanel>
                         <StackPanel Grid.Column="4">
                             <TextBlock Text="الوحدة" FontSize="13"
-                                       FontWeight="SemiBold" Foreground="#374151"/>
+                                       FontWeight="SemiBold" Foreground="{DynamicResource UiTextBrush}"/>
                             <TextBox x:Name="UnitBox" Height="38" FontSize="13"
                                      Margin="0,6,0,0" Padding="8,0"
                                      VerticalContentAlignment="Center"
@@ -102,7 +102,7 @@
                     </Grid>
 
                     <TextBlock Text="المورد (اختياري)" FontSize="13"
-                               FontWeight="SemiBold" Foreground="#374151"
+                               FontWeight="SemiBold" Foreground="{DynamicResource UiTextBrush}"
                                Margin="0,16,0,6"/>
                     <StackPanel Orientation="Horizontal">
                         <RadioButton x:Name="UnknownSupplierRadio" Content="غير معروف"
@@ -123,45 +123,45 @@
                               Margin="0,8,0,0" VerticalContentAlignment="Center"
                               Visibility="Collapsed" DisplayMemberPath="Name" Style="{StaticResource ComboBoxStyle}" controls:SearchableComboBox.IsSearchable="True" ToolTip="اكتب للبحث أو اختر من القائمة"/>
                     <TextBlock Text="الاسم النصي/غير المعروف لا ينشئ موردًا جديدًا في القوائم؛ يُحفظ الاسم في ملاحظات الفاتورة."
-                               FontSize="12" Foreground="#6B7280" Margin="0,6,0,0"
+                               FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}" Margin="0,6,0,0"
                                TextWrapping="Wrap"/>
 
                     <TextBlock Text="عقد الإشراف بنسبة *" FontSize="13"
-                               FontWeight="SemiBold" Foreground="#374151"
+                               FontWeight="SemiBold" Foreground="{DynamicResource UiTextBrush}"
                                Margin="0,16,0,6"/>
                     <ComboBox x:Name="ContractCombo" Height="38" FontSize="13"
                               VerticalContentAlignment="Center"
                               DisplayMemberPath="Display"
                               SelectionChanged="ContractCombo_SelectionChanged" Style="{StaticResource ComboBoxStyle}"/>
                     <TextBlock x:Name="ContractHint" FontSize="12"
-                               Foreground="#6B7280" Margin="0,6,0,0"
+                               Foreground="{DynamicResource UiTextSecondaryBrush}" Margin="0,6,0,0"
                                TextWrapping="Wrap"/>
 
                     <TextBlock Text="مشروع الموقع" FontSize="13"
-                               FontWeight="SemiBold" Foreground="#374151"
+                               FontWeight="SemiBold" Foreground="{DynamicResource UiTextBrush}"
                                Margin="0,14,0,6"/>
                     <ComboBox x:Name="ProjectCombo" Height="38" FontSize="13"
                               VerticalContentAlignment="Center"
                               DisplayMemberPath="Display" Style="{StaticResource ComboBoxStyle}"/>
                     <TextBlock x:Name="ProjectHint" FontSize="12"
-                               Foreground="#6B7280" Margin="0,6,0,0"
+                               Foreground="{DynamicResource UiTextSecondaryBrush}" Margin="0,6,0,0"
                                TextWrapping="Wrap"/>
 
                     <TextBlock Text="ملاحظات (اختياري)" FontSize="13"
-                               FontWeight="SemiBold" Foreground="#374151"
+                               FontWeight="SemiBold" Foreground="{DynamicResource UiTextBrush}"
                                Margin="0,14,0,6"/>
                     <TextBox x:Name="NotesBox" FontSize="13" Padding="8,6"
                              Height="56" AcceptsReturn="True" TextWrapping="Wrap"
                              VerticalScrollBarVisibility="Auto"/>
 
-                    <Border Background="#F4ECF7" CornerRadius="6" Padding="12,10"
+                    <Border Background="{DynamicResource UiPurpleSoftBrush}" CornerRadius="6" Padding="12,10"
                             Margin="0,16,0,0">
                         <TextBlock x:Name="PreviewText" FontSize="13"
-                                   Foreground="#4A235A" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource UiPurpleTextBrush}" TextWrapping="Wrap"
                                    Text="أدخل المبلغ أو الكمية × السعر لعرض الأتعاب المستحقة."/>
                     </Border>
 
-                    <TextBlock x:Name="ErrorText" FontSize="13" Foreground="#C0392B"
+                    <TextBlock x:Name="ErrorText" FontSize="13" Foreground="{DynamicResource UiDangerTextBrush}"
                                Margin="0,12,0,0" TextWrapping="Wrap"
                                Visibility="Collapsed"/>
                 </StackPanel>
@@ -172,11 +172,11 @@
                     HorizontalAlignment="Left" Margin="0,14,0,0">
             <Button x:Name="SaveButton" Content="حفظ الإضافة" Height="42"
                     MinWidth="150" Padding="18,0" FontSize="14" FontWeight="Bold"
-                    Background="#6C3483" Foreground="White" Cursor="Hand"
+                    Background="{DynamicResource UiPurpleBrush}" Foreground="{DynamicResource UiOnColorBrush}" Cursor="Hand"
                     IsDefault="True" Click="SaveButton_Click"/>
             <Button x:Name="CancelButton" Content="إلغاء" Height="42"
                     MinWidth="110" Padding="18,0" FontSize="14" Margin="12,0,0,0"
-                    Background="White" Foreground="#374151" Cursor="Hand"
+                    Background="{DynamicResource UiSurfaceBrush}" Foreground="{DynamicResource UiTextBrush}" Cursor="Hand"
                     IsCancel="True" Click="CancelButton_Click"/>
         </StackPanel>
     </Grid>

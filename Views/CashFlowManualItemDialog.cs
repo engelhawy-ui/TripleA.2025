@@ -1,9 +1,9 @@
-using System;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Views.Ui;
 
 namespace SimpleAccountingAppNew.Views
 {
@@ -30,7 +30,7 @@ namespace SimpleAccountingAppNew.Views
             Height = 520;
             FlowDirection = FlowDirection.RightToLeft;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
-            Background = System.Windows.Media.Brushes.White;
+            Background = SimpleAccountingAppNew.Services.ThemeService.Brush("UiSurfaceBrush");
 
             _direction.Items.Add("صادر");
             _direction.Items.Add("وارد");
@@ -78,7 +78,7 @@ namespace SimpleAccountingAppNew.Views
                 && !decimal.TryParse(_amount.Text, out amount)
                 || amount <= 0)
             {
-                MessageBox.Show("أدخل بيانًا ومبلغًا موجبًا.",
+                AppDialogs.Show("أدخل بيانًا ومبلغًا موجبًا.",
                     Title, MessageBoxButton.OK,
                     MessageBoxImage.Warning);
                 return;
@@ -89,7 +89,7 @@ namespace SimpleAccountingAppNew.Views
                 if (!int.TryParse(_recurrence.Text, out int months)
                     || months <= 0)
                 {
-                    MessageBox.Show("التكرار عدد شهور موجب أو فارغ.",
+                    AppDialogs.Show("التكرار عدد شهور موجب أو فارغ.",
                         Title, MessageBoxButton.OK,
                         MessageBoxImage.Warning);
                     return;

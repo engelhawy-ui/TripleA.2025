@@ -1,8 +1,7 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
+using SimpleAccountingAppNew.Services.Navigation;
+using SimpleAccountingAppNew.Services.Plan4.Modules;
 
 namespace SimpleAccountingAppNew.Services
 {
@@ -476,6 +475,12 @@ namespace SimpleAccountingAppNew.Services
                 throw new PermissionDeniedException(
                     permission,
                     PermissionService.DeniedMessage(actor.Role, permission));
+            // خطة 4 مهمة 39: عرض المورد سجل مديول الحسابات
+            // بسياسة صلاحية السجل فوق صلاحية الفاعل.
+            RecordAccessGate.RequireForActor(
+                ShellRoutes.SupplierQuotes, "supplier-quote",
+                "record", permission, actor.UserKey,
+                actor.Username, actor.Role);
         }
 
         private static string? TrimOrNull(string? value) =>

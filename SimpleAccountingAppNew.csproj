@@ -12,7 +12,7 @@
     <!-- مصدر رقم الإصدار الواحد: عدّل هنا فقط، ويولّد SDK
          سمات التجميع (Assembly/File/Informational) منه،
          والشاشات تقرأ Services/AppVersion. -->
-    <Version>3.1.0</Version>
+    <Version>3.5.0</Version>
     <AssemblyVersion>$(Version).0</AssemblyVersion>
     <FileVersion>$(Version).0</FileVersion>
     <InformationalVersion>v$(Version)</InformationalVersion>
@@ -21,7 +21,7 @@
   </PropertyGroup>
 
   <PropertyGroup>
-    <!-- لا Velopack: التحديث GitHub API + مثبّت Inno Setup (انظر AGENTS.md) -->
+    <!-- لا Velopack ولا Inno Setup: التحديث GitHub API + المثبّت المخصص WPF في Installer/ عبر release.ps1 وحده (انظر AGENTS.md) -->
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
   </PropertyGroup>
 
@@ -39,6 +39,17 @@
     <EmbeddedResource Remove="tools\**" />
     <None Remove="tools\**" />
     <Page Remove="tools\**" />
+    <!-- مضيف بوابة API المنفصل (خطة 4 مهمتا 76/77) مشروع
+         تنفيذي مستقل يربط ملفات البوابة من مواضعها؛ لا يدخل
+         بناء البرنامج المكتبي ولا يُفتح منفذ عند بدئه -->
+    <Compile Remove="PortalHost\**" />
+    <EmbeddedResource Remove="PortalHost\**" />
+    <None Remove="PortalHost\**" />
+    <Page Remove="PortalHost\**" />
+    <Compile Remove="PortalHost.Tests\**" />
+    <EmbeddedResource Remove="PortalHost.Tests\**" />
+    <None Remove="PortalHost.Tests\**" />
+    <Page Remove="PortalHost.Tests\**" />
   </ItemGroup>
 
   <ItemGroup>
@@ -82,6 +93,20 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="9.0.8" />
+    <!-- جذر التركيب (Services/Composition): حاوية DI الرسمية
+         MIT، وكانت تصل متعدية أصلًا عبر EF Core 9.0.8 بنفس
+         النسخة؛ التثبيت المباشر لاستعمال مباشر معلن حتى لا
+         ينكسر التركيب بتغير تبعية غيره. إشعارها في
+         THIRD-PARTY-NOTICES.txt. -->
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="9.0.8" />
+    <!-- خطة 4 مهمة 61: مزوّد PostgreSQL الثاني الفعلي خلف إعداد
+         صريح معطَّل افتراضيًا (SQLite يبقى الافتراضي ولا قطع).
+         Npgsql.EntityFrameworkCore.PostgreSQL 9.0.4 متوافقة مع
+         EF Core 9.0.8 (تعتمد [9.0.1,10.0.0) وتجلب Npgsql 9.0.3)،
+         وترخيص الحزمتين PostgreSQL License الحر (مؤكد من nuspec
+         الحزمة نفسها) — يُضاف إشعارهما إلى THIRD-PARTY-NOTICES.txt
+         قبل أي نشر. فُحصت الحزمة وحدها بالاستعادة، بلا بناء كامل. -->
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="9.0.4" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="9.0.8">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>

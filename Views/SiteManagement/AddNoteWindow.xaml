@@ -4,7 +4,7 @@
         Title="إضافة ملاحظة جديدة" Height="500" Width="600"
         WindowStartupLocation="CenterScreen"
         FlowDirection="RightToLeft"
-        Background="#F5F6FA">
+        Background="{DynamicResource UiContentBackgroundBrush}">
 
     <Grid Margin="20">
         <Grid.RowDefinitions>
@@ -14,12 +14,12 @@
 
         <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto">
             <StackPanel>
-                <TextBlock Text="العنوان *" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,0,0,5"/>
-                <TextBox x:Name="TitleTextBox" Height="35" Padding="10" FontSize="14" BorderBrush="#BDC3C7"/>
+                <TextBlock Text="العنوان *" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}" Margin="0,0,0,5"/>
+                <TextBox x:Name="TitleTextBox" Height="35" Padding="10" FontSize="14" BorderBrush="{DynamicResource UiBorderStrongBrush}"/>
 
-                <TextBlock Text="التفاصيل" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,5"/>
+                <TextBlock Text="التفاصيل" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}" Margin="0,15,0,5"/>
                 <TextBox x:Name="DetailsTextBox" Height="100" Padding="10" FontSize="14"
-                         TextWrapping="Wrap" AcceptsReturn="True" BorderBrush="#BDC3C7"/>
+                         TextWrapping="Wrap" AcceptsReturn="True" BorderBrush="{DynamicResource UiBorderStrongBrush}"/>
 
                 <Grid Margin="0,15,0,0">
                     <Grid.ColumnDefinitions>
@@ -28,8 +28,8 @@
                     </Grid.ColumnDefinitions>
 
                     <StackPanel Grid.Column="0">
-                        <TextBlock Text="الحالة" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,0,0,5"/>
-                        <ComboBox x:Name="StatusComboBox" Height="35" FontSize="14" BorderBrush="#BDC3C7" Style="{StaticResource ComboBoxStyle}">
+                        <TextBlock Text="الحالة" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}" Margin="0,0,0,5"/>
+                        <ComboBox x:Name="StatusComboBox" Height="35" FontSize="14" BorderBrush="{DynamicResource UiBorderStrongBrush}" Style="{StaticResource ComboBoxStyle}">
                             <ComboBoxItem Content="مفتوحة" Tag="مفتوحة" IsSelected="True"/>
                             <ComboBoxItem Content="قيد المعالجة" Tag="قيد المعالجة"/>
                             <ComboBoxItem Content="مغلقة" Tag="مغلقة"/>
@@ -37,8 +37,8 @@
                     </StackPanel>
 
                     <StackPanel Grid.Column="1" Margin="20,0,0,0">
-                        <TextBlock Text="الأولوية" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,0,0,5"/>
-                        <ComboBox x:Name="PriorityComboBox" Height="35" FontSize="14" BorderBrush="#BDC3C7" Style="{StaticResource ComboBoxStyle}">
+                        <TextBlock Text="الأولوية" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}" Margin="0,0,0,5"/>
+                        <ComboBox x:Name="PriorityComboBox" Height="35" FontSize="14" BorderBrush="{DynamicResource UiBorderStrongBrush}" Style="{StaticResource ComboBoxStyle}">
                             <ComboBoxItem Content="عادية" Tag="عادية" IsSelected="True"/>
                             <ComboBoxItem Content="متوسطة" Tag="متوسطة"/>
                             <ComboBoxItem Content="عالية" Tag="عالية"/>
@@ -47,8 +47,8 @@
                     </StackPanel>
                 </Grid>
 
-                <TextBlock Text="تصنيف الملاحظة (لتقرير العميل)" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,5"/>
-                <ComboBox x:Name="CategoryComboBox" Height="35" FontSize="14" BorderBrush="#BDC3C7" Style="{StaticResource ComboBoxStyle}">
+                <TextBlock Text="تصنيف الملاحظة (لتقرير العميل)" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}" Margin="0,15,0,5"/>
+                <ComboBox x:Name="CategoryComboBox" Height="35" FontSize="14" BorderBrush="{DynamicResource UiBorderStrongBrush}" Style="{StaticResource ComboBoxStyle}">
                     <ComboBoxItem Content="عام" Tag="عام" IsSelected="True"/>
                     <ComboBoxItem Content="معوق" Tag="معوق"/>
                     <ComboBoxItem Content="تغيير مقاول" Tag="تغيير مقاول"/>
@@ -57,22 +57,22 @@
                     <ComboBoxItem Content="جودة" Tag="جودة"/>
                 </ComboBox>
 
-                <TextBlock Text="المرحلة المرتبطة" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,5"/>
-                <ComboBox x:Name="StageComboBox" Height="35" FontSize="14" BorderBrush="#BDC3C7" Style="{StaticResource ComboBoxStyle}"/>
+                <TextBlock Text="المرحلة المرتبطة" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}" Margin="0,15,0,5"/>
+                <ComboBox x:Name="StageComboBox" Height="35" FontSize="14" BorderBrush="{DynamicResource UiBorderStrongBrush}" Style="{StaticResource ComboBoxStyle}"/>
 
-                <TextBlock Text="تاريخ الاستحقاق" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,5"/>
-                <DatePicker x:Name="DueDatePicker" Height="35" FontSize="14" BorderBrush="#BDC3C7"/>
+                <TextBlock Text="تاريخ الاستحقاق" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}" Margin="0,15,0,5"/>
+                <DatePicker x:Name="DueDatePicker" Height="35" FontSize="14" BorderBrush="{DynamicResource UiBorderStrongBrush}"/>
 
-                <CheckBox x:Name="IsClientVisibleCheckBox" Content="إظهار للعميل في تقرير متابعة المشروع" Margin="0,15,0,0" FontSize="14" Foreground="#2C3E50"/>
+                <CheckBox x:Name="IsClientVisibleCheckBox" Content="إظهار للعميل في تقرير متابعة المشروع" Margin="0,15,0,0" FontSize="14" Foreground="{DynamicResource UiTextBrush}"/>
             </StackPanel>
         </ScrollViewer>
 
         <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
             <Button Content="إلغاء" Width="100" Height="40" Margin="10,0,10,0"
-                    Background="#5D6D7E" Foreground="White" FontSize="14" FontWeight="Bold"
+                    Background="{DynamicResource UiNeutralButtonBrush}" Foreground="{DynamicResource UiOnColorBrush}" FontSize="14" FontWeight="Bold"
                     Click="CancelButton_Click"/>
             <Button Content="حفظ" Width="120" Height="40" Margin="10,0,0,0"
-                    Background="#27AE60" Foreground="White" FontSize="14" FontWeight="Bold"
+                    Background="{DynamicResource UiSuccessBrush}" Foreground="{DynamicResource UiOnColorBrush}" FontSize="14" FontWeight="Bold"
                     Click="SaveButton_Click"/>
         </StackPanel>
     </Grid>

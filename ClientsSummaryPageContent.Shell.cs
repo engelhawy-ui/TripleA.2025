@@ -9,15 +9,12 @@
 // المشترك): السياق المشترك يبقى للقطة التصدير/الطباعة
 // المتزامنة القائمة، وتشغيل استعلام async عليه بالتزامن
 // معها غير آمن. التعريفات والأرقام نفس QueryAllSummaries.
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
 using System.Windows;
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
+using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.Navigation;
+using SimpleAccountingAppNew.Views.Ui;
 
 namespace SimpleAccountingAppNew
 {
@@ -123,7 +120,7 @@ namespace SimpleAccountingAppNew
             try
             {
                 List<ClientSummary> summaries;
-                using (var context = new AppDbContext())
+                using (var context = AppDbContextFactory.Default.CreateDbContext())
                 {
                     summaries = await QueryAllSummariesAsync(context, token);
                 }
@@ -144,7 +141,7 @@ namespace SimpleAccountingAppNew
             catch (Exception ex)
             {
                 if (!token.IsCancellationRequested && !_shellDisposed)
-                    MessageBox.Show(
+                    AppDialogs.Show(
                         $"حدث خطأ أثناء تحميل البيانات: {ex.Message}",
                         "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
             }

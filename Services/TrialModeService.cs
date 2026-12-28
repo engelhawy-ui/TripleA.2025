@@ -1,8 +1,5 @@
-using System;
-using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
-using System.Linq;
 using System.Security.Cryptography;
 using Microsoft.Data.Sqlite;
 
@@ -13,36 +10,103 @@ namespace SimpleAccountingAppNew.Services
         public const string MarkerFileName = "TRIAL_ROOT.marker";
         public const string ResetArgument = "--reset-trial";
         public const string TrialUsername = "trial";
-        public const string TrialPassword = "trial123";
+        /// <summary>اسم إعداد كلمة سر التجريبي في بيئة التشغيل.</summary>
+        public const string TrialPasswordEnvironmentVariable =
+            "TRIPLEA_TRIAL_PASSWORD";
+        private const string TrialPasswordSettingsFileName =
+            "trial-password.settings";
+
+        /// <summary>
+        /// كلمة سر حساب التجريبي من الإعدادات لا من الكود:
+        /// متغير البيئة TRIPLEA_TRIAL_PASSWORD أولًا، وإلا ملف
+        /// إعدادات محلي داخل جذر التجربة وحده (مستبعد من Git
+        /// بامتداد .settings)، ويُولَّد ويُحفظ عند أول حاجة
+        /// إليه حتى تتطابق قيمة العرض في الحقيقي مع بذر
+        /// التجريبي. لا قيمة افتراضية مكتوبة في الكود.
+        /// </summary>
+        public static string TrialPassword => ResolveTrialPassword();
+
+        private static string ResolveTrialPassword()
+        {
+            string? configured = Environment.GetEnvironmentVariable(
+                TrialPasswordEnvironmentVariable);
+            if (!string.IsNullOrWhiteSpace(configured))
+                return configured;
+            string settingsPath = Path.Combine(CurrentTrialRoot,
+                TrialPasswordSettingsFileName);
+            if (File.Exists(settingsPath))
+            {
+                string saved = File.ReadAllText(settingsPath).Trim();
+                if (saved.Length > 0) return saved;
+            }
+            string generated = Convert.ToBase64String(
+                RandomNumberGenerator.GetBytes(12))
+                .Replace("+", "A").Replace("/", "B").TrimEnd('=');
+            Directory.CreateDirectory(CurrentTrialRoot);
+            if (!File.Exists(MarkerPath))
+                File.WriteAllText(MarkerPath,
+                    "TRIPLE.A trial root. Safe to reset only this folder.\n");
+            try
+            {
+                using var stream = new FileStream(settingsPath,
+                    FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                using var writer = new StreamWriter(stream);
+                writer.Write(generated);
+                return generated;
+            }
+            catch (IOException) when (File.Exists(settingsPath))
+            {
+                // عملية أخرى سبقتنا بالتوليد: قيمتها هي المعتمدة.
+                string saved = File.ReadAllText(settingsPath).Trim();
+                if (saved.Length > 0) return saved;
+                throw;
+            }
+        }
         public const string Watermark = "نسخة تجريبية — بيانات وهمية";
         public const string RealSnapshotWatermark =
             "نسخة من بيانات المكتب — ممنوع مشاركة لقطات";
         public const string RealSnapshotMarkerFileName = "REAL_SNAPSHOT.marker";
         private const string TrialPasswordHashFileName = "trial-password.hash";
 
+        /// <summary>
+        /// جذر التجربة الجارية فعلًا: TrialData بجانب البرنامج
+        /// للبرتابل، وTripleA_TrialData في LocalAppData لغيره.
+        /// كل علامات/مسح/هاش التجربة الجارية تمرّ به؛ استعمال
+        /// TrialLocalRoot مباشرة كان يجعل البرتابل يكتب في
+        /// LocalAppData ويمسح جذر التجربة الأخرى عند إعادة
+        /// الضبط ويقرأ علاماتها، بينما قاعدته في TrialData.
+        /// استيراد اللقطة من الحقيقية وحده يستهدف TrialLocalRoot
+        /// صراحة لأنه يجهّز التجربة غير البرتابل.
+        /// </summary>
+        public static string CurrentTrialRoot => AppProfile.IsPortableTrial
+            ? AppProfile.LocalRoot
+            : AppProfile.TrialLocalRoot;
+
         public static bool HasRealSnapshot =>
-            File.Exists(Path.Combine(AppProfile.TrialLocalRoot,
+            File.Exists(Path.Combine(CurrentTrialRoot,
                 RealSnapshotMarkerFileName));
 
         public static string CurrentWatermark => HasRealSnapshot
             ? RealSnapshotWatermark : Watermark;
 
-        public static string BannerText => HasRealSnapshot
+        public static string BannerText => AppProfile.IsPortableTrial
+            ? "🧪 نسخة تجربة معزولة — قاعدة جديدة منفصلة، لا مزامنة ولا تحديث"
+            : HasRealSnapshot
             ? "🧪 " + RealSnapshotWatermark + "، لا مزامنة ولا تحديث"
             : "🧪 " + Watermark + "، لا مزامنة ولا تحديث";
 
         public static string MarkerPath => Path.Combine(
-            AppProfile.TrialLocalRoot, MarkerFileName);
+            CurrentTrialRoot, MarkerFileName);
 
         public static void EnsureTrialRoot()
         {
             if (!AppProfile.IsTrial) return;
-            if (Directory.Exists(AppProfile.TrialLocalRoot)
-                && (File.GetAttributes(AppProfile.TrialLocalRoot)
+            if (Directory.Exists(CurrentTrialRoot)
+                && (File.GetAttributes(CurrentTrialRoot)
                     & FileAttributes.ReparsePoint) != 0)
                 throw new InvalidOperationException(
                     "جذر التجريبي رابط؛ رُفض الفتح.");
-            Directory.CreateDirectory(AppProfile.TrialLocalRoot);
+            Directory.CreateDirectory(CurrentTrialRoot);
             if (!File.Exists(MarkerPath))
                 File.WriteAllText(MarkerPath,
                     "TRIPLE.A trial root. Safe to reset only this folder.\n");
@@ -54,16 +118,16 @@ namespace SimpleAccountingAppNew.Services
         /// <summary>مسح آمن قبل فتح أي قاعدة: علامة + اسم جذر مضبوط + rename ثم حذف.</summary>
         public static string ResetTrialRoot(string? rootOverride = null)
         {
-            string root = Path.GetFullPath(rootOverride ?? AppProfile.TrialLocalRoot);
+            string root = Path.GetFullPath(rootOverride ?? CurrentTrialRoot);
             string marker = Path.Combine(root, MarkerFileName);
             if (!Directory.Exists(root)
-                && string.Equals(root, Path.GetFullPath(AppProfile.TrialLocalRoot),
+                && string.Equals(root, Path.GetFullPath(CurrentTrialRoot),
                     StringComparison.OrdinalIgnoreCase))
             {
                 EnsureTrialRoot();
                 return root;
             }
-            ValidateResetRoot(root, AppProfile.TrialLocalRoot,
+            ValidateResetRoot(root, CurrentTrialRoot,
                 File.Exists(marker),
                 Directory.Exists(root)
                     && (new DirectoryInfo(root).Attributes
@@ -82,10 +146,14 @@ namespace SimpleAccountingAppNew.Services
         internal static void ValidateResetRoot(
             string root, string expected, bool markerExists, bool isReparsePoint)
         {
+            string rootName = Path.GetFileName(Path.GetFullPath(root));
             if (!string.Equals(Path.GetFullPath(root), Path.GetFullPath(expected),
                     StringComparison.OrdinalIgnoreCase)
-                || !string.Equals(Path.GetFileName(Path.GetFullPath(root)),
-                    AppProfile.TrialLocalRootName, StringComparison.Ordinal))
+                || !(string.Equals(rootName,
+                        AppProfile.TrialLocalRootName, StringComparison.Ordinal)
+                    || string.Equals(rootName,
+                        AppProfile.PortableTrialDataFolderName,
+                        StringComparison.Ordinal)))
                 throw new InvalidOperationException(
                     "رفض مسح التجريبي: المسار ليس جذر التجربة المضبوط.");
             if (!markerExists)
@@ -119,7 +187,7 @@ namespace SimpleAccountingAppNew.Services
         {
             string source = Path.GetFullPath(realDbPath);
             string trialRoot = Path.GetFullPath(trialRootPath);
-            string target = Path.Combine(trialRoot, "database.db");
+            string target = Path.Combine(trialRoot, AppProfile.DatabaseFileName);
             if (!File.Exists(source))
                 throw new FileNotFoundException(
                     "قاعدة المكتب غير موجودة؛ لم يُستورد شيء.", source);
@@ -159,6 +227,9 @@ namespace SimpleAccountingAppNew.Services
                 .Replace("+", "A").Replace("/", "B").TrimEnd('=');
             File.WriteAllText(Path.Combine(trialRoot, TrialPasswordHashFileName),
                 PasswordHasher.HashPassword(generatedPassword));
+            string staleSettings = Path.Combine(trialRoot,
+                TrialPasswordSettingsFileName);
+            if (File.Exists(staleSettings)) File.Delete(staleSettings);
             File.WriteAllText(Path.Combine(trialRoot, RealSnapshotMarkerFileName),
                 "Real office snapshot. Do not share screenshots.\n");
             File.WriteAllText(Path.Combine(trialRoot, "snapshot-info.txt"),
@@ -214,7 +285,7 @@ namespace SimpleAccountingAppNew.Services
             if (!AppProfile.IsTrial) return;
             if (!context.Users.Any())
             {
-                string hashPath = Path.Combine(AppProfile.TrialLocalRoot,
+                string hashPath = Path.Combine(CurrentTrialRoot,
                     TrialPasswordHashFileName);
                 string hash = File.Exists(hashPath)
                     ? File.ReadAllText(hashPath).Trim()

@@ -1,7 +1,4 @@
-using System;
-using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -106,6 +103,39 @@ namespace SimpleAccountingAppNew.Services
 
         internal static bool IsArmed(IReadOnlyList<TrustedKey> rootKeys)
             => rootKeys.Count > 0;
+
+        /// <summary>حالة توقيع التحديثات كما تُعرض للمستخدم صراحة.</summary>
+        internal enum SigningState { NotArmed, Armed, Misconfigured }
+
+        internal static SigningState StateOf(
+            IReadOnlyList<TrustedKey> rootKeys, int threshold)
+        {
+            if (!IsArmed(rootKeys)) return SigningState.NotArmed;
+            return ValidateRootSet(rootKeys, threshold, out _)
+                ? SigningState.Armed
+                : SigningState.Misconfigured;
+        }
+
+        internal static SigningState ProductionState =>
+            StateOf(ProductionRootKeys, ProductionRootThreshold);
+
+        /// <summary>
+        /// سطر حالة صريح لشاشات التحديث: لا يُقال «موقّع» قبل
+        /// مراسم مفاتيح الجذر، وبصمة SHA-256 المرافقة سلامة
+        /// نقل لا إثبات ناشر.
+        /// </summary>
+        internal static string StatusText(SigningState state) => state switch
+        {
+            SigningState.Armed =>
+                "توقيع التحديثات مفعَّل: لا يُثبَّت تحديث إلا بسلسلة توقيع Ed25519 متحقق منها.",
+            SigningState.Misconfigured =>
+                "تهيئة مفاتيح توقيع التحديثات ناقصة أو غير آمنة؛ سيُرفض أي تحديث حتى تُصحَّح.",
+            _ =>
+                "توقيع التحديثات غير مفعَّل بعد (لم تتم مراسم مفاتيح الجذر): التحديث الحالي انتقالي، وبصمة SHA-256 المرافقة تثبت سلامة الملف لا هوية ناشره.",
+        };
+
+        internal static string ProductionStatusText =>
+            StatusText(ProductionState);
 
         /// <summary>
         /// سلامة مجموعة الجذر المضمّنة: 3 مفاتيح على الأقل،
@@ -570,14 +600,17 @@ namespace SimpleAccountingAppNew.Services
                 if (asset.Size <= 0 || asset.Size > UpdateService.MaxDownloadBytes)
                     return "حجم غير معقول في بيان الإصدار للأصل: " + asset.Name;
             }
-            string expectedDelta = DeltaUpdate.DeltaAssetNameFor(
-                DeltaUpdate.NormalizeDisplayVersion(descriptor.Version));
+            // الاسم الموحد غير المبطّن، والمبطّن القديم بديل
+            // تاريخي مقبول عند القراءة فقط (انظر DeltaUpdate)
+            bool hasDelta = DeltaUpdate
+                .DeltaAssetNameCandidates(descriptor.Version)
+                .Any(seen.Contains);
             bool hasInstaller = descriptor.Assets.Any(a =>
                 a.Name.StartsWith("triplea.v", StringComparison.OrdinalIgnoreCase)
                 && a.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase));
             if (!hasInstaller
                 || !seen.Contains(DeltaUpdate.ManifestAssetName)
-                || !seen.Contains(expectedDelta))
+                || !hasDelta)
                 return "بيان الإصدار لا يغطي المثبّت وبيان التحديث الجزئي وحزمته كلها، فرفض البرنامج تثبيته.";
             return null;
         }

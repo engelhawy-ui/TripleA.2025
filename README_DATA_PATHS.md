@@ -58,10 +58,13 @@ These paths are NOT automatically migrated and are used as-is:
 - **Google Drive:** `%MyDocuments%\Google Drive\AccountingAppBackups\`
 - **Dropbox:** `%MyDocuments%\Dropbox\AccountingAppBackups\`
 
-## Velopack Install Location
-**Program files are installed in:** `%LocalAppData%\TripleAApp\current\`
+## Install Location (custom WPF installer; Velopack archived)
+**Program files are installed in:** `%LocalAppData%\Programs\TRIPLE.A\`
+(per-user, no admin; built by `release.ps1` from `Installer/`)
 
-This directory is completely replaced during updates and does NOT contain user data.
+This directory is replaced during updates and does NOT contain user data
+(`%LocalAppData%\TripleA_UserData`). The old Velopack location
+`%LocalAppData%\TripleAApp\current\` is historical only.
 
 ## Migration Logic
 The application automatically migrates data from old paths to new paths on first run:

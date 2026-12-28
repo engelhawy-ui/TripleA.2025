@@ -1,10 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Models.SiteManagement;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading.Tasks;
+using SimpleAccountingAppNew.Services.Navigation;
+using SimpleAccountingAppNew.Services.Plan4.Modules;
 
 namespace SimpleAccountingAppNew.Services.SiteManagement
 {
@@ -236,6 +234,9 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             IReadOnlyList<SupervisionFeeItemEdit> rows,
             string? changedByUser = null)
         {
+            // خطة 4 مهمة 39: صلاحية سجل مديول المواقع في الخدمة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Sites, "supervision-fee-item", (contract.ID).ToString(System.Globalization.CultureInfo.InvariantCulture), RecordAction.Edit);
             if (contract.EffectiveKind != SupervisionContractKind.Percentage)
                 throw new Exception("بنود الأتعاب لعقود النسبة المئوية فقط");
             string? validationError = ValidateFeeItemEdits(rows);
@@ -346,7 +347,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             {
                 if (stage.FixedFeeShareOverride.HasValue)
                 {
-                    shares[stage.Id] = Math.Round(stage.FixedFeeShareOverride.Value, 2);
+                    shares[stage.Id] = Math.Round(stage.FixedFeeShareOverride.Value, 2, MidpointRounding.AwayFromZero);
                     remaining -= shares[stage.Id];
                 }
                 else
@@ -363,16 +364,16 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     decimal raw = weightSum > 0
                         ? remaining * stage.Weight / weightSum
                         : remaining / weighted.Count;
-                    shares[stage.Id] = Math.Round(raw, 2);
+                    shares[stage.Id] = Math.Round(raw, 2, MidpointRounding.AwayFromZero);
                 }
             }
 
             // باقي التقريب لآخر مرحلة
-            decimal diff = Math.Round(totalFees - shares.Values.Sum(), 2);
+            decimal diff = Math.Round(totalFees - shares.Values.Sum(), 2, MidpointRounding.AwayFromZero);
             if (diff != 0m)
             {
                 int lastId = inScope[^1].Id;
-                shares[lastId] = Math.Round(shares[lastId] + diff, 2);
+                shares[lastId] = Math.Round(shares[lastId] + diff, 2, MidpointRounding.AwayFromZero);
             }
 
             return shares;
@@ -459,11 +460,11 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             foreach (var stage in leaves.Where(s => s.IsInContractScope))
             {
                 decimal share = await GetEffectiveShareAsync(stage.Id, shares);
-                decimal target = Math.Round(share * stage.ProgressPercentage / 100m, 2);
+                decimal target = Math.Round(share * stage.ProgressPercentage / 100m, 2, MidpointRounding.AwayFromZero);
                 decimal current = await _context.SupervisionFeeAccruals
                     .Where(a => a.SourceType == SupervisionAccrualSource.StageProgress && a.SourceId == stage.Id)
                     .SumAsync(a => a.Amount);
-                decimal delta = Math.Round(target - current, 2);
+                decimal delta = Math.Round(target - current, 2, MidpointRounding.AwayFromZero);
                 if (delta == 0m) continue;
 
                 _context.SupervisionFeeAccruals.Add(new SupervisionFeeAccrual
@@ -518,11 +519,11 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             decimal share = await GetEffectiveShareAsync(stage.Id, shares);
             if (share <= 0) return;
 
-            decimal target = Math.Round(share * newProgress / 100m, 2);
+            decimal target = Math.Round(share * newProgress / 100m, 2, MidpointRounding.AwayFromZero);
             decimal current = await _context.SupervisionFeeAccruals
                 .Where(a => a.SourceType == SupervisionAccrualSource.StageProgress && a.SourceId == stage.Id)
                 .SumAsync(a => a.Amount);
-            decimal delta = Math.Round(target - current, 2);
+            decimal delta = Math.Round(target - current, 2, MidpointRounding.AwayFromZero);
             if (delta == 0m) return;
 
             _context.SupervisionFeeAccruals.Add(new SupervisionFeeAccrual
@@ -623,7 +624,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                             && (expense.FeeItemId.HasValue
                                 || expense.ExpenseKind == SiteExpenseKind.ProjectCost);
             decimal target = eligible && pct > 0
-                ? Math.Round(expense.Amount * pct / 100m, 2)
+                ? Math.Round(expense.Amount * pct / 100m, 2, MidpointRounding.AwayFromZero)
                 : 0m;
 
             await ReconcileExpenseAccrualAsync(expense, contract.ID, target,
@@ -736,7 +737,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 }
             }
 
-            decimal delta = Math.Round(target - matchedNet, 2);
+            decimal delta = Math.Round(target - matchedNet, 2, MidpointRounding.AwayFromZero);
             if (delta != 0m)
             {
                 _context.SupervisionFeeAccruals.Add(new SupervisionFeeAccrual
@@ -976,8 +977,8 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                                 && a.FeeItemId == key.ItemId
                                 && a.AppliedPercentage == key.Pct)
                     .Sum(a => a.Amount);
-                decimal groupTarget = Math.Round(group.Basis * key.Pct / 100m, 2);
-                decimal roundingTarget = Math.Round(groupTarget - sourceNet, 2);
+                decimal groupTarget = Math.Round(group.Basis * key.Pct / 100m, 2, MidpointRounding.AwayFromZero);
+                decimal roundingTarget = Math.Round(groupTarget - sourceNet, 2, MidpointRounding.AwayFromZero);
                 // حارس سلامة: تسوية أكبر من نصف قرش لكل مصدر (+قرش)
                 // تعني خلل أهلية/إسناد لا تقريبًا — لا تخفِه.
                 if (Math.Abs(roundingTarget) > 0.005m * group.Count + 0.01m)
@@ -989,7 +990,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                                 && a.FeeItemId == key.ItemId
                                 && a.AppliedPercentage == key.Pct)
                     .Sum(a => a.Amount);
-                decimal delta = Math.Round(roundingTarget - existingNet, 2);
+                decimal delta = Math.Round(roundingTarget - existingNet, 2, MidpointRounding.AwayFromZero);
                 if (delta == 0m) continue;
                 _context.SupervisionFeeAccruals.Add(new SupervisionFeeAccrual
                 {
@@ -1106,6 +1107,9 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         /// </summary>
         public async Task<SupervisionFeeCollection> RecordCollectionAsync(int contractId, int transactionId, SupervisionCollectionAllocation allocatedTo, decimal amount, int? feeItemId = null)
         {
+            // خطة 4 مهمة 39: صلاحية سجل مديول المواقع في الخدمة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Sites, "supervision-fee-collection", (contractId).ToString(System.Globalization.CultureInfo.InvariantCulture), RecordAction.Create, amount: amount);
             if (amount <= 0) throw new Exception("مبلغ التخصيص يجب أن يكون أكبر من صفر");
 
             var contract = await _context.ProfessionalSupervisionContracts.FirstOrDefaultAsync(c => c.ID == contractId)
@@ -1174,6 +1178,9 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
 
         public async Task<SupervisionFeeSummary> GetContractFeeSummaryAsync(int contractId)
         {
+            // خطة 4 مهمة 39: صلاحية سجل مديول المواقع في الخدمة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Sites, "supervision-fee-summary", (contractId).ToString(System.Globalization.CultureInfo.InvariantCulture), RecordAction.View);
             var contract = await _context.ProfessionalSupervisionContracts
                 .FirstOrDefaultAsync(c => c.ID == contractId)
                 ?? throw new Exception("عقد الإشراف غير موجود");

@@ -8,7 +8,7 @@
         xmlns:views="clr-namespace:SimpleAccountingAppNew.Views"
         mc:Ignorable="d"
         FlowDirection="RightToLeft"
-        Background="#F8F9FA">
+        Background="{DynamicResource UiContentBackgroundBrush}">
 
     <UserControl.Resources>
         <ResourceDictionary>
@@ -16,6 +16,7 @@
                 <ResourceDictionary Source="Styles/CommonStyles.xaml"/>
             </ResourceDictionary.MergedDictionaries>
             <local:TransactionTypeArabicConverter x:Key="TransactionTypeArabicConverter"/>
+            <local:ForeignCurrencyDisplayConverter x:Key="ForeignCurrencyDisplayConverter"/>
         </ResourceDictionary>
     </UserControl.Resources>
 
@@ -60,7 +61,7 @@
 
             <StackPanel Grid.Row="1" Grid.Column="0">
                 <!-- إضافة معاملة جديدة -->
-                <Border BorderBrush="#DEE2E6" BorderThickness="1" CornerRadius="8" Padding="10" Background="White">
+                <Border BorderBrush="{DynamicResource UiBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="10" Background="{DynamicResource UiSurfaceBrush}">
                     <StackPanel>
                         <TextBlock Text="إضافة معاملة جديدة" FontWeight="Bold" FontSize="16" Margin="0,0,0,10"/>
                         <Grid>
@@ -73,6 +74,7 @@
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
                             <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
@@ -127,30 +129,48 @@
                                      Visibility="Collapsed" Style="{StaticResource ComboBoxStyle}" controls:SearchableComboBox.IsSearchable="True" controls:SearchableComboBox.SearchPaths="JobTitle,PhoneNumber" ToolTip="اكتب للبحث أو اختر من القائمة"/>
                             <Label Content="البند:" Grid.Row="3" Grid.Column="0" VerticalAlignment="Center"/>
                             <TextBox x:Name="ItemTextBox" Grid.Row="3" Grid.Column="1" Margin="5" Height="40" VerticalContentAlignment="Center"/>
-                            <Label Content="المبلغ:" Grid.Row="3" Grid.Column="2" VerticalAlignment="Center"/>
+                            <Label x:Name="AmountLabel" Content="المبلغ (ج.م):" Grid.Row="3" Grid.Column="2" VerticalAlignment="Center"/>
                             <TextBox x:Name="AmountTextBox" Grid.Row="3" Grid.Column="3" Margin="5" Height="40" VerticalContentAlignment="Center" PreviewTextInput="AmountTextBox_PreviewTextInput"/>
+                            <Label x:Name="CurrencyLabel" Content="عملة الدفع:" Grid.Row="3" Grid.Column="4" VerticalAlignment="Center" Visibility="Collapsed"/>
+                            <ComboBox x:Name="CurrencyComboBox" Grid.Row="3" Grid.Column="5" Margin="5" Height="40" Visibility="Collapsed"
+                                     DisplayMemberPath="Display" SelectedValuePath="Code"
+                                     SelectionChanged="CurrencyComboBox_SelectionChanged" Style="{StaticResource ComboBoxStyle}"
+                                     ToolTip="عملة ما دفعه العميل فعلًا؛ الجنيه هو الافتراضي، وبعملة أخرى يُدخل المبلغ الأصلي وسعر الصرف صراحةً ويُحسب المعادل بالجنيه"/>
                             <Label Content="التاريخ:" Grid.Row="4" Grid.Column="0" VerticalAlignment="Center"/>
                             <!-- توطين هذه الصفحة فقط: تاريخ يوم/شهر/سنة ونص منتقي عربي بدل الافتراضي الإنجليزي -->
                             <DatePicker x:Name="DatePicker" Grid.Row="4" Grid.Column="1" Margin="5" Height="40" SelectedDateFormat="Short" Language="ar-EG" ToolTip="اختر التاريخ (يوم/شهر/سنة)"/>
-                            <Label Content="ملاحظات:" Grid.Row="5" Grid.Column="0" VerticalAlignment="Top" Margin="0,5,0,0"/>
-                            <TextBox x:Name="NotesTextBox" Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="3" Margin="5" AcceptsReturn="True" TextWrapping="Wrap" Height="60"/>
-                            <Button x:Name="AddTransactionButton" Content="إضافة معاملة" Grid.Row="6" Grid.Column="1" Margin="5" Padding="10,5" Height="40"
-                                    Background="#27AE60" Foreground="White" Cursor="Hand" Click="AddTransactionButton_Click"/>
-                            <Button x:Name="ClientDirectInvoiceButton" Content="فاتورة خامات دفعها العميل (مفصلة)" Grid.Row="6" Grid.Column="2" Grid.ColumnSpan="3" Margin="5" Padding="10,5" Height="40"
-                                    Background="#8E44AD" Foreground="White" Cursor="Hand" Click="ClientDirectInvoiceButton_Click"
+                            <!-- دفع بعملة أخرى (وارد فقط): مبلغ أصلي + سعر صرف صريح يدخله المستخدم، والمعادل بالجنيه محسوب ويظهر في خانة المبلغ -->
+                            <StackPanel x:Name="ForeignCurrencyPanel" Orientation="Horizontal" Grid.Row="5" Grid.Column="0" Grid.ColumnSpan="6" Visibility="Collapsed">
+                                <Label Content="المبلغ الأصلي:" VerticalAlignment="Center"/>
+                                <TextBox x:Name="OriginalAmountTextBox" Margin="5" Width="140" Height="40" VerticalContentAlignment="Center"
+                                         PreviewTextInput="AmountTextBox_PreviewTextInput" TextChanged="ForeignCurrencyInput_TextChanged"
+                                         ToolTip="ما دفعه العميل فعلًا بالعملة المختارة"/>
+                                <Label Content="سعر الصرف (ج.م لكل وحدة):" VerticalAlignment="Center"/>
+                                <TextBox x:Name="ExchangeRateTextBox" Margin="5" Width="140" Height="40" VerticalContentAlignment="Center"
+                                         PreviewTextInput="AmountTextBox_PreviewTextInput" TextChanged="ForeignCurrencyInput_TextChanged"
+                                         ToolTip="سعر الصرف الصريح الذي تمت به الدفعة — يُدخل يدويًا ولا يُفترض أي سعر سوق"/>
+                                <TextBlock x:Name="ForeignEquivalentText" VerticalAlignment="Center" Margin="10,0,0,0" FontWeight="SemiBold"
+                                           Text="المعادل بالجنيه يظهر بعد إدخال المبلغ الأصلي وسعر الصرف."/>
+                            </StackPanel>
+                            <Label Content="ملاحظات:" Grid.Row="6" Grid.Column="0" VerticalAlignment="Top" Margin="0,5,0,0"/>
+                            <TextBox x:Name="NotesTextBox" Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="3" Margin="5" AcceptsReturn="True" TextWrapping="Wrap" Height="60"/>
+                            <Button x:Name="AddTransactionButton" Content="إضافة معاملة" Grid.Row="7" Grid.Column="1" Margin="5" Padding="10,5" Height="40"
+                                    Background="{DynamicResource UiSuccessBrush}" Foreground="{DynamicResource UiOnColorBrush}" Cursor="Hand" Click="AddTransactionButton_Click"/>
+                            <Button x:Name="ClientDirectInvoiceButton" Content="فاتورة خامات دفعها العميل (مفصلة)" Grid.Row="7" Grid.Column="2" Grid.ColumnSpan="3" Margin="5" Padding="10,5" Height="40"
+                                    Background="{DynamicResource UiPurpleBrush}" Foreground="{DynamicResource UiOnColorBrush}" Cursor="Hand" Click="ClientDirectInvoiceButton_Click"
                                     ToolTip="الانتقال لصفحة المشتريات بوضع «دفعها العميل مباشرة» للعميل المحدد (تُقفل هذه النافذة وترجع إليها بعد إغلاق المشتريات): قيمة الخامات لا تدخل وارد/منصرف الحساب، والمستحق على العميل هو أتعاب الإشراف فقط"/>
-                            <Button x:Name="SaveAndAddAnotherButton" Content="حفظ وإضافة أخرى" Grid.Row="7" Grid.Column="1" Margin="5" Padding="10,5" Height="40"
-                                    Background="#1E8449" Foreground="White" Cursor="Hand" Click="SaveAndAddAnotherButton_Click"
+                            <Button x:Name="SaveAndAddAnotherButton" Content="حفظ وإضافة أخرى" Grid.Row="8" Grid.Column="1" Margin="5" Padding="10,5" Height="40"
+                                    Background="{DynamicResource UiSuccessBrush}" Foreground="{DynamicResource UiOnColorBrush}" Cursor="Hand" Click="SaveAndAddAnotherButton_Click"
                                     ToolTip="حفظ الحركة والبقاء في النموذج لحركة تالية بنفس العميل والنوع وطريقة الدفع والتاريخ"/>
-                            <Button x:Name="QuickClientDirectButton" Content="إضافة سريعة: خامات دفعها العميل" Grid.Row="7" Grid.Column="2" Grid.ColumnSpan="3" Margin="5" Padding="10,5" Height="40"
-                                    Background="#6C3483" Foreground="White" Cursor="Hand" Click="QuickClientDirectButton_Click"
+                            <Button x:Name="QuickClientDirectButton" Content="إضافة سريعة: خامات دفعها العميل" Grid.Row="8" Grid.Column="2" Grid.ColumnSpan="3" Margin="5" Padding="10,5" Height="40"
+                                    Background="{DynamicResource UiPurpleBrush}" Foreground="{DynamicResource UiOnColorBrush}" Cursor="Hand" Click="QuickClientDirectButton_Click"
                                     ToolTip="حوار صغير لتسجيل خامات دفعها العميل مباشرة (بند ومبلغ أو كمية×سعر وتاريخ ومورد اختياري) دون مغادرة حساب العميل؛ المستحق هو أتعاب الإشراف فقط"/>
                         </Grid>
                     </StackPanel>
                 </Border>
 
                 <!-- سجل المعاملات -->
-                <Border BorderBrush="#DEE2E6" BorderThickness="1" CornerRadius="8" Padding="10" Margin="0,10,0,0" Background="White">
+                <Border BorderBrush="{DynamicResource UiBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="10" Margin="0,10,0,0" Background="{DynamicResource UiSurfaceBrush}">
                     <StackPanel>
                         <TextBlock Text="سجل المعاملات" FontWeight="Bold" FontSize="16" Margin="0,0,0,10"/>
                         <!-- خانة بحث موحدة بعدّاد نتائج وزر مسح (بند 11) -->
@@ -172,13 +192,14 @@
                                        FontWeight="SemiBold"/>
                         </Grid>
                         <TextBlock Text="البحث للعرض فقط — الأرصدة وكشف الحساب على كل حركات العميل."
-                                   FontSize="11" Foreground="#6C757D" Margin="0,0,0,8"/>
+                                   FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}" Margin="0,0,0,8"/>
                         <DataGrid x:Name="TransactionsDataGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" SelectionMode="Single" Height="180" RowHeight="40"
-                                  AlternatingRowBackground="#F8F9FA" EnableRowVirtualization="True" VirtualizingPanel.IsVirtualizing="True">
+                                  AlternatingRowBackground="{DynamicResource UiSurfaceBrush}" EnableRowVirtualization="True" VirtualizingPanel.IsVirtualizing="True">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="اسم العميل" Binding="{Binding Client.OwnerName}" Width="Auto"/>
                                 <DataGridTextColumn Header="البند" Binding="{Binding Item}" Width="*"/>
                                 <DataGridTextColumn Header="المبلغ" Binding="{Binding Amount, StringFormat=N2}" Width="Auto"/>
+                                <DataGridTextColumn Header="عملة الدفع" Binding="{Binding ., Converter={StaticResource ForeignCurrencyDisplayConverter}}" Width="Auto"/>
                                 <DataGridTextColumn Header="التاريخ" Binding="{Binding Date, StringFormat=yyyy-MM-dd}" Width="115" MinWidth="110"/>
                                 <DataGridTextColumn Header="الملاحظات" Binding="{Binding Notes}" Width="2*"/>
                                 <DataGridTextColumn Header="النوع" Binding="{Binding Type, Converter={StaticResource TransactionTypeArabicConverter}}" Width="Auto"/>
@@ -192,7 +213,7 @@
                                 <DataGridTemplateColumn Header="تكرار" Width="SizeToHeader">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
-                                            <Button Content="تكرار" Click="DuplicateTransaction_Click" Padding="10,2" Background="#2E86C1" Foreground="White"
+                                            <Button Content="تكرار" Click="DuplicateTransaction_Click" Padding="10,2" Background="{DynamicResource UiPrimaryBrush}" Foreground="{DynamicResource UiOnColorBrush}"
                                                     ToolTip="نسخ هذه الحركة بتاريخ اليوم عبر مسار الإضافة نفسه (للوارد والمصروف اليدوي فقط)"/>
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
@@ -200,7 +221,7 @@
                                 <DataGridTemplateColumn Header="حذف" Width="SizeToHeader">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
-                                            <Button Content="حذف" Click="DeleteTransaction_Click" Padding="10,2" Background="#C0392B" Foreground="White"/>
+                                            <Button Content="حذف" Click="DeleteTransaction_Click" Padding="10,2" Background="{DynamicResource UiDangerBrush}" Foreground="{DynamicResource UiOnColorBrush}"/>
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
@@ -210,7 +231,7 @@
                 </Border>
 
                 <!-- الإجماليات + الأزرار -->
-                <Border BorderBrush="#DEE2E6" BorderThickness="1" CornerRadius="8" Padding="10" Margin="0,10,0,0" Background="White">
+                <Border BorderBrush="{DynamicResource UiBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="10" Margin="0,10,0,0" Background="{DynamicResource UiSurfaceBrush}">
                     <StackPanel>
                         <Grid Margin="0,5,0,10">
                             <Grid.ColumnDefinitions>
@@ -229,41 +250,45 @@
                             <TextBlock Text="الرصيد المتبقي:" Grid.Column="4" FontWeight="Bold" VerticalAlignment="Center"/>
                             <TextBlock x:Name="RemainingBalance" Grid.Column="5" HorizontalAlignment="Left" FontWeight="Bold" VerticalAlignment="Center" Margin="5,0,0,0"/>
                         </Grid>
-                        <TextBlock x:Name="SupervisionFeesNote" Margin="0,0,0,8" Foreground="#6C3483" FontWeight="SemiBold"
+                        <TextBlock x:Name="SupervisionFeesNote" Margin="0,0,0,8" Foreground="{DynamicResource UiPurpleTextBrush}" FontWeight="SemiBold"
                                    TextWrapping="Wrap" Visibility="Collapsed"/>
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                            <Button x:Name="PrintButton" Content="طباعة" Margin="5" Padding="15,5" Height="40" Background="#3498DB" Foreground="White" Cursor="Hand" Click="PrintButton_Click"
+                        <WrapPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                            <Button x:Name="PrintButton" Content="طباعة" Margin="5" Padding="15,5" Height="40" Background="{DynamicResource UiPrimaryBrush}" Foreground="{DynamicResource UiOnColorBrush}" Cursor="Hand" Click="PrintButton_Click"
                                     ToolTip="معاينة وطباعة كشف الحساب كاملًا (ملخص + دفتر حركات + بنود الفواتير) على طابعة مختارة، أو حفظه PDF/HTML/Excel"/>
-                            <Button x:Name="PrintReceiptButton" Content="طباعة إيصال استلام" Margin="5" Padding="15,5" Height="40" Background="#27AE60" Foreground="White" Cursor="Hand" Click="PrintReceiptButton_Click"
+                            <Button x:Name="PrintReceiptButton" Content="طباعة إيصال استلام" Margin="5" Padding="15,5" Height="40" Background="{DynamicResource UiSuccessBrush}" Foreground="{DynamicResource UiOnColorBrush}" Cursor="Hand" Click="PrintReceiptButton_Click"
                                     ToolTip="معاينة وطباعة إيصال استلام للحركة الواردة المحددة في الجدول على طابعة مختارة، أو حفظه PDF/HTML/Excel"/>
-                            <Button x:Name="SendWhatsAppButton" Content="واتساب: كشف الحساب" Margin="5" Padding="15,5" Height="40" Background="#17A2B8" Foreground="White" Cursor="Hand" Click="SendWhatsAppButton_Click"
+                            <Button x:Name="SendWhatsAppButton" Content="واتساب: كشف الحساب" Margin="5" Padding="15,5" Height="40" Background="{DynamicResource UiTealBrush}" Foreground="{DynamicResource UiOnColorBrush}" Cursor="Hand" Click="SendWhatsAppButton_Click"
                                     ToolTip="يفتح محادثة واتساب العميل بنص الكشف جاهزًا (لا يُرسل تلقائيًا — تراجعه وتضغط إرسال بنفسك) وينسخ النص في الحافظة احتياطيًا"/>
-                            <Button x:Name="StatementLinkButton" Content="رابط كشف آمن" Margin="5" Padding="15,5" Height="40" Background="#6C3483" Foreground="White" Cursor="Hand" Click="StatementLinkButton_Click"
+                            <Button x:Name="StatementLinkButton" Content="رابط كشف آمن" Margin="5" Padding="15,5" Height="40" Background="{DynamicResource UiPurpleBrush}" Foreground="{DynamicResource UiOnColorBrush}" Cursor="Hand" Click="StatementLinkButton_Click"
                                     ToolTip="يرفع كشف الحساب إلى Google Drive الخاص بك برابط عشوائي صالح 7 أيام ويفتح واتساب العميل بالرسالة والرابط جاهزين — لا يُرسل تلقائيًا، ومن يصله الرابط يستطيع فتح الكشف حتى انتهائه أو إلغائه"/>
-                            <Button x:Name="RevokeStatementLinksButton" Content="إلغاء روابط الكشف" Margin="5" Padding="15,5" Height="40" Background="#922B21" Foreground="White" Cursor="Hand" Click="RevokeStatementLinksButton_Click"
-                                    ToolTip="يحذف ملفات كشف حساب هذا العميل المشاركة من Google Drive نهائيًا فتتوقف روابطها فورًا"/>
-                            <Button x:Name="ExportStatementButton" Content="تصدير كشف الحساب" Margin="5" Padding="15,5" Height="40" Background="#F39C12" Foreground="White" Cursor="Hand" Click="ExportStatement_Click"
+                            <Button x:Name="RevokeStatementLinksButton" Content="إلغاء روابط الكشف" Margin="5" Padding="15,5" Height="40" Background="{DynamicResource UiDangerBrush}" Foreground="{DynamicResource UiOnColorBrush}" Cursor="Hand" Click="RevokeStatementLinksButton_Click"
+                                    ToolTip="يحذف ملفات كشف حساب وبوابة هذا العميل المشاركة من Google Drive نهائيًا فتتوقف روابطها فورًا"/>
+                            <Button x:Name="ExportStatementButton" Content="تصدير كشف الحساب" Margin="5" Padding="15,5" Height="40" Background="{DynamicResource UiWarningBrush}" Foreground="{DynamicResource UiOnColorBrush}" Cursor="Hand" Click="ExportStatement_Click"
                                     ToolTip="تصدير نفس الكشف بصيغة Excel أو PDF أو HTML أو CSV"/>
-                        </StackPanel>
+                            <Button x:Name="ClientPortalButton" Content="بوابة العميل" Margin="5" Padding="15,5" Height="40" Background="{DynamicResource UiPrimaryBrush}" Foreground="{DynamicResource UiOnColorBrush}" Cursor="Hand" Click="ClientPortalButton_Click"
+                                    ToolTip="يرفع صفحة بوابة عميل (الرصيد والعقود والمراحل وآخر الدفعات، بلا هاتف ولا ملاحظات داخلية) إلى Google Drive الخاص بك برابط عشوائي صالح 7 أيام ويفتح واتساب العميل بالرسالة جاهزة — لا يُرسل تلقائيًا، ومن يصله الرابط يستطيع فتح الصفحة حتى انتهائه أو إلغائه بزر «إلغاء روابط الكشف»"/>
+                            <Button x:Name="EInvoiceDraftButton" Content="مسودة فاتورة إلكترونية" Margin="5" Padding="15,5" Height="40" Background="{DynamicResource UiWarningBrush}" Foreground="{DynamicResource UiOnColorBrush}" Cursor="Hand" Click="EInvoiceDraftButton_Click"
+                                    ToolTip="يولّد مسودة JSON فاتورة إلكترونية من الدفعة الواردة المحددة أو عقد العميل لعرضها وحفظها ملفًا — مسودة فقط غير موقعة وغير مرسلة إلى مصلحة الضرائب، والإرسال الفعلي يحتاج منظومة ETA وختمًا إلكترونيًا"/>
+                        </WrapPanel>
                     </StackPanel>
                 </Border>
             </StackPanel>
 
             <!-- اللوحة اليمنى (مسودة بيانات العميل) -->
-            <Border Grid.Row="1" Grid.Column="1" Background="#0A0A2D" CornerRadius="8" Padding="15" Margin="10,0,0,0" VerticalAlignment="Top">
+            <Border Grid.Row="1" Grid.Column="1" Background="{DynamicResource UiPrimaryPressedBrush}" CornerRadius="8" Padding="15" Margin="10,0,0,0" VerticalAlignment="Top">
                 <StackPanel>
-                    <TextBlock Text="مسودة بيانات العميل" FontWeight="Bold" FontSize="18" Foreground="White" HorizontalAlignment="Center" Margin="0,0,0,15"/>
-                    <TextBlock Text="تفاصيل قطعة الأرض" FontWeight="SemiBold" FontSize="14" Foreground="White" Margin="0,0,0,5"/>
+                    <TextBlock Text="مسودة بيانات العميل" FontWeight="Bold" FontSize="18" Foreground="{DynamicResource UiOnColorBrush}" HorizontalAlignment="Center" Margin="0,0,0,15"/>
+                    <TextBlock Text="تفاصيل قطعة الأرض" FontWeight="SemiBold" FontSize="14" Foreground="{DynamicResource UiOnColorBrush}" Margin="0,0,0,5"/>
                     <StackPanel Margin="0,5,0,10">
-                        <TextBlock x:Name="PlotNumberLabel" Text="رقم القطعة: " FontWeight="Bold" Foreground="White" Margin="0,3"/>
-                        <TextBlock x:Name="NeighborhoodLabel" Text="المجاورة: " FontWeight="Bold" Foreground="White" Margin="0,3"/>
-                        <TextBlock x:Name="AdjacentLabel" Text="الحي: " FontWeight="Bold" Foreground="White" Margin="0,3"/>
-                        <TextBlock x:Name="CityLabel" Text="المدينة: " FontWeight="Bold" Foreground="White" Margin="0,3"/>
+                        <TextBlock x:Name="PlotNumberLabel" Text="رقم القطعة: " FontWeight="Bold" Foreground="{DynamicResource UiOnColorBrush}" Margin="0,3"/>
+                        <TextBlock x:Name="NeighborhoodLabel" Text="المجاورة: " FontWeight="Bold" Foreground="{DynamicResource UiOnColorBrush}" Margin="0,3"/>
+                        <TextBlock x:Name="AdjacentLabel" Text="الحي: " FontWeight="Bold" Foreground="{DynamicResource UiOnColorBrush}" Margin="0,3"/>
+                        <TextBlock x:Name="CityLabel" Text="المدينة: " FontWeight="Bold" Foreground="{DynamicResource UiOnColorBrush}" Margin="0,3"/>
                     </StackPanel>
-                    <TextBlock Text="حالة الحساب" FontWeight="SemiBold" FontSize="14" Foreground="White" Margin="0,15,0,5"/>
+                    <TextBlock Text="حالة الحساب" FontWeight="SemiBold" FontSize="14" Foreground="{DynamicResource UiOnColorBrush}" Margin="0,15,0,5"/>
                     <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
-                        <TextBlock Text="الرصيد الحالي:" FontWeight="Bold" Foreground="White"/>
-                        <TextBlock x:Name="ClientBalance" FontWeight="Bold" Foreground="White" Margin="5,0,0,0"/>
+                        <TextBlock Text="الرصيد الحالي:" FontWeight="Bold" Foreground="{DynamicResource UiOnColorBrush}"/>
+                        <TextBlock x:Name="ClientBalance" FontWeight="Bold" Foreground="{DynamicResource UiOnColorBrush}" Margin="5,0,0,0"/>
                     </StackPanel>
                 </StackPanel>
             </Border>

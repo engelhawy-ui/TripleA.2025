@@ -1,4 +1,4 @@
-﻿<UserControl x:Class="SimpleAccountingAppNew.PurchaseInvoicesContent" AutomationProperties.AutomationId="PurchaseInvoicesContent"
+<UserControl x:Class="SimpleAccountingAppNew.PurchaseInvoicesContent" AutomationProperties.AutomationId="PurchaseInvoicesContent"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="clr-namespace:SimpleAccountingAppNew.Controls"
@@ -9,7 +9,7 @@
         xmlns:views="clr-namespace:SimpleAccountingAppNew.Views"
         mc:Ignorable="d"
         FlowDirection="RightToLeft"
-        Background="{StaticResource PrimaryBackgroundColor}">
+        Background="{DynamicResource UiContentBackgroundBrush}">
 
     <UserControl.Resources>
         <ResourceDictionary>
@@ -17,6 +17,31 @@
                 <ResourceDictionary Source="Styles/CommonStyles.xaml"/>
             </ResourceDictionary.MergedDictionaries>
             <converters:NullableDecimalConverter x:Key="NullableDecimalConverter"/>
+
+            <!-- تباين بنود الفاتورة: الخلية المحددة خلفيتها زرقاء
+                 (UiPrimaryBrush) ونصها أبيض، لكن خانات الكتابة داخل
+                 قوالب الأعمدة تأخذ لون النص الداكن من النمط الضمني
+                 لـTextBox فتصير غير مقروءة على الأزرق. الحل المحلي:
+                 لون النص والمؤشر يتبعان لون الخلية الحاضنة نفسه —
+                 أبيض عند التحديد وداكن بدونه — بلا مساس بأنماط
+                 الجداول العامة في بقية الشاشات. -->
+            <Style x:Key="PurchaseItemCellTextStyle" TargetType="TextBlock">
+                <Setter Property="Foreground"
+                        Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=DataGridCell}}"/>
+            </Style>
+            <Style x:Key="PurchaseItemCellTextBoxStyle" TargetType="TextBox">
+                <Setter Property="Background" Value="Transparent"/>
+                <Setter Property="BorderThickness" Value="0"/>
+                <Setter Property="Foreground"
+                        Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=DataGridCell}}"/>
+                <Setter Property="CaretBrush"
+                        Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=DataGridCell}}"/>
+                <Setter Property="SelectionBrush" Value="{DynamicResource UiInputBackgroundBrush}"/>
+                <Setter Property="SelectionTextBrush" Value="{DynamicResource UiTextBrush}"/>
+                <Setter Property="SelectionOpacity" Value="1"/>
+                <Setter Property="VerticalContentAlignment" Value="Center"/>
+                <Setter Property="FocusVisualStyle" Value="{StaticResource UiFocusVisualStyle}"/>
+            </Style>
         </ResourceDictionary>
     </UserControl.Resources>
 
@@ -64,7 +89,7 @@
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
-                    <TextBlock Grid.Row="0" Text="قائمة فواتير المشتريات" FontWeight="Bold" FontSize="16" Margin="0,0,0,10" Foreground="{StaticResource DarkTextColor}"/>
+                    <TextBlock Grid.Row="0" Text="قائمة فواتير المشتريات" FontWeight="Bold" FontSize="16" Margin="0,0,0,10" Foreground="{DynamicResource DarkTextColor}"/>
 
                     <!-- أزرار التحكم أعلى الجدول: عرض تلقائي على قد النص
                          (MinWidth فقط) حتى لا يُقصّ النص أبدًا -->
@@ -92,7 +117,7 @@
                                 Click="ClearInvoiceSearchButton_Click"/>
                         <TextBlock Grid.Column="2" x:Name="InvoiceSearchCountText"
                                    Margin="10,0,0,0" VerticalAlignment="Center"
-                                   FontWeight="SemiBold" Foreground="{StaticResource DarkTextColor}"/>
+                                   FontWeight="SemiBold" Foreground="{DynamicResource DarkTextColor}"/>
                     </Grid>
 
                     <DataGrid Grid.Row="3" x:Name="PurchaseInvoicesDataGrid"
@@ -127,7 +152,7 @@
             <Border Grid.Column="1" Grid.Row="1" Style="{StaticResource BorderStyle}">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="10">
-                        <TextBlock Text="تفاصيل الفاتورة" FontWeight="Bold" FontSize="16" Margin="0,0,0,10" Foreground="{StaticResource DarkTextColor}"/>
+                        <TextBlock Text="تفاصيل الفاتورة" FontWeight="Bold" FontSize="16" Margin="0,0,0,10" Foreground="{DynamicResource DarkTextColor}"/>
 
                         <Grid>
                             <Grid.ColumnDefinitions>
@@ -204,13 +229,13 @@
                                           SelectionChanged="FeeItemComboBox_SelectionChanged"
                                           Style="{StaticResource ComboBoxStyle}" IsEnabled="{Binding IsEditable}"/>
                                 <TextBlock TextWrapping="Wrap" FontSize="12" Margin="0,4,0,0"
-                                           Foreground="{StaticResource DarkTextColor}"
+                                           Foreground="{DynamicResource DarkTextColor}"
                                            Text="افتراضيًا فاتورة الشراء على بند الفرش والمشتريات. أساس نسبة الفرش: إجمالي الفاتورة كما هو مسجل. فاتورة مكتب بلا بند بلا أتعاب كما كانت؛ اختيار بند لها يجعلها شراءً نيابة عن العميل: إجماليها مسترد منه + أتعاب البند."/>
                             </StackPanel>
 
                             <Border Grid.Row="5" Grid.Column="0" Grid.ColumnSpan="4" Margin="0,6,0,6" Padding="10"
-                                    BorderThickness="1" BorderBrush="{StaticResource DarkTextColor}" CornerRadius="4">
-                                <TextBlock TextWrapping="Wrap" Foreground="{StaticResource DarkTextColor}"
+                                    BorderThickness="1" BorderBrush="{DynamicResource DarkTextColor}" CornerRadius="4">
+                                <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource DarkTextColor}"
                                            Text="قاعدة نسبة الإشراف هي صافي قيمة الفاتورة المسجلة من بنودها. إذا دفع العميل للمورد مباشرة لا يدخل مبلغ المشتريات خزينة المكتب ولا يُسجل مديونية مورد على المكتب، ولا يُحمَّل على العميل كتكلفة مشتريات؛ المستحق على العميل عند الاعتماد هو أتعاب النسبة فقط، وتاريخ استحقاقها هو تاريخ الفاتورة نفسه. عقد الإشراف بنسبة ومشروع الموقع يُربطان تلقائيًا من بيانات العميل، ولا يُسأل عنهما إلا إن تعددا فعلًا."/>
                             </Border>
 
@@ -225,7 +250,7 @@
                                 <Button x:Name="AttachFileButton" Content="رفع ملف" Click="AttachFile_Click" Margin="0,0,10,0" Padding="14,4"
                                         Style="{StaticResource SecondaryButtonStyle}" Height="32" MinWidth="100" IsEnabled="{Binding IsEditable}"/>
                                 <TextBlock Text="{Binding SelectedPurchaseInvoice.AttachmentFilename}" VerticalAlignment="Center"
-                                           TextWrapping="Wrap" MaxWidth="220" Foreground="{StaticResource DarkTextColor}"/>
+                                           TextWrapping="Wrap" MaxWidth="220" Foreground="{DynamicResource DarkTextColor}"/>
                                 <Button x:Name="ViewImageButton" Content="عرض" Click="ViewImage_Click" Margin="10,0,0,0" Padding="14,4"
                                         Style="{StaticResource SecondaryButtonStyle}" Height="32" MinWidth="80"/>
                             </WrapPanel>
@@ -242,7 +267,7 @@
                         <!-- اقتراح سعر دفتر الأسعار/تحديثه (بند 21): ظاهر صريح
                              ولا يطبق إلا بنقرة التأكيد -->
                         <Border x:Name="PriceSuggestionBorder" Visibility="Collapsed"
-                                Background="#FFF8E1" BorderBrush="#F39C12" BorderThickness="1"
+                                Background="{DynamicResource UiWarningSoftBrush}" BorderBrush="{DynamicResource UiWarningBrush}" BorderThickness="1"
                                 CornerRadius="5" Padding="12" Margin="0,16,0,0">
                             <Grid>
                                 <Grid.ColumnDefinitions>
@@ -252,7 +277,7 @@
                                 </Grid.ColumnDefinitions>
                                 <TextBlock x:Name="PriceSuggestionText" Grid.Column="0"
                                            TextWrapping="Wrap" VerticalAlignment="Center"
-                                           Foreground="{StaticResource DarkTextColor}"/>
+                                           Foreground="{DynamicResource DarkTextColor}"/>
                                 <Button x:Name="ApplyPriceSuggestionButton" Grid.Column="1"
                                         Content="تأكيد" Click="ApplyPriceSuggestion_Click"
                                         Style="{StaticResource PrimaryButtonStyle}"
@@ -264,7 +289,7 @@
                             </Grid>
                         </Border>
 
-                        <TextBlock Text="بنود الفاتورة" FontWeight="Bold" FontSize="16" Margin="0,20,0,10" Foreground="{StaticResource DarkTextColor}"/>
+                        <TextBlock Text="بنود الفاتورة" FontWeight="Bold" FontSize="16" Margin="0,20,0,10" Foreground="{DynamicResource DarkTextColor}"/>
 
                         <DataGrid x:Name="InvoiceItemsDataGrid"
                                   AutoGenerateColumns="False"
@@ -272,6 +297,7 @@
                                   CanUserDeleteRows="{Binding IsEditable}"
                                   ItemsSource="{Binding SelectedPurchaseInvoice.Items}"
                                   CellEditEnding="InvoiceItemsDataGrid_CellEditEnding"
+                                  PreviewMouseLeftButtonDown="InvoiceItemsDataGrid_PreviewMouseLeftButtonDown"
                                   Style="{StaticResource DataGridStyle}"
                                   ColumnHeaderStyle="{StaticResource DataGridColumnHeaderStyle}"
                                   RowStyle="{StaticResource DataGridRowStyle}"
@@ -283,13 +309,16 @@
                                             <TextBox Text="{Binding GeneralItem, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                                      TextAlignment="Right" Margin="2"
                                                      GotFocus="GeneralItem_GotFocus"
-                                                     BorderThickness="0"
-                                                     Background="Transparent"/>
+                                                     Style="{StaticResource PurchaseItemCellTextBoxStyle}"/>
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
-                                <DataGridTextColumn Header="الوصف" Binding="{Binding ItemDescription, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="2*"/>
-                                <DataGridTextColumn Header="الوحدة" Binding="{Binding Unit, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="*"/>
+                                <DataGridTextColumn Header="الوصف" Binding="{Binding ItemDescription, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="2*"
+                                                        ElementStyle="{StaticResource PurchaseItemCellTextStyle}"
+                                                        EditingElementStyle="{StaticResource PurchaseItemCellTextBoxStyle}"/>
+                                <DataGridTextColumn Header="الوحدة" Binding="{Binding Unit, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="*"
+                                                        ElementStyle="{StaticResource PurchaseItemCellTextStyle}"
+                                                        EditingElementStyle="{StaticResource PurchaseItemCellTextBoxStyle}"/>
 
                                 <DataGridTemplateColumn Header="الكمية" Width="*">
                                     <DataGridTemplateColumn.CellTemplate>
@@ -301,8 +330,7 @@
                                                      KeyDown="QuantityPrice_KeyDown"
                                                      GotFocus="QuantityPrice_GotFocus"
                                                      LostFocus="QuantityPrice_LostFocus"
-                                                     BorderThickness="0"
-                                                     Background="Transparent"/>
+                                                     Style="{StaticResource PurchaseItemCellTextBoxStyle}"/>
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
@@ -317,13 +345,13 @@
                                                      KeyDown="QuantityPrice_KeyDown"
                                                      GotFocus="QuantityPrice_GotFocus"
                                                      LostFocus="QuantityPrice_LostFocus"
-                                                     BorderThickness="0"
-                                                     Background="Transparent"/>
+                                                     Style="{StaticResource PurchaseItemCellTextBoxStyle}"/>
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
 
-                                <DataGridTextColumn Header="الإجمالي" Binding="{Binding LineTotal, Mode=OneWay, StringFormat='N3'}" IsReadOnly="True" Width="*"/>
+                                <DataGridTextColumn Header="الإجمالي" Binding="{Binding LineTotal, Mode=OneWay, StringFormat='N3'}" IsReadOnly="True" Width="*"
+                                                        ElementStyle="{StaticResource PurchaseItemCellTextStyle}"/>
 
                                 <DataGridTemplateColumn Width="Auto">
                                     <DataGridTemplateColumn.CellTemplate>

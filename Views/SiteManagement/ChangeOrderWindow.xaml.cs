@@ -1,10 +1,6 @@
-using System;
-using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
-using System.Linq;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -13,8 +9,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Win32;
 using SimpleAccountingAppNew.Models.SiteManagement;
 using SimpleAccountingAppNew.Services;
-using SimpleAccountingAppNew.Services.Export;
 using SimpleAccountingAppNew.Services.SiteManagement;
+using SimpleAccountingAppNew.Views.Ui;
 
 namespace SimpleAccountingAppNew.Views.SiteManagement
 {
@@ -314,7 +310,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 if (_orderId.HasValue)
                     await ReloadOrderAsync();
                 if (success != null)
-                    MessageBox.Show(this, success, Title,
+                    AppDialogs.Show(this, success, Title,
                         MessageBoxButton.OK,
                         MessageBoxImage.Information);
             }
@@ -328,7 +324,9 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             ArabicError.Show(this, "تنفيذ إجراء أمر التغيير",
                 ex.InnerException ?? ex, Title);
 
-        private async void Save_Click(object sender, RoutedEventArgs e)
+        private void Save_Click(object sender, RoutedEventArgs e) => SafeWindowOps.Observe(Save_ClickAsync(sender, e), nameof(Save_Click));
+
+        private async Task Save_ClickAsync(object sender, RoutedEventArgs e)
         {
             await RunAsync(async () =>
             {
@@ -345,10 +343,12 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             }, "حُفظت المسودة.");
         }
 
-        private async void Issue_Click(object sender, RoutedEventArgs e)
+        private void Issue_Click(object sender, RoutedEventArgs e) => SafeWindowOps.Observe(Issue_ClickAsync(sender, e), nameof(Issue_Click));
+
+        private async Task Issue_ClickAsync(object sender, RoutedEventArgs e)
         {
             if (!_orderId.HasValue) return;
-            if (MessageBox.Show(this,
+            if (AppDialogs.Show(this,
                     "إصدار المقترح للعميل يجمّد بنوده وأرقامه. " +
                     "لا تنفيذ قبل الاعتماد. متابعة؟",
                     Title, MessageBoxButton.YesNo,
@@ -359,7 +359,9 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 "صدر المقترح بمستند مجمّد بانتظار اعتماد العميل.");
         }
 
-        private async void Withdraw_Click(object sender, RoutedEventArgs e)
+        private void Withdraw_Click(object sender, RoutedEventArgs e) => SafeWindowOps.Observe(Withdraw_ClickAsync(sender, e), nameof(Withdraw_Click));
+
+        private async Task Withdraw_ClickAsync(object sender, RoutedEventArgs e)
         {
             if (!_orderId.HasValue) return;
             await RunAsync(() => _service.WithdrawToDraftAsync(
@@ -367,7 +369,9 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 "سُحب المقترح لمسودة للتعديل.");
         }
 
-        private async void Approve_Click(object sender, RoutedEventArgs e)
+        private void Approve_Click(object sender, RoutedEventArgs e) => SafeWindowOps.Observe(Approve_ClickAsync(sender, e), nameof(Approve_Click));
+
+        private async Task Approve_ClickAsync(object sender, RoutedEventArgs e)
         {
             if (!_orderId.HasValue) return;
             bool device = DeviceSignatureRadio.IsChecked == true;
@@ -408,7 +412,9 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 "سُجّل اعتماد العميل وجُمّد المستند ببصمته.");
         }
 
-        private async void Reject_Click(object sender, RoutedEventArgs e)
+        private void Reject_Click(object sender, RoutedEventArgs e) => SafeWindowOps.Observe(Reject_ClickAsync(sender, e), nameof(Reject_Click));
+
+        private async Task Reject_ClickAsync(object sender, RoutedEventArgs e)
         {
             if (!_orderId.HasValue) return;
             string? reason = SnagPrompt.Ask(this, "رفض العميل",
@@ -420,7 +426,9 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 "سُجّل رفض العميل وبقي المقترح في السجل.");
         }
 
-        private async void Cancel_Click(object sender, RoutedEventArgs e)
+        private void Cancel_Click(object sender, RoutedEventArgs e) => SafeWindowOps.Observe(Cancel_ClickAsync(sender, e), nameof(Cancel_Click));
+
+        private async Task Cancel_ClickAsync(object sender, RoutedEventArgs e)
         {
             if (!_orderId.HasValue) return;
             string? reason = SnagPrompt.Ask(this, "إلغاء أمر التغيير",
@@ -430,7 +438,9 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 _orderId.Value, Actor, reason), "أُلغي الأمر بسبب موثق.");
         }
 
-        private async void Reissue_Click(object sender, RoutedEventArgs e)
+        private void Reissue_Click(object sender, RoutedEventArgs e) => SafeWindowOps.Observe(Reissue_ClickAsync(sender, e), nameof(Reissue_Click));
+
+        private async Task Reissue_ClickAsync(object sender, RoutedEventArgs e)
         {
             if (!_orderId.HasValue) return;
             await RunAsync(async () =>
@@ -441,8 +451,9 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             }, "أُعيد الإصدار مسودة برقم جديد، والسابق مستبدل في السجل.");
         }
 
-        private async void CloseExecuted_Click(
-            object sender, RoutedEventArgs e)
+        private void CloseExecuted_Click(object sender, RoutedEventArgs e) => SafeWindowOps.Observe(CloseExecuted_ClickAsync(sender, e), nameof(CloseExecuted_Click));
+
+        private async Task CloseExecuted_ClickAsync(object sender, RoutedEventArgs e)
         {
             if (!_orderId.HasValue) return;
             string? reference = SnagPrompt.Ask(this, "إغلاق منفذ",
@@ -454,11 +465,12 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 "أُغلق الأمر منفذًا بمرجع تنفيذه.");
         }
 
-        private async void ConfirmFee_Click(
-            object sender, RoutedEventArgs e)
+        private void ConfirmFee_Click(object sender, RoutedEventArgs e) => SafeWindowOps.Observe(ConfirmFee_ClickAsync(sender, e), nameof(ConfirmFee_Click));
+
+        private async Task ConfirmFee_ClickAsync(object sender, RoutedEventArgs e)
         {
             if (!_orderId.HasValue) return;
-            if (MessageBox.Show(this,
+            if (AppDialogs.Show(this,
                     "تأكيد الأتعاب صراحة ينشئ استحقاقها ومرآة حساب " +
                     "العميل مرة واحدة. متابعة؟",
                     Title, MessageBoxButton.YesNo,
@@ -469,11 +481,12 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 "أُكّدت الأتعاب وأُنشئ استحقاقها.");
         }
 
-        private async void AdjustDates_Click(
-            object sender, RoutedEventArgs e)
+        private void AdjustDates_Click(object sender, RoutedEventArgs e) => SafeWindowOps.Observe(AdjustDates_ClickAsync(sender, e), nameof(AdjustDates_Click));
+
+        private async Task AdjustDates_ClickAsync(object sender, RoutedEventArgs e)
         {
             if (!_orderId.HasValue) return;
-            if (MessageBox.Show(this,
+            if (AppDialogs.Show(this,
                     "تطبيق اقتراح تعديل نهاية المرحلة المخططة " +
                     "بمقدار أثر مدة الأمر المعتمد؟ يطبق مرة واحدة.",
                     Title, MessageBoxButton.YesNo,
@@ -484,8 +497,9 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 "عُدّلت نهاية المرحلة باقتراح مؤكد موثق.");
         }
 
-        private async void ToggleClientReport_Click(
-            object sender, RoutedEventArgs e)
+        private void ToggleClientReport_Click(object sender, RoutedEventArgs e) => SafeWindowOps.Observe(ToggleClientReport_ClickAsync(sender, e), nameof(ToggleClientReport_Click));
+
+        private async Task ToggleClientReport_ClickAsync(object sender, RoutedEventArgs e)
         {
             if (!_orderId.HasValue) return;
             var order = await _context.ChangeOrders.AsNoTracking()
@@ -499,8 +513,9 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                     : "لن يظهر الأمر في تقرير العميل.");
         }
 
-        private async void ExportPdf_Click(
-            object sender, RoutedEventArgs e)
+        private void ExportPdf_Click(object sender, RoutedEventArgs e) => SafeWindowOps.Observe(ExportPdf_ClickAsync(sender, e), nameof(ExportPdf_Click));
+
+        private async Task ExportPdf_ClickAsync(object sender, RoutedEventArgs e)
         {
             if (!_orderId.HasValue) return;
             var dialog = new SaveFileDialog
@@ -514,8 +529,9 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 "صُدّر PDF الأمر (المعتمد من مستنده المجمّد).");
         }
 
-        private async void ExportExcel_Click(
-            object sender, RoutedEventArgs e)
+        private void ExportExcel_Click(object sender, RoutedEventArgs e) => SafeWindowOps.Observe(ExportExcel_ClickAsync(sender, e), nameof(ExportExcel_Click));
+
+        private async Task ExportExcel_ClickAsync(object sender, RoutedEventArgs e)
         {
             if (!_orderId.HasValue) return;
             var dialog = new SaveFileDialog
@@ -529,7 +545,9 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 "صُدّر Excel بنود الأمر.");
         }
 
-        private async void Print_Click(object sender, RoutedEventArgs e)
+        private void Print_Click(object sender, RoutedEventArgs e) => SafeWindowOps.Observe(Print_ClickAsync(sender, e), nameof(Print_Click));
+
+        private async Task Print_ClickAsync(object sender, RoutedEventArgs e)
         {
             if (!_orderId.HasValue) return;
             try

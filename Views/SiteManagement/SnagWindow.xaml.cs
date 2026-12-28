@@ -1,7 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using Microsoft.EntityFrameworkCore;
@@ -9,6 +5,7 @@ using Microsoft.Win32;
 using SimpleAccountingAppNew.Models.SiteManagement;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.SiteManagement;
+using SimpleAccountingAppNew.Views.Ui;
 
 namespace SimpleAccountingAppNew.Views.SiteManagement
 {
@@ -87,7 +84,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 .FirstOrDefaultAsync(n => n.Id == _noteId!.Value);
             if (note == null)
             {
-                MessageBox.Show(this, "البند لم يعد موجودًا.", "بند تسليم",
+                AppDialogs.Show(this, "البند لم يعد موجودًا.", "بند تسليم",
                     MessageBoxButton.OK, MessageBoxImage.Warning);
                 Close();
                 return;
@@ -176,14 +173,14 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 {
                     await _service.EditFieldsAsync(
                         _noteId.Value, ReadInput(), Actor);
-                    MessageBox.Show(this, "تم حفظ بيانات البند.", "بند تسليم",
+                    AppDialogs.Show(this, "تم حفظ بيانات البند.", "بند تسليم",
                         MessageBoxButton.OK, MessageBoxImage.Information);
                 }
                 else
                 {
                     var note = await _service.CreateAsync(ReadInput(), Actor);
                     _noteId = note.Id;
-                    MessageBox.Show(this,
+                    AppDialogs.Show(this,
                         $"تم رصد البند S-{note.SnagNumber:000}. " +
                         "أرفق صورة «قبل» الآن من قسم المرفقات أسفل النافذة.",
                         "بند تسليم", MessageBoxButton.OK,
@@ -201,7 +198,9 @@ ArabicError.Show(this, "تنفيذ إجراء بند التسليم",
             }
         }
 
-        private async void Save_Click(object sender, RoutedEventArgs e)
+        private void Save_Click(object sender, RoutedEventArgs e) => SafeWindowOps.Observe(Save_ClickAsync(sender, e), nameof(Save_Click));
+
+        private async Task Save_ClickAsync(object sender, RoutedEventArgs e)
         {
             if (await SaveAsync())
             {
@@ -210,7 +209,9 @@ ArabicError.Show(this, "تنفيذ إجراء بند التسليم",
             }
         }
 
-        private async void SaveAndAnother_Click(object sender, RoutedEventArgs e)
+        private void SaveAndAnother_Click(object sender, RoutedEventArgs e) => SafeWindowOps.Observe(SaveAndAnother_ClickAsync(sender, e), nameof(SaveAndAnother_Click));
+
+        private async Task SaveAndAnother_ClickAsync(object sender, RoutedEventArgs e)
         {
             // إدخال متتابع لجولة: نفس الجولة والموقع والحرفة
             // والظهور والمسؤول، والوصف والصورة فقط يتغيران
@@ -233,8 +234,9 @@ ArabicError.Show(this, "تنفيذ إجراء بند التسليم",
             Close();
         }
 
-        private async void ChangeVisibilityButton_Click(
-            object sender, RoutedEventArgs e)
+        private void ChangeVisibilityButton_Click(object sender, RoutedEventArgs e) => SafeWindowOps.Observe(ChangeVisibilityButton_ClickAsync(sender, e), nameof(ChangeVisibilityButton_Click));
+
+        private async Task ChangeVisibilityButton_ClickAsync(object sender, RoutedEventArgs e)
         {
             if (!_noteId.HasValue)
                 return;
@@ -282,17 +284,22 @@ ArabicError.Show(this, "تنفيذ إجراء بند التسليم",
                 _noteId.Value, toState, Actor, reason));
         }
 
-        private async void StartRepair_Click(object sender, RoutedEventArgs e) =>
+        private void StartRepair_Click(object sender, RoutedEventArgs e) => SafeWindowOps.Observe(StartRepair_ClickAsync(sender, e), nameof(StartRepair_Click));
+
+        private async Task StartRepair_ClickAsync(object sender, RoutedEventArgs e) =>
             await TransitionAsync(SnagStates.InRepair, "بدء الإصلاح", false);
 
-        private async void RequestVerification_Click(
-            object sender, RoutedEventArgs e) =>
+        private void RequestVerification_Click(object sender, RoutedEventArgs e) => SafeWindowOps.Observe(RequestVerification_ClickAsync(sender, e), nameof(RequestVerification_Click));
+
+        private async Task RequestVerification_ClickAsync(object sender, RoutedEventArgs e) =>
             await TransitionAsync(SnagStates.AwaitingVerification,
                 "طلب التحقق",
                 reasonRequired: false,
                 reasonLabel: "تعليق المنفذ (إلزامي للبند البسيط بلا صورة بعد):");
 
-        private async void ApproveClosure_Click(object sender, RoutedEventArgs e)
+        private void ApproveClosure_Click(object sender, RoutedEventArgs e) => SafeWindowOps.Observe(ApproveClosure_ClickAsync(sender, e), nameof(ApproveClosure_Click));
+
+        private async Task ApproveClosure_ClickAsync(object sender, RoutedEventArgs e)
         {
             if (!_noteId.HasValue)
                 return;
@@ -330,12 +337,16 @@ ArabicError.Show(this, "تنفيذ إجراء بند التسليم",
             }
         }
 
-        private async void ReturnToFixer_Click(object sender, RoutedEventArgs e) =>
+        private void ReturnToFixer_Click(object sender, RoutedEventArgs e) => SafeWindowOps.Observe(ReturnToFixer_ClickAsync(sender, e), nameof(ReturnToFixer_Click));
+
+        private async Task ReturnToFixer_ClickAsync(object sender, RoutedEventArgs e) =>
             await TransitionAsync(SnagStates.InRepair, "إعادة للمنفذ",
                 reasonRequired: true,
                 reasonLabel: "سبب عدم قبول الإصلاح (إلزامي):");
 
-        private async void Defer_Click(object sender, RoutedEventArgs e)
+        private void Defer_Click(object sender, RoutedEventArgs e) => SafeWindowOps.Observe(Defer_ClickAsync(sender, e), nameof(Defer_Click));
+
+        private async Task Defer_ClickAsync(object sender, RoutedEventArgs e)
         {
             if (!_noteId.HasValue)
                 return;
@@ -350,7 +361,9 @@ ArabicError.Show(this, "تنفيذ إجراء بند التسليم",
                 deferredUntil: date));
         }
 
-        private async void NotDefect_Click(object sender, RoutedEventArgs e)
+        private void NotDefect_Click(object sender, RoutedEventArgs e) => SafeWindowOps.Observe(NotDefect_ClickAsync(sender, e), nameof(NotDefect_Click));
+
+        private async Task NotDefect_ClickAsync(object sender, RoutedEventArgs e)
         {
             if (!_noteId.HasValue)
                 return;
@@ -364,7 +377,7 @@ ArabicError.Show(this, "تنفيذ إجراء بند التسليم",
             // عمل إضافي خارج النطاق لا يُنفذ مجانًا صامتًا:
             // أمر تغيير مرتبط بهذا البند بسعر ومدة واعتماد
             // عميل قبل التنفيذ (بند 7 بدل المرجع الحر)
-            if (MessageBox.Show(this,
+            if (AppDialogs.Show(this,
                     "هل هذا عمل إضافي خارج النطاق؟ افتح أمر تغيير " +
                     "مرتبطًا بهذا البند لاعتماد العميل قبل التنفيذ.",
                     "أمر تغيير", MessageBoxButton.YesNo,
@@ -376,7 +389,9 @@ ArabicError.Show(this, "تنفيذ إجراء بند التسليم",
             }
         }
 
-        private async void Reopen_Click(object sender, RoutedEventArgs e) =>
+        private void Reopen_Click(object sender, RoutedEventArgs e) => SafeWindowOps.Observe(Reopen_ClickAsync(sender, e), nameof(Reopen_Click));
+
+        private async Task Reopen_ClickAsync(object sender, RoutedEventArgs e) =>
             await TransitionAsync(SnagStates.Reopened, "إعادة فتح البند",
                 reasonRequired: true,
                 reasonLabel: "سبب رجوع العيب/إعادة الفتح (إلزامي):");
@@ -387,7 +402,7 @@ ArabicError.Show(this, "تنفيذ إجراء بند التسليم",
         {
             if (!_noteId.HasValue)
             {
-                MessageBox.Show(this, "احفظ البند أولًا ثم أرفق صوره.",
+                AppDialogs.Show(this, "احفظ البند أولًا ثم أرفق صوره.",
                     "بند تسليم", MessageBoxButton.OK,
                     MessageBoxImage.Information);
                 return;
@@ -404,11 +419,17 @@ ArabicError.Show(this, "تنفيذ إجراء بند التسليم",
                 _noteId.Value, dialog.FileName, role, Actor));
         }
 
-        private async void AttachBefore_Click(object sender, RoutedEventArgs e) =>
+        private void AttachBefore_Click(object sender, RoutedEventArgs e) => SafeWindowOps.Observe(AttachBefore_ClickAsync(sender, e), nameof(AttachBefore_Click));
+
+        private async Task AttachBefore_ClickAsync(object sender, RoutedEventArgs e) =>
             await AttachAsync(SnagAttachmentRoles.Before);
-        private async void AttachAfter_Click(object sender, RoutedEventArgs e) =>
+        private void AttachAfter_Click(object sender, RoutedEventArgs e) => SafeWindowOps.Observe(AttachAfter_ClickAsync(sender, e), nameof(AttachAfter_Click));
+
+        private async Task AttachAfter_ClickAsync(object sender, RoutedEventArgs e) =>
             await AttachAsync(SnagAttachmentRoles.After);
-        private async void AttachDocument_Click(object sender, RoutedEventArgs e) =>
+        private void AttachDocument_Click(object sender, RoutedEventArgs e) => SafeWindowOps.Observe(AttachDocument_ClickAsync(sender, e), nameof(AttachDocument_Click));
+
+        private async Task AttachDocument_ClickAsync(object sender, RoutedEventArgs e) =>
             await AttachAsync(SnagAttachmentRoles.Document);
     }
 
@@ -472,7 +493,7 @@ ArabicError.Show(this, "تنفيذ إجراء بند التسليم",
                     ? WindowStartupLocation.CenterOwner
                     : WindowStartupLocation.CenterScreen,
                 Owner = owner, FlowDirection = FlowDirection.RightToLeft,
-                Background = System.Windows.Media.Brushes.WhiteSmoke
+                Background = SimpleAccountingAppNew.Services.ThemeService.Brush("UiSurfaceAltBrush")
             };
             var panel = new StackPanel { Margin = new Thickness(16) };
             panel.Children.Add(new TextBlock
@@ -490,8 +511,8 @@ ArabicError.Show(this, "تنفيذ إجراء بند التسليم",
             var ok = new Button
             {
                 Content = "تأكيد", Width = 110, Height = 38,
-                Background = System.Windows.Media.Brushes.SeaGreen,
-                Foreground = System.Windows.Media.Brushes.White,
+                Background = SimpleAccountingAppNew.Services.ThemeService.Brush("UiSuccessBrush"),
+                Foreground = SimpleAccountingAppNew.Services.ThemeService.Brush("UiOnColorBrush"),
                 FontWeight = FontWeights.Bold
             };
             var cancel = new Button
@@ -505,7 +526,7 @@ ArabicError.Show(this, "تنفيذ إجراء بند التسليم",
                 string? error = validate();
                 if (error != null)
                 {
-                    MessageBox.Show(window, error, title,
+                    AppDialogs.Show(window, error, title,
                         MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }

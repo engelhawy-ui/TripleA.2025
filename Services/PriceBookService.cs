@@ -1,10 +1,9 @@
-using System;
-using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
-using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using SimpleAccountingAppNew.Services.Navigation;
+using SimpleAccountingAppNew.Services.Plan4.Modules;
 
 namespace SimpleAccountingAppNew.Services
 {
@@ -118,9 +117,7 @@ namespace SimpleAccountingAppNew.Services
         public string FilePath => _path;
 
         /// <summary>المسار الافتراضي الوحيد لملف دفتر الأسعار.</summary>
-        public static string DefaultFilePath => Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            AppProfile.LocalRootName, "price-book.json");
+        public static string DefaultFilePath => AppProfile.LocalPath("price-book.json");
 
         /// <param name="path">مسار price-book.json — null يعني المسار الافتراضي في LocalAppData.</param>
         /// <param name="seedFromQuantitySettings">
@@ -282,7 +279,8 @@ namespace SimpleAccountingAppNew.Services
             // تحديث الدفتر تعديل بيانات: مستخدم مسجل بلا صلاحية
             // تعديل (العارض) لا يغيّره من أي شاشة؛ غياب الجلسة
             // (تهيئة/اختبارات) يمر كنمط PermissionService الخدمي.
-            if (PermissionService.IsDeniedForLoggedInUser(AppPermission.Edit))
+            if (PermissionService.IsDeniedForLoggedInUser(AppPermission.Edit)
+                || !RecordGateAllows(RecordAction.Edit, key))
                 return false;
             if (string.IsNullOrWhiteSpace(key) || double.IsNaN(price) ||
                 double.IsInfinity(price) || price < 0)
@@ -347,7 +345,8 @@ namespace SimpleAccountingAppNew.Services
         public bool UpdateItem(string key, string nameAr, string unitAr,
             double price, string? source, DateTime? updatedAt = null)
         {
-            if (PermissionService.IsDeniedForLoggedInUser(AppPermission.Edit))
+            if (PermissionService.IsDeniedForLoggedInUser(AppPermission.Edit)
+                || !RecordGateAllows(RecordAction.Edit, key))
                 return false;
             if (string.IsNullOrWhiteSpace(key) ||
                 string.IsNullOrWhiteSpace(nameAr) ||
@@ -396,7 +395,8 @@ namespace SimpleAccountingAppNew.Services
         public PriceBookItem? AddCustomItem(string nameAr, string unitAr,
             double price, string? source, DateTime? updatedAt = null)
         {
-            if (PermissionService.IsDeniedForLoggedInUser(AppPermission.Edit))
+            if (PermissionService.IsDeniedForLoggedInUser(AppPermission.Edit)
+                || !RecordGateAllows(RecordAction.Create, nameAr))
                 return null;
             if (string.IsNullOrWhiteSpace(nameAr) ||
                 string.IsNullOrWhiteSpace(unitAr) ||
@@ -437,7 +437,9 @@ namespace SimpleAccountingAppNew.Services
         /// </summary>
         public bool DeleteCustomItem(string key)
         {
-            if (PermissionService.IsDeniedForLoggedInUser(AppPermission.Edit))
+            if (PermissionService.IsDeniedForLoggedInUser(AppPermission.Edit)
+                || !RecordGateAllows(RecordAction.Delete, key,
+                    AppPermission.Edit))
                 return false;
             lock (_lock)
             {
@@ -459,13 +461,23 @@ namespace SimpleAccountingAppNew.Services
         /// المسار null يعني quantity-settings.json بجوار ملف جدول الأسعار.
         /// يرجع true إن تغيّر أي سعر.
         /// </summary>
-        public bool SeedDefaults(string? quantitySettingsPath = null)
+        // خطة 4 مهمة 39: بند السعر سجل مديول الإعدادات
+        // (أسعار الخامات) بسياسة السجل؛ عقد الرفض القائم
+        // false/null يبقى كما هو بلا استثناء جديد.
+        private static bool RecordGateAllows(
+            RecordAction action, string? recordId,
+            AppPermission permission = AppPermission.Edit)
         {
-            lock (_lock)
+            try
             {
-                bool changed = SeedDefaultsLocked(quantitySettingsPath);
-                if (changed) SaveLocked();
-                return changed;
+                RecordAccessGate.RequireForRoute(
+                    null, ShellRoutes.MaterialPrices, "price-book",
+                    recordId ?? string.Empty, action, permission);
+                return true;
+            }
+            catch (RecordAccessDeniedException)
+            {
+                return false;
             }
         }
 

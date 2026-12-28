@@ -1,14 +1,11 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Data.Common;
+﻿using System.Data.Common;
 using System.Globalization;
-using System.Linq;
-using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Models.SiteManagement;
 using SimpleAccountingAppNew.Models.Workflow;
+using SimpleAccountingAppNew.Services.Plan4.Modules;
 
 namespace SimpleAccountingAppNew.Services
 {
@@ -279,7 +276,8 @@ namespace SimpleAccountingAppNew.Services
         /// <paramref name="role"/> غائب = لا نتائج (لا صلاحية بلا دور).
         /// </summary>
         public static GlobalSearchResult Search(GlobalSearchData data, string? query,
-            int perKindLimit = DefaultPerKindLimit, UserRole? role = null)
+            int perKindLimit = DefaultPerKindLimit, UserRole? role = null,
+            RecordSubject? subject = null)
         {
             var normalized = Normalize(query);
             if (normalized.Length < MinQueryLength || data == null || role == null)
@@ -293,6 +291,27 @@ namespace SimpleAccountingAppNew.Services
             var tokens = normalized.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             var hits = new List<GlobalSearchHit>();
             int total = 0;
+
+            // مهمة 39: سجلات العملاء والحسابات تمر بترشيح
+            // RecordAccessPolicy في الخدمة نفسها (مديول معطّل
+            // لهذا المكتب أو نطاق أضيق أو مكتب آخر = لا تظهر)،
+            // فوق صلاحية النوع القائمة في CanSeeKind.
+            var effectiveSubject = subject
+                ?? RecordSubject.FromRole(
+                    "global-search",
+                    ModuleShellGate.CurrentOfficeId,
+                    role.Value, RecordScope.Office);
+            var visibleClients = RecordAccessGate.Filter(
+                effectiveSubject, data.Clients,
+                c => RecordAccessGate.ClientRecord(c.Id),
+                RecordAction.View,
+                AppPermission.ViewFinancialRecords);
+            var visibleInvoices = RecordAccessGate.Filter(
+                effectiveSubject, data.Invoices,
+                v => RecordAccessGate.AccountRecord(
+                    "purchase-invoice", v.Id, v.Total),
+                RecordAction.View,
+                AppPermission.ViewFinancialRecords);
 
             void AddKind<T>(GlobalSearchKind kind, IEnumerable<T> entries,
                 Func<T, IEnumerable<string?>> fields,
@@ -314,7 +333,7 @@ namespace SimpleAccountingAppNew.Services
                     .Select(m => m.Hit));
             }
 
-            AddKind(GlobalSearchKind.Client, data.Clients,
+            AddKind(GlobalSearchKind.Client, visibleClients,
                 c => new[] { c.Name, c.Code, c.Phone, c.Piece, c.Neighborhood, c.District,
                     Labelled("هاتف", c.Phone), Labelled("قطعة", c.Piece),
                     Labelled("حي", c.District), Labelled("مجاورة", c.Neighborhood) },
@@ -342,7 +361,7 @@ namespace SimpleAccountingAppNew.Services
                         string.IsNullOrWhiteSpace(s.Phone) ? null : $"هاتف {s.Phone}")
                 });
 
-            AddKind(GlobalSearchKind.PurchaseInvoice, data.Invoices,
+            AddKind(GlobalSearchKind.PurchaseInvoice, visibleInvoices,
                 v => new[] { v.Number, v.SupplierName, v.ClientName, Labelled("فاتورة", v.Number) },
                 v => new GlobalSearchHit
                 {
@@ -453,14 +472,43 @@ namespace SimpleAccountingAppNew.Services
         /// وغياب الجلسة = لا نتائج.
         /// </summary>
         public static async Task<GlobalSearchResult> SearchAsync(AppDbContext db, string? query,
-            int perKindLimit = DefaultPerKindLimit, UserRole? role = null)
+            int perKindLimit = DefaultPerKindLimit, UserRole? role = null,
+            RecordSubject? subject = null)
         {
             var effectiveRole = role ?? PermissionService.CurrentRole;
             string normalized = Normalize(query);
             if (normalized.Length < MinQueryLength || effectiveRole == null)
-                return Search(new GlobalSearchData(), query, perKindLimit, effectiveRole);
+                return Search(new GlobalSearchData(), query, perKindLimit,
+                    effectiveRole, subject);
 
-            bool Can(GlobalSearchKind kind) => CanSeeKind(effectiveRole, kind);
+            // مهمة 39: نوع سجلاته مرفوضة بسياسة السجل (مديول
+            // العملاء/الحسابات معطّل لهذا المكتب مثلًا) لا
+            // يُستعلم أصلًا، فلا يتسرب في العدّ الدقيق أيضًا؛
+            // والترشيح نفسه داخل Search على الصفوف الواصلة.
+            var effectiveSubject = subject
+                ?? RecordSubject.FromRole(
+                    "global-search",
+                    ModuleShellGate.CurrentOfficeId,
+                    effectiveRole.Value, RecordScope.Office);
+            bool RecordKindAllowed(GlobalSearchKind kind) => kind switch
+            {
+                GlobalSearchKind.Client => RecordAccessPolicy.Evaluate(
+                    effectiveSubject,
+                    RecordAccessGate.ClientRecord(0),
+                    RecordAction.View,
+                    AppPermission.ViewFinancialRecords).Allowed,
+                GlobalSearchKind.PurchaseInvoice =>
+                    RecordAccessPolicy.Evaluate(
+                        effectiveSubject,
+                        RecordAccessGate.AccountRecord(
+                            "purchase-invoice", 0),
+                        RecordAction.View,
+                        AppPermission.ViewFinancialRecords).Allowed,
+                _ => true
+            };
+            bool Can(GlobalSearchKind kind) =>
+                CanSeeKind(effectiveRole, kind)
+                && RecordKindAllowed(kind);
             bool canSeePersonal = PermissionService.Can(
                 effectiveRole, AppPermission.ViewFinancialRecords);
             bool canSeeSalaries = MonthlyDraftService.CanSeeSalaryExpenses(effectiveRole);
@@ -473,7 +521,7 @@ namespace SimpleAccountingAppNew.Services
             {
                 return await SearchViaLinqPrefilterAsync(db, query, normalized,
                     perKindLimit, effectiveRole!.Value, Can, canSeePersonal,
-                    canSeeSalaries, cap);
+                    canSeeSalaries, cap, subject);
             }
 
             // دالتا التطبيع والأرقام على اتصال EF نفسه؛ التسجيل
@@ -821,7 +869,7 @@ namespace SimpleAccountingAppNew.Services
                 Employees = employees,
                 Expenses = expenses
             };
-            var result = Search(data, query, perKindLimit, effectiveRole);
+            var result = Search(data, query, perKindLimit, effectiveRole, subject);
             // الإجمالي من عدّ SQL الدقيق لا من المرشحين المحدودين،
             // فيبقى «حُجبت نتائج» صادقًا حتى فوق سقف المرشحين
             return new GlobalSearchResult
@@ -856,7 +904,8 @@ namespace SimpleAccountingAppNew.Services
         private static async Task<GlobalSearchResult> SearchViaLinqPrefilterAsync(
             AppDbContext db, string? query, string normalized, int perKindLimit,
             UserRole effectiveRole, Func<GlobalSearchKind, bool> can,
-            bool canSeePersonal, bool canSeeSalaries, int cap)
+            bool canSeePersonal, bool canSeeSalaries, int cap,
+            RecordSubject? subject = null)
         {
             string[] tokens = normalized.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             int totalMatches = 0;
@@ -996,7 +1045,7 @@ namespace SimpleAccountingAppNew.Services
                 Employees = employees,
                 Expenses = expenses
             };
-            var result = Search(data, query, perKindLimit, effectiveRole);
+            var result = Search(data, query, perKindLimit, effectiveRole, subject);
             return new GlobalSearchResult
             {
                 Query = result.Query,

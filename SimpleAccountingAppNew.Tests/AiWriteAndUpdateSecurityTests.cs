@@ -54,14 +54,14 @@ namespace SimpleAccountingAppNew.Tests
             using var connection = OpenDb();
             using var create = connection.CreateCommand();
             create.CommandText =
-                "CREATE TABLE Items (Id INTEGER PRIMARY KEY, Name TEXT NOT NULL);";
+                "CREATE TABLE TodoItems (Id INTEGER PRIMARY KEY, Name TEXT NOT NULL);";
             create.ExecuteNonQuery();
             using var transaction = connection.BeginTransaction();
             for (int i = 1; i <= count; i++)
             {
                 using var insert = connection.CreateCommand();
                 insert.Transaction = transaction;
-                insert.CommandText = $"INSERT INTO Items (Id, Name) VALUES ({i}, 'item-{i}');";
+                insert.CommandText = $"INSERT INTO TodoItems (Id, Name) VALUES ({i}, 'item-{i}');";
                 insert.ExecuteNonQuery();
             }
             transaction.Commit();
@@ -71,7 +71,7 @@ namespace SimpleAccountingAppNew.Tests
         {
             using var connection = OpenDb();
             using var command = connection.CreateCommand();
-            command.CommandText = "SELECT COUNT(*) FROM Items " + where;
+            command.CommandText = "SELECT COUNT(*) FROM TodoItems " + where;
             return (long)command.ExecuteScalar()!;
         }
 
@@ -79,7 +79,7 @@ namespace SimpleAccountingAppNew.Tests
         {
             using var connection = OpenDb();
             using var command = connection.CreateCommand();
-            command.CommandText = $"SELECT Name FROM Items WHERE Id = {id}";
+            command.CommandText = $"SELECT Name FROM TodoItems WHERE Id = {id}";
             return command.ExecuteScalar() as string;
         }
 
@@ -119,7 +119,7 @@ namespace SimpleAccountingAppNew.Tests
         public async Task ExecuteWrite_AccountantRejectedBeforeBackupAndExecution()
         {
             var result = await RunCore(
-                "UPDATE Items SET Name = 'x' WHERE Id = 1", UserRole.Accountant);
+                "UPDATE TodoItems SET Name = 'x' WHERE Id = 1", UserRole.Accountant);
 
             Assert.False(result.Success);
             Assert.Contains("محصورة بالمسؤول والمدير", result.Message);
@@ -133,7 +133,7 @@ namespace SimpleAccountingAppNew.Tests
         public async Task ExecuteWrite_NoSessionRejected()
         {
             var result = await RunCore(
-                "DELETE FROM Items WHERE Id = 1", null);
+                "DELETE FROM TodoItems WHERE Id = 1", null);
 
             Assert.False(result.Success);
             Assert.Equal(150, CountItems());
@@ -142,32 +142,32 @@ namespace SimpleAccountingAppNew.Tests
         // ---------- رفض الشروط التافهة والكتابة الجماعية ----------
 
         [Theory]
-        [InlineData("UPDATE Items SET Name = 'x'")]
-        [InlineData("DELETE FROM Items")]
-        [InlineData("UPDATE Items SET Name = 'x' WHERE 1=1")]
-        [InlineData("UPDATE Items SET Name = 'x' WHERE 1 = 1")]
-        [InlineData("DELETE FROM Items WHERE 1")]
-        [InlineData("DELETE FROM Items WHERE TRUE")]
-        [InlineData("DELETE FROM Items WHERE 'a' = 'a'")]
-        [InlineData("DELETE FROM Items WHERE 2 > 1")]
-        [InlineData("DELETE FROM Items WHERE 1 <> 0")]
-        [InlineData("UPDATE Items SET Name = 'x' WHERE (1=1)")]
-        [InlineData("UPDATE Items SET Name = 'x' WHERE Id = Id")]
-        [InlineData("UPDATE Items SET Name = 'x' WHERE Items.Id >= Items.Id")]
-        [InlineData("DELETE FROM Items WHERE Id IS NOT NULL")]
-        [InlineData("DELETE FROM Items WHERE Name LIKE '%'")]
-        [InlineData("UPDATE Items SET Name = 'x' WHERE Id = 1 OR 1=1")]
-        [InlineData("UPDATE Items SET Name = 'x' WHERE Id = 1 OR TRUE")]
-        [InlineData("DELETE FROM Items WHERE 1=1 LIMIT 5")]
+        [InlineData("UPDATE TodoItems SET Name = 'x'")]
+        [InlineData("DELETE FROM TodoItems")]
+        [InlineData("UPDATE TodoItems SET Name = 'x' WHERE 1=1")]
+        [InlineData("UPDATE TodoItems SET Name = 'x' WHERE 1 = 1")]
+        [InlineData("DELETE FROM TodoItems WHERE 1")]
+        [InlineData("DELETE FROM TodoItems WHERE TRUE")]
+        [InlineData("DELETE FROM TodoItems WHERE 'a' = 'a'")]
+        [InlineData("DELETE FROM TodoItems WHERE 2 > 1")]
+        [InlineData("DELETE FROM TodoItems WHERE 1 <> 0")]
+        [InlineData("UPDATE TodoItems SET Name = 'x' WHERE (1=1)")]
+        [InlineData("UPDATE TodoItems SET Name = 'x' WHERE Id = Id")]
+        [InlineData("UPDATE TodoItems SET Name = 'x' WHERE TodoItems.Id >= TodoItems.Id")]
+        [InlineData("DELETE FROM TodoItems WHERE Id IS NOT NULL")]
+        [InlineData("DELETE FROM TodoItems WHERE Name LIKE '%'")]
+        [InlineData("UPDATE TodoItems SET Name = 'x' WHERE Id = 1 OR 1=1")]
+        [InlineData("UPDATE TodoItems SET Name = 'x' WHERE Id = 1 OR TRUE")]
+        [InlineData("DELETE FROM TodoItems WHERE 1=1 LIMIT 5")]
         // WHERE مختبئ في تعليق أو قيمة أو استعلام فرعي لا يكفي
-        [InlineData("UPDATE Items SET Name = 'x' /* WHERE Id = 1 */")]
-        [InlineData("UPDATE Items SET Name = 'WHERE Id = 1'")]
-        [InlineData("UPDATE Items SET Name = (SELECT Name FROM Items WHERE Id = 1)")]
+        [InlineData("UPDATE TodoItems SET Name = 'x' /* WHERE Id = 1 */")]
+        [InlineData("UPDATE TodoItems SET Name = 'WHERE Id = 1'")]
+        [InlineData("UPDATE TodoItems SET Name = (SELECT Name FROM TodoItems WHERE Id = 1)")]
         // صيغ كتابة خطرة/غير قابلة لعدّ الصفوف
-        [InlineData("INSERT OR REPLACE INTO Items (Id, Name) VALUES (1, 'x')")]
-        [InlineData("UPDATE Items SET Name = 'x' WHERE Id = 1 RETURNING Id")]
-        [InlineData("UPDATE Items SET Name = 'x' WHERE Id = 1; DELETE FROM Items WHERE Id = 2")]
-        [InlineData("DROP TABLE Items")]
+        [InlineData("INSERT OR REPLACE INTO TodoItems (Id, Name) VALUES (1, 'x')")]
+        [InlineData("UPDATE TodoItems SET Name = 'x' WHERE Id = 1 RETURNING Id")]
+        [InlineData("UPDATE TodoItems SET Name = 'x' WHERE Id = 1; DELETE FROM TodoItems WHERE Id = 2")]
+        [InlineData("DROP TABLE TodoItems")]
         [InlineData("UPDATE \"Users\" SET Name = 'x' WHERE Id = 1")]
         public void IsSafeNonQuery_RejectsTrivialOrDangerousWrites(string sql)
         {
@@ -177,14 +177,14 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         [Theory]
-        [InlineData("UPDATE Items SET Name = 'x' WHERE Id = 5")]
-        [InlineData("DELETE FROM Items WHERE Id IN (1, 2, 3)")]
-        [InlineData("UPDATE Items SET Name = 'x' WHERE Id = 5 AND 1=1")]
-        [InlineData("UPDATE Items SET Name = 'a;b' WHERE Id = 5")]
-        [InlineData("UPDATE Items SET Name = 'WHERE 1=1' WHERE Id = 5")]
-        [InlineData("DELETE FROM Items WHERE Id BETWEEN 1 AND 3")]
-        [InlineData("INSERT INTO Items (Name) VALUES ('جديد')")]
-        [InlineData("INSERT INTO Items (Name) VALUES ('x'), ('y')")]
+        [InlineData("UPDATE TodoItems SET Name = 'x' WHERE Id = 5")]
+        [InlineData("DELETE FROM TodoItems WHERE Id IN (1, 2, 3)")]
+        [InlineData("UPDATE TodoItems SET Name = 'x' WHERE Id = 5 AND 1=1")]
+        [InlineData("UPDATE TodoItems SET Name = 'a;b' WHERE Id = 5")]
+        [InlineData("UPDATE TodoItems SET Name = 'WHERE 1=1' WHERE Id = 5")]
+        [InlineData("DELETE FROM TodoItems WHERE Id BETWEEN 1 AND 3")]
+        [InlineData("INSERT INTO TodoItems (Name) VALUES ('جديد')")]
+        [InlineData("INSERT INTO TodoItems (Name) VALUES ('x'), ('y')")]
         public void IsSafeNonQuery_AllowsSelectiveWrites(string sql)
         {
             Assert.True(GeminiAIService.IsSafeNonQuery(sql, out string reason),
@@ -197,7 +197,7 @@ namespace SimpleAccountingAppNew.Tests
         public async Task ExecuteWrite_AdminSelectiveUpdateCommitsWithBackupAndAudit()
         {
             var result = await RunCore(
-                "UPDATE Items SET Name = 'updated' WHERE Id = 7", UserRole.Manager);
+                "UPDATE TodoItems SET Name = 'updated' WHERE Id = 7", UserRole.Manager);
 
             Assert.True(result.Success, result.Message);
             Assert.Equal(1, result.RowsAffected);
@@ -215,7 +215,7 @@ namespace SimpleAccountingAppNew.Tests
         {
             // شرط يبدو انتقائيًا لكنه يطابق 150 صفًا فوق الحد (100)
             var result = await RunCore(
-                "UPDATE Items SET Name = 'bulk' WHERE Id > 0", UserRole.Admin);
+                "UPDATE TodoItems SET Name = 'bulk' WHERE Id > 0", UserRole.Admin);
 
             Assert.False(result.Success);
             Assert.Contains("أُلغيت كاملة", result.Message);
@@ -230,7 +230,7 @@ namespace SimpleAccountingAppNew.Tests
         public async Task ExecuteWrite_BackupFailureAbortsBeforeExecution()
         {
             var result = await RunCore(
-                "DELETE FROM Items WHERE Id = 1", UserRole.Admin,
+                "DELETE FROM TodoItems WHERE Id = 1", UserRole.Admin,
                 backup: () => Task.FromResult<string?>(null));
 
             Assert.False(result.Success);
@@ -243,7 +243,7 @@ namespace SimpleAccountingAppNew.Tests
         public async Task ExecuteWrite_AuditFailureAbortsBeforeBackupAndExecution()
         {
             var result = await RunCore(
-                "DELETE FROM Items WHERE Id = 1", UserRole.Admin,
+                "DELETE FROM TodoItems WHERE Id = 1", UserRole.Admin,
                 audit: _ => throw new IOException("audit unavailable"));
 
             Assert.False(result.Success);
@@ -256,7 +256,7 @@ namespace SimpleAccountingAppNew.Tests
         public async Task ExecuteWrite_SqlErrorRollsBackAndAuditsFailure()
         {
             var result = await RunCore(
-                "UPDATE Items SET NoSuchColumn = 'x' WHERE Id = 1", UserRole.Admin);
+                "UPDATE TodoItems SET NoSuchColumn = 'x' WHERE Id = 1", UserRole.Admin);
 
             Assert.False(result.Success);
             Assert.Equal("item-1", NameOf(1));

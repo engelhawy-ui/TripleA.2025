@@ -5,13 +5,11 @@
 // ماذا) فهي للمسؤول والمدير فقط؛ هذا لا يغيّر صلاحية التصدير/
 // الطباعة القائمة لأي دور — قرار تقييد Viewer نفسه ما زال بيد
 // المستخدم ولم يُتخذ هنا صامتًا.
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Views.Ui;
 using SimpleAccountingAppNew.Services.Export;
 using SimpleAccountingAppNew.Services.Navigation;
 
@@ -150,7 +148,7 @@ namespace SimpleAccountingAppNew.Views
         private void VerifyButton_Click(object sender, RoutedEventArgs e)
         {
             var (ok, checkedCount, problem) = _log.VerifyChain();
-            MessageBox.Show(
+            AppDialogs.Show(
                 ok
                     ? $"سلسلة بصمات السجل سليمة: {checkedCount} سطرًا متصلًا بلا تعديل أو حذف مكشوف."
                     : $"مشكلة في سلامة السجل بعد فحص {checkedCount} سطرًا:\n{problem}",

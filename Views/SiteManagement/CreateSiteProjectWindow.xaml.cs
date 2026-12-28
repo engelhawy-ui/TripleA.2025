@@ -3,14 +3,13 @@ using Microsoft.Win32;
 using SimpleAccountingAppNew.Models.SiteManagement;
 using SimpleAccountingAppNew.Services.SiteManagement;
 using SimpleAccountingAppNew.Models;
-using System;
 using System.IO;
-using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media.Imaging;
 using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Views.Ui;
 
 namespace SimpleAccountingAppNew.Views.SiteManagement
 {
@@ -31,7 +30,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         public CreateSiteProjectWindow()
         {
             InitializeComponent();
-            _context = new AppDbContext();
+            _context = AppDbContextFactory.Default.CreateDbContext();
             _projectService = new SiteProjectService(_context);
             _templateService = new SiteTemplateService(_context);
 
@@ -277,32 +276,32 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 // التحقق من الحقول المطلوبة
                 if (string.IsNullOrWhiteSpace(ProjectNameTextBox.Text))
                 {
-                    MessageBox.Show("اسم المشروع مطلوب", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    AppDialogs.Show("اسم المشروع مطلوب", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
 
                 if (ClientComboBox.SelectedItem == null)
                 {
-                    MessageBox.Show("اختر العميل", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    AppDialogs.Show("اختر العميل", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
 
                 if (ProjectTypeComboBox.SelectedItem == null)
                 {
-                    MessageBox.Show("اختر نوع المشروع", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    AppDialogs.Show("اختر نوع المشروع", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
 
                 if (string.IsNullOrWhiteSpace(SiteAddressTextBox.Text))
                 {
-                    MessageBox.Show("عنوان الموقع مطلوب", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    AppDialogs.Show("عنوان الموقع مطلوب", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
 
                 if (PlannedStartDatePicker.SelectedDate.HasValue && PlannedEndDatePicker.SelectedDate.HasValue
                     && PlannedEndDatePicker.SelectedDate.Value < PlannedStartDatePicker.SelectedDate.Value)
                 {
-                    MessageBox.Show("تاريخ التسليم المخطط قبل تاريخ البدء المخطط", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    AppDialogs.Show("تاريخ التسليم المخطط قبل تاريخ البدء المخطط", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
 
@@ -311,7 +310,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                     && ClientComboBox.SelectedValue is int chosenClientId
                     && chosenContract.ClientId != chosenClientId)
                 {
-                    MessageBox.Show("عقد الإشراف المختار يخص عميلًا آخر — اختر عقدًا لعميل المشروع نفسه أو غيّر العميل", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    AppDialogs.Show("عقد الإشراف المختار يخص عميلًا آخر — اختر عقدًا لعميل المشروع نفسه أو غيّر العميل", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
 
@@ -321,14 +320,14 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                     && FromTemplateRadio.IsChecked == true
                     && TemplateComboBox.SelectedItem == null)
                 {
-                    MessageBox.Show("اختر القالب الذي ستُنسخ منه المراحل، أو اختر «إنشاء يدويًا»", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    AppDialogs.Show("اختر القالب الذي ستُنسخ منه المراحل، أو اختر «إنشاء يدويًا»", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
                 if (_existingProject == null
                     && FromProjectRadio.IsChecked == true
                     && ExistingProjectComboBox.SelectedItem == null)
                 {
-                    MessageBox.Show("اختر المشروع السابق الذي ستُنسخ منه المراحل، أو اختر «إنشاء يدويًا»", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    AppDialogs.Show("اختر المشروع السابق الذي ستُنسخ منه المراحل، أو اختر «إنشاء يدويًا»", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
 
@@ -339,7 +338,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                     var tracked = await _context.SiteProjects.FindAsync(_existingProject.Id);
                     if (tracked == null)
                     {
-                        MessageBox.Show("المشروع غير موجود", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                        AppDialogs.Show("المشروع غير موجود", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                         return;
                     }
                     _existingProject = tracked;
@@ -375,7 +374,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
                     await _context.SaveChangesAsync();
 
-                    MessageBox.Show("تم تعديل المشروع بنجاح", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                    AppDialogs.Show("تم تعديل المشروع بنجاح", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
                     DialogResult = true;
                     Close();
                 }
@@ -409,21 +408,38 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                         project.Contractor = contractor.Name;
                     }
 
-                    var createdProject = await _projectService.CreateProjectAsync(project);
-
-                    // إنشاء المراحل
-                    if (FromTemplateRadio.IsChecked == true && TemplateComboBox.SelectedItem != null)
+                    // المشروع ومراحله المنسوخة وحدة واحدة: فشل
+                    // النسخ كان يترك مشروعًا محفوظًا بلا مراحل
+                    // (أو بمراحل جزئية) رغم رسالة الخطأ. الخدمتان
+                    // على السياق نفسه وتحترمان المعاملة الخارجية.
+                    await using var transaction =
+                        await _context.Database.BeginTransactionAsync();
+                    try
                     {
-                        var templateId = (int)TemplateComboBox.SelectedValue;
-                        await _templateService.CopyTemplateStagesToProjectAsync(templateId, createdProject.Id);
+                        var createdProject = await _projectService.CreateProjectAsync(project);
+
+                        // إنشاء المراحل
+                        if (FromTemplateRadio.IsChecked == true && TemplateComboBox.SelectedItem != null)
+                        {
+                            var templateId = (int)TemplateComboBox.SelectedValue;
+                            await _templateService.CopyTemplateStagesToProjectAsync(templateId, createdProject.Id);
+                        }
+                        else if (FromProjectRadio.IsChecked == true && ExistingProjectComboBox.SelectedItem != null)
+                        {
+                            var sourceProjectId = (int)ExistingProjectComboBox.SelectedValue;
+                            await _templateService.CopyProjectStagesAsync(sourceProjectId, createdProject.Id);
+                        }
+
+                        await transaction.CommitAsync();
                     }
-                    else if (FromProjectRadio.IsChecked == true && ExistingProjectComboBox.SelectedItem != null)
+                    catch
                     {
-                        var sourceProjectId = (int)ExistingProjectComboBox.SelectedValue;
-                        await _templateService.CopyProjectStagesAsync(sourceProjectId, createdProject.Id);
+                        await transaction.RollbackAsync();
+                        _context.DiscardPendingChanges();
+                        throw;
                     }
 
-                    MessageBox.Show("تم إنشاء المشروع بنجاح", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                    AppDialogs.Show("تم إنشاء المشروع بنجاح", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
                     DialogResult = true;
                     Close();
                 }

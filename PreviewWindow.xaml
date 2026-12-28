@@ -4,7 +4,8 @@
         Title="معاينة الملف" Height="750" Width="1250"
         FlowDirection="RightToLeft"
         WindowStartupLocation="CenterScreen"
-        Closing="Window_Closing">
+        Closing="Window_Closing"
+        Background="{DynamicResource UiContentBackgroundBrush}">
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -32,7 +33,7 @@
         </DockPanel>
 
         <TextBlock x:Name="PreviewStatusTextBlock" Grid.Row="1" Margin="20,0,20,8"
-                   FontSize="13" Foreground="#595959" TextWrapping="Wrap"
+                   FontSize="13" Foreground="{DynamicResource UiTextSecondaryBrush}" TextWrapping="Wrap"
                    Text="جارٍ تجهيز معاينة مطابقة للمطبوع عبر Office المثبت..."/>
 
         <!-- معاينة XPS كما صيّرها Office نفسه: مطابقة للمطبوع -->
@@ -45,6 +46,6 @@
         </ScrollViewer>
 
         <TextBlock Grid.Row="3" Text="ملاحظة: يُحذف الملف المؤقت عند الإغلاق إن لم يُعدَّل؛ وإن عدّلته في Word/Excel يبقى محفوظًا ويظهر مكانه."
-                   HorizontalAlignment="Center" Margin="0,10,0,0" FontSize="12" Foreground="#595959"/>
+                   HorizontalAlignment="Center" Margin="0,10,0,0" FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}"/>
     </Grid>
 </Window>

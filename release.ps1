@@ -1,4 +1,4 @@
-# TRIPLE.A Release Script — طريقة الإصدار الحالية (من v02.18.00)
+﻿# TRIPLE.A Release Script — طريقة الإصدار الحالية (من v02.18.00)
 #
 # خطوات الإصدار كاملة كما ينفذها هذا السكربت:
 #   1. فحوص مسبقة: أدوات (git/dotnet/gh)، فرع main، تسجيل دخول gh،
@@ -10,10 +10,10 @@
 #      عدّلها يدويًا قبل التشغيل إن أردت نصًا خاصًا بالإصدار،
 #      واكتب CHANGELOG-<النسخة>.md بنفسك (السكربت لا يخترع نصًا).
 #   3. بناء التطبيق ونشره مجلد ملفات self-contained
-#      (publish_vXX.YY.ZZ، بلا PublishSingleFile للتطبيق).
+#      (publish_vX.Y.Z، بلا PublishSingleFile للتطبيق).
 #   4. بيان التحديث الجزئي manifest.json: كل ملفات مجلد النشر
 #      بمسارات نسبية وبصمة SHA-256 وحجم لكل ملف + نسخة الإصدار،
-#      وحزمة triplea.vXX.YY.ZZ.delta.zip بالملفات المتغيرة عن
+#      وحزمة triplea.vX.Y.Z.delta.zip بالملفات المتغيرة عن
 #      الإصدار السابق فقط. أساس المقارنة: بيان الإصدار السابق
 #      يُجلب من GitHub (TripleA-Releases) تلقائيًا، أو يُمرَّر
 #      -PreviousManifestPath لملف بيان محلي، أو
@@ -25,7 +25,7 @@
 #      المخصص WPF ملفًا واحدًا self-contained بمكتباته الأصلية
 #      مضمّنة (IncludeNativeLibrariesForSelfExtract في csproj —
 #      غيابها أسقط v02.16.09 صامتًا)، والتحقق أنه ملف واحد بلا
-#      ملفات جانبية، وتسميته Releases/triplea.vXX.YY.ZZ.exe.
+#      ملفات جانبية، وتسميته Releases/triplea.vX.Y.Z.exe.
 #   6. بصمة .sha256 مرافقة لكل أصل: المثبّت والبيان والحزمة
 #      الجزئية (البرنامج يرفض أي أصل بلا بصمة أو ببصمة مخالفة).
 #   7. git commit وpush إلى origin/main (مع فحص staged حساس).
@@ -44,8 +44,10 @@
 # تنبيه حجم الجزئي: ابنِ بنفس نسخة SDK/حزمة تشغيل الإصدار
 # السابق؛ اختلافها يغيّر بصمات ملفات التشغيل كلها (~443 ملفًا)
 # فينتفخ delta.zip من بضعة ميجابايت إلى عشراتها (يبقى صحيحًا
-# وأصغر من الكاملة، لكنه يهزم الغرض). لا global.json يثبّت
-# النسخة حتى لا ينكسر البناء على جهاز بلا تلك النسخة بعينها.
+# وأصغر من الكاملة، لكنه يهزم الغرض). global.json الموجود
+# يضع حدًا أدنى 8.0.100 مع rollForward=latestFeature، فلا
+# يثبّت نسخة SDK بعينها ولا يضمن تطابقها بين إصدارين؛
+# التطابق مسؤولية جهاز الإصدار (تحقق بـdotnet --version).
 
 param(
     [Parameter(Mandatory = $false)]
@@ -136,21 +138,23 @@ if ($csprojContent -notmatch '<Version>(\d+)\.(\d+)\.(\d+)</Version>') {
     exit 1
 }
 $previousNumbers = @([int]$matches[1], [int]$matches[2], [int]$matches[3])
-$PreviousDisplayVersion = 'v{0:00}.{1:00}.{2:00}' -f `
+# صيغة العرض الموحدة غير مبطّنة (v3.1.5) مطابقة AppVersion.Display
+# وversion.json والمثبّت؛ الوسم المبطّن القديم (v02.18.61) يبقى
+# مرشحًا احتياطيًا فقط عند جلب بيان الإصدار السابق من GitHub.
+$PreviousDisplayVersion = "v$($previousNumbers[0]).$($previousNumbers[1]).$($previousNumbers[2])"
+$PreviousPaddedTag = 'v{0:00}.{1:00}.{2:00}' -f `
     $previousNumbers[0], $previousNumbers[1], $previousNumbers[2]
 
 if ([string]::IsNullOrEmpty($Version)) {
     $Version = "$($previousNumbers[0]).$($previousNumbers[1]).$($previousNumbers[2] + 1)"
 }
 if ($Version -notmatch '^[vV]?(\d+)\.(\d+)\.(\d+)$') {
-    Write-ColorOutput Red "✗ توقف: صيغة الإصدار يجب أن تكون ثلاثة أرقام مثل 2.18.0 أو v02.18.00، لا: $Version"
+    Write-ColorOutput Red "✗ توقف: صيغة الإصدار يجب أن تكون ثلاثة أرقام مثل 3.1.5 أو v3.1.5، لا: $Version"
     exit 1
 }
 $versionNumbers = @([int]$matches[1], [int]$matches[2], [int]$matches[3])
 $NumericVersion = "$($versionNumbers[0]).$($versionNumbers[1]).$($versionNumbers[2])"
-$PaddedVersion = '{0:00}.{1:00}.{2:00}' -f `
-    $versionNumbers[0], $versionNumbers[1], $versionNumbers[2]
-$DisplayVersion = "v$PaddedVersion"
+$DisplayVersion = "v$NumericVersion"
 
 Write-ColorOutput Green "=========================================="
 Write-ColorOutput Green "TRIPLE.A Release - $DisplayVersion (السابق $PreviousDisplayVersion)"
@@ -221,7 +225,7 @@ Write-ColorOutput Yellow "2. بناء التطبيق..."
 dotnet build -c Release --nologo
 Assert-StepSucceeded "بناء التطبيق (dotnet build)"
 Write-ColorOutput Yellow "3. نشر التطبيق مجلد ملفات self-contained..."
-$publishPath = "publish_v$PaddedVersion"
+$publishPath = "publish_v$NumericVersion"
 if (Test-Path $publishPath) { Remove-Item $publishPath -Recurse -Force }
 dotnet publish -c Release -r win-x64 --self-contained -o $publishPath --nologo
 Assert-StepSucceeded "نشر التطبيق (dotnet publish)"
@@ -272,9 +276,17 @@ if (-not [string]::IsNullOrEmpty($PreviousManifestPath)) {
     $tempManifestDir = Join-Path ([System.IO.Path]::GetTempPath()) `
         ("triplea-prev-manifest-" + [Guid]::NewGuid().ToString("N"))
     New-Item -ItemType Directory -Path $tempManifestDir | Out-Null
-    gh release download $PreviousDisplayVersion `
-        --repo ahmedalhawy3/TripleA-Releases `
-        --pattern "manifest.json" --dir $tempManifestDir 2>$null
+    # الوسم الحالي غير المبطّن أولًا، ثم المبطّن القديم (قبل v3)
+    foreach ($previousTag in @($PreviousDisplayVersion, $PreviousPaddedTag) |
+            Select-Object -Unique) {
+        gh release download $previousTag `
+            --repo ahmedalhawy3/TripleA-Releases `
+            --pattern "manifest.json" --dir $tempManifestDir 2>$null
+        if ($LASTEXITCODE -eq 0 -and
+                (Test-Path (Join-Path $tempManifestDir "manifest.json"))) {
+            break
+        }
+    }
     if ($LASTEXITCODE -eq 0 -and
             (Test-Path (Join-Path $tempManifestDir "manifest.json"))) {
         $previousManifest = Get-Content `
@@ -411,7 +423,7 @@ if ($signingVarsSet) {
         Write-ColorOutput Red "✗ توقف: رقم سجل مفاتيح التحديث غير صالح."
         exit 1
     }
-    $descriptorMinVersion = if ([string]::IsNullOrWhiteSpace($env:TRIPLEA_UPDATE_MIN_VERSION)) { "v02.18.00" } else { $env:TRIPLEA_UPDATE_MIN_VERSION }
+    $descriptorMinVersion = if ([string]::IsNullOrWhiteSpace($env:TRIPLEA_UPDATE_MIN_VERSION)) { "v2.18.0" } else { $env:TRIPLEA_UPDATE_MIN_VERSION }
     $descriptorDays = if ([string]::IsNullOrWhiteSpace($env:TRIPLEA_UPDATE_DESCRIPTOR_DAYS)) { "90" } else { $env:TRIPLEA_UPDATE_DESCRIPTOR_DAYS }
     dotnet run --project (Join-Path $projectPath "tools\UpdateSigner") -- `
         descriptor $DisplayVersion $descriptorMinVersion $descriptorDays `

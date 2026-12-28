@@ -1,7 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading.Tasks;
 using System.Windows;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
@@ -24,27 +20,31 @@ namespace SimpleAccountingAppNew
     public partial class SupplierPaymentsContent
         : IShellPageLifecycle, IShellDirtySource
     {
-        private bool _isHostedInShell;
-        private bool _cleanedUp;
+        // وجه الاستضافة المشترك؛ كسول لأن FindName
+        // يحتاج InitializeComponent منجزًا
+        private AccountsShellHostingBehavior? _hostingBacking;
+        private AccountsShellHostingBehavior _hosting =>
+            _hostingBacking ??= new AccountsShellHostingBehavior(
+                this, "HomeButton", "ExitButton");
+
+        private bool _cleanedUp => _hosting.IsCleanedUp;
 
         /// <summary>طلب انتقال لمسار Shell (routeKey + معاملات).</summary>
-        public event EventHandler<HomeRouteRequest>? RouteRequested;
+        public event EventHandler<HomeRouteRequest>? RouteRequested
+        {
+            add => _hosting.RouteRequested += value;
+            remove => _hosting.RouteRequested -= value;
+        }
 
         internal bool RequestRoute(
             string routeKey,
             IReadOnlyDictionary<string, string>? parameters = null) =>
-            AccountsShellHosting.TryRequestRoute(
-                RouteRequested, this, routeKey, parameters);
+            _hosting.RequestRoute(routeKey, parameters);
 
         public bool IsHostedInShell
         {
-            get => _isHostedInShell;
-            set
-            {
-                _isHostedInShell = value;
-                AccountsShellHosting.ApplyChrome(
-                    this, value, "HomeButton", "ExitButton");
-            }
+            get => _hosting.IsHostedInShell;
+            set => _hosting.IsHostedInShell = value;
         }
 
         /// <summary>بوابات أزرار التحرير/الحذف بنفس دلالات معالجاتها.</summary>
@@ -104,7 +104,7 @@ namespace SimpleAccountingAppNew
             {
                 if (supplierId.HasValue)
                     _retainedSupplierId = supplierId;
-                AddNewPaymentButton_Click(this, new RoutedEventArgs());
+                await TryStartNewPaymentAsync(refreshLists: false);
                 if (invoiceId.HasValue && IsEditing)
                     PreselectInvoiceForNewPayment(invoiceId.Value);
                 AmountTextBox.Focus();
@@ -124,7 +124,7 @@ namespace SimpleAccountingAppNew
                 }
                 // فاتورة بلا دفعة بعد: بدء دفعة لها محروسًا
                 // بصلاحية الإضافة (نموذج فقط، لا حفظ تلقائي)
-                AddNewPaymentButton_Click(this, new RoutedEventArgs());
+                await TryStartNewPaymentAsync(refreshLists: false);
                 if (IsEditing)
                     PreselectInvoiceForNewPayment(invoiceId.Value);
                 return;
@@ -188,24 +188,39 @@ namespace SimpleAccountingAppNew
         {
         }
 
-        /// <summary>تحديث البيانات عند التفعيل.</summary>
+        /// <summary>
+        /// تحديث البيانات عند التفعيل/الإضافة. التحديث أثناء
+        /// تحميل جارٍ (فتح الصفحة مثلًا) يُسلسَل بعده لا
+        /// يوازيه: سياق واحد لا يحتمل عمليتين معًا، وترك
+        /// التحميل الجاري وحده قد يفوّت مقاولًا/عميلًا أُضيف
+        /// بعد بدئه.
+        /// </summary>
         public void RefreshData()
         {
             if (!_cleanedUp)
-                _loadTask = LoadDataAsync();
+                _loadTask = LoadAfterCurrentAsync();
+        }
+
+        private async Task LoadAfterCurrentAsync()
+        {
+            var current = _loadTask;
+            if (current != null && !current.IsCompleted)
+            {
+                try { await current; }
+                catch { /* LoadDataAsync يعرض خطأه بنفسه */ }
+            }
+            if (!_cleanedUp)
+                await LoadDataAsync();
         }
 
         public Task<bool> ConfirmLeaveAsync()
-            => AccountsShellHosting.ConfirmLeaveAsync(
-                this, IsHostedInShell, this);
+            => _hosting.ConfirmLeaveAsync(this);
 
         /// <summary>تنظيف عند الإزالة النهائية فقط، مرة واحدة.</summary>
         public void Cleanup()
         {
-            if (_cleanedUp)
+            if (!_hosting.TryBeginCleanup())
                 return;
-            _cleanedUp = true;
-            RouteRequested = null;
             _dbContext.Dispose();
         }
     }

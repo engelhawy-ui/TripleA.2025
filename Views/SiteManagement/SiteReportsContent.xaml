@@ -7,7 +7,7 @@
         xmlns:local="clr-namespace:SimpleAccountingAppNew.Views.SiteManagement"
         mc:Ignorable="d"
         FlowDirection="RightToLeft"
-        Background="#F8F9FA">
+        Background="{DynamicResource UiContentBackgroundBrush}">
 
     <UserControl.Resources>
         <ResourceDictionary>
@@ -25,7 +25,7 @@
         </Grid.RowDefinitions>
 
         <!-- Header -->
-        <Border Grid.Row="0" Background="#2C3E50" Padding="20,15" CornerRadius="8" Margin="0,0,0,20">
+        <Border Grid.Row="0" Background="{DynamicResource UiHeaderBrush}" Padding="20,15" CornerRadius="8" Margin="0,0,0,20">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
@@ -36,7 +36,7 @@
                 <TextBlock Text="تقارير متابعة المواقع"
                           FontSize="22"
                           FontWeight="Bold"
-                          Foreground="White"
+                          Foreground="{DynamicResource UiOnColorBrush}"
                           VerticalAlignment="Center"/>
                 </StackPanel>
                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,40,0" x:Name="NavigationChrome">
@@ -48,11 +48,11 @@
         </Border>
 
         <!-- Main Content -->
-        <Border Grid.Row="1" Background="White" CornerRadius="8" Padding="30" BorderBrush="#E5E7EB" BorderThickness="1">
+        <Border Grid.Row="1" Background="{DynamicResource UiSurfaceBrush}" CornerRadius="8" Padding="30" BorderBrush="{DynamicResource UiBorderBrush}" BorderThickness="1">
             <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <StackPanel>
                     <!-- نوع التقرير -->
-                    <TextBlock Text="نوع التقرير:" FontWeight="Bold" FontSize="14" Margin="0,0,0,8" Foreground="#374151"/>
+                    <TextBlock Text="نوع التقرير:" FontWeight="Bold" FontSize="14" Margin="0,0,0,8" Foreground="{DynamicResource UiTextBrush}"/>
                     <ComboBox x:Name="ReportTypeComboBox" AutomationProperties.AutomationId="SiteReportsTypeBox" AutomationProperties.Name="نوع التقرير" Height="40" Margin="0,0,0,20" FontSize="14" Style="{StaticResource ComboBoxStyle}">
                         <ComboBoxItem Content="تقرير متابعة المشروع للعميل" Tag="Client"/>
                         <ComboBoxItem Content="تقرير المشروع" Tag="Project"/>
@@ -61,7 +61,7 @@
                     </ComboBox>
 
                     <!-- اختيار المشروع -->
-                    <TextBlock Text="اختر المشروع:" FontWeight="Bold" FontSize="14" Margin="0,0,0,8" Foreground="#374151"/>
+                    <TextBlock Text="اختر المشروع:" FontWeight="Bold" FontSize="14" Margin="0,0,0,8" Foreground="{DynamicResource UiTextBrush}"/>
                     <ComboBox x:Name="ProjectComboBox" AutomationProperties.AutomationId="SiteReportsProjectBox" AutomationProperties.Name="اختر المشروع" Height="40" Margin="0,0,0,20" FontSize="14"
                               DisplayMemberPath="ProjectName"
                               SelectedValuePath="Id" Style="{StaticResource ComboBoxStyle}" controls:SearchableComboBox.IsSearchable="True" controls:SearchableComboBox.SearchPaths="ProjectCode,PieceNumber" ToolTip="اكتب للبحث أو اختر من القائمة"/>
@@ -78,7 +78,7 @@
 
                     <!-- الصيغة تُختار من حوار التصدير الموحد -->
                     <TextBlock Text="زر «تصدير التقرير» يفتح حوار اختيار الصيغة: Excel / HTML / PDF لكل الأنواع، وWord إضافيًا لتقرير العميل. وزر «طباعة» يفتح نافذة معاينة وطباعة لنفس المستند (اختيار الطابعة والنسخ والألوان، وحفظ PDF/HTML/Excel)."
-                               FontSize="13" Foreground="#6B7280" TextWrapping="Wrap" Margin="0,0,0,20"/>
+                               FontSize="13" Foreground="{DynamicResource UiTextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,20"/>
                 </StackPanel>
             </ScrollViewer>
         </Border>
@@ -87,7 +87,7 @@
         <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,20,0,0">
             <Button x:Name="ExportReportButton" AutomationProperties.AutomationId="SiteReportsExportButton" AutomationProperties.Name="تصدير التقرير" Content="تصدير التقرير"
                    Width="150" Height="45" Margin="0,0,15,0"
-                   Background="#3498DB" Foreground="White"
+                   Background="{DynamicResource UiPrimaryBrush}" Foreground="{DynamicResource UiOnColorBrush}"
                    BorderThickness="0" FontSize="14" FontWeight="SemiBold"
                    Click="ExportReportButton_Click"
                    Cursor="Hand">
@@ -105,7 +105,7 @@
             </Button>
             <Button x:Name="PrintButton" AutomationProperties.AutomationId="SiteReportsPrintButton" AutomationProperties.Name="طباعة التقرير" Content="طباعة"
                    Width="150" Height="45" Margin="0,0,15,0"
-                   Background="#8E44AD" Foreground="White"
+                   Background="{DynamicResource UiPurpleBrush}" Foreground="{DynamicResource UiOnColorBrush}"
                    BorderThickness="0" FontSize="14" FontWeight="SemiBold"
                    Click="PrintButton_Click"
                    Cursor="Hand">
@@ -123,7 +123,7 @@
             </Button>
             <Button x:Name="WhatsAppButton" AutomationProperties.AutomationId="SiteReportsWhatsAppButton" AutomationProperties.Name="واتساب ملخص للعميل" Content="واتساب: ملخص للعميل"
                    MinWidth="190" Height="45" Margin="0,0,15,0" Padding="15,10"
-                   Background="#17A2B8" Foreground="White"
+                   Background="{DynamicResource UiTealBrush}" Foreground="{DynamicResource UiOnColorBrush}"
                    BorderThickness="0" FontSize="14" FontWeight="SemiBold"
                    Click="WhatsAppButton_Click"
                    Cursor="Hand"

@@ -1,3 +1,4 @@
+using System.IO;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -52,13 +53,15 @@ namespace SimpleAccountingAppNew.Tests
                     .Select(g => g.Title).ToArray());
             // الحسابات مفتوحة افتراضيًا كما في الصورة، وبنودها
             // الظاهرة بترتيب السجل (مدفوعات الموردين ظاهرة بقرار
-            // تجربة 2026-12-26، واتحاد الملاك وحدة مستقلة)
+            // تجربة 2026-12-26، ومقدم خدمة قسم مستقل ظاهر مباشرة
+            // بجانب الموردين والمقاولين، واتحاد الملاك وحدة مستقلة)
             Assert.True(ShellRouteRegistry.FindGroup(ShellGroups.Accounts)!
                 .ExpandedByDefault);
             Assert.Equal(
                 new[]
                 {
                     ShellRoutes.Treasury, ShellRoutes.Suppliers,
+                    ShellRoutes.ServiceProvider,
                     ShellRoutes.PurchaseInvoices,
                     ShellRoutes.SupplierPayments,
                     ShellRoutes.OfficeExpenses, ShellRoutes.OwnersUnion
@@ -95,11 +98,11 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void Registry_SidebarPermissionsAreCentral()
         {
-            // 30 وجهة ظاهرة في شريط Shell، صلاحياتها من السجل
+            // 31 وجهة ظاهرة في شريط Shell، صلاحياتها من السجل
             // وحده وفشلها مغلق بلا دور
             var sidebar = ShellRouteRegistry.All
                 .Where(r => r.ShowInSidebar).ToList();
-            Assert.Equal(30, sidebar.Count);
+            Assert.Equal(31, sidebar.Count);
             Assert.All(sidebar, route =>
                 Assert.False(ShellRouteRegistry.CanAccess(null, route)));
             Assert.All(sidebar, route =>
@@ -470,8 +473,8 @@ namespace SimpleAccountingAppNew.Tests
             string root = RepoRoot();
             string factory = System.IO.File.ReadAllText(System.IO.Path.Combine(
                 root, "Services", "Navigation", "ShellRouteFactory.cs"));
-            string shell = System.IO.File.ReadAllText(System.IO.Path.Combine(
-                root, "Views", "Shell", "ShellWindow.xaml.cs"));
+            string shell = ReadPartialAware(
+                root, "Views", "Shell", "ShellWindow.xaml.cs");
             foreach (ShellRoute route in ShellRouteRegistry.All)
             {
                 string constant = "ShellRoutes." + ConstantName(route.Key);
@@ -488,6 +491,57 @@ namespace SimpleAccountingAppNew.Tests
                 .Replace("Autocad", "AutoCad")
                 .Replace("Cashflow", "CashFlow");
 
+        // صنف مفكك إلى partials مرقمة (موجة الشاشات الكبيرة
+        // 2026-12-26/27): مصدره مجموع أجزائه بترتيبها، النواة
+        // أولًا ثم الأجزاء المرقمة وبقية partials، لا ملف واحد
+        // بعينه. ملف بلا أجزاء مرقمة يُقرأ كما هو حرفيًا.
+        private static string ReadPartialAware(
+            string root, params string[] parts)
+        {
+            string path = Path.Combine(
+                new[] { root }.Concat(parts).ToArray());
+            string name = Path.GetFileName(path);
+            string? baseName =
+                name.EndsWith(".xaml.cs", StringComparison.Ordinal)
+                    ? name[..^".xaml.cs".Length]
+                : name.EndsWith(".cs", StringComparison.Ordinal)
+                    && !name[..^3].Contains('.')
+                    ? name[..^3]
+                    : null;
+            if (baseName == null)
+                return File.ReadAllText(path).Replace("\r\n", "\n");
+            string? dirName = Path.GetDirectoryName(path);
+            string dir = string.IsNullOrEmpty(dirName)
+                ? "." : dirName;
+            if (!Directory.Exists(dir))
+                return File.ReadAllText(path).Replace("\r\n", "\n");
+            string[] siblings = Directory.GetFiles(
+                dir, baseName + ".*.cs");
+            bool split = siblings.Any(f =>
+            {
+                string rest = Path.GetFileName(f)
+                    [(baseName.Length + 1)..];
+                return rest.Length > 2
+                    && char.IsDigit(rest[0])
+                    && char.IsDigit(rest[1]);
+            });
+            if (!split)
+                return File.ReadAllText(path).Replace("\r\n", "\n");
+            string fullPath = Path.GetFullPath(path);
+            return string.Concat(siblings
+                .Concat(File.Exists(path)
+                    ? new[] { path }
+                    : Array.Empty<string>())
+                .GroupBy(f => Path.GetFullPath(f),
+                    StringComparer.OrdinalIgnoreCase)
+                .Select(g => g.First())
+                .OrderBy(f => string.Equals(
+                    Path.GetFullPath(f), fullPath,
+                    StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+                .ThenBy(f => f, StringComparer.Ordinal)
+                .Select(f => File.ReadAllText(f)
+                    .Replace("\r\n", "\n")));
+        }
         private static string RepoRoot()
         {
             var dir = new System.IO.DirectoryInfo(AppContext.BaseDirectory);
@@ -533,8 +587,8 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void HeaderBadges_ReadOffUiThreadWithSequenceGuard()
         {
-            string shell = System.IO.File.ReadAllText(System.IO.Path.Combine(
-                RepoRoot(), "Views", "Shell", "ShellWindow.xaml.cs"));
+            string shell = ReadPartialAware(
+                RepoRoot(), "Views", "Shell", "ShellWindow.xaml.cs");
             Assert.Contains("RefreshHeaderBadgesAsync", shell);
             Assert.Contains("Task.Run", shell);
             Assert.Contains("_badgeSequence", shell);

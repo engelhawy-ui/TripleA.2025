@@ -9,6 +9,6 @@
         Height="300"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
-        Background="#F8F9FA"
+        Background="{DynamicResource UiContentBackgroundBrush}"
         FlowDirection="RightToLeft">
 </Window>

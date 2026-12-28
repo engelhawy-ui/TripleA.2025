@@ -3,26 +3,26 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:views="clr-namespace:SimpleAccountingAppNew.Views"
         FlowDirection="RightToLeft"
-        FontFamily="Segoe UI" Background="#F5F6FA"
+        FontFamily="Segoe UI" Background="{DynamicResource UiContentBackgroundBrush}"
         PreviewKeyDown="Window_PreviewKeyDown">
 
     <UserControl.Resources>
         <Style x:Key="LabelStyle" TargetType="TextBlock">
             <Setter Property="FontSize" Value="13"/>
-            <Setter Property="Foreground" Value="#34495E"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
             <Setter Property="Margin" Value="0,0,0,4"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
         </Style>
         <Style x:Key="HintStyle" TargetType="TextBlock">
             <Setter Property="FontSize" Value="12.5"/>
-            <Setter Property="Foreground" Value="#5D6D7E"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiTextSecondaryBrush}"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
             <Setter Property="Margin" Value="0,6,0,0"/>
         </Style>
         <!-- بطاقة شرح «النسبة من إيه؟» أعلى كل تبويب -->
         <Style x:Key="ExplainCardStyle" TargetType="Border">
-            <Setter Property="Background" Value="#EBF5FB"/>
-            <Setter Property="BorderBrush" Value="#AED6F1"/>
+            <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiPrimaryBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius" Value="8"/>
             <Setter Property="Padding" Value="16,10"/>
@@ -31,13 +31,13 @@
         <Style x:Key="ExplainTitleStyle" TargetType="TextBlock">
             <Setter Property="FontSize" Value="15"/>
             <Setter Property="FontWeight" Value="Bold"/>
-            <Setter Property="Foreground" Value="#1A5276"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiPrimaryTextBrush}"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
             <Setter Property="Margin" Value="0,0,0,4"/>
         </Style>
         <Style x:Key="ExplainTextStyle" TargetType="TextBlock">
             <Setter Property="FontSize" Value="13.5"/>
-            <Setter Property="Foreground" Value="#1B4F72"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiPrimaryTextBrush}"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
             <Setter Property="LineHeight" Value="21"/>
         </Style>
@@ -46,7 +46,7 @@
             <Setter Property="FontSize" Value="14"/>
             <Setter Property="Padding" Value="8,0"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
-            <Setter Property="BorderBrush" Value="#BDC3C7"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiBorderStrongBrush}"/>
         </Style>
         <Style x:Key="InputComboStyle" TargetType="ComboBox">
             <Setter Property="Height" Value="36"/>
@@ -67,14 +67,14 @@
             <Setter Property="Margin" Value="0,4,10,4"/>
             <Setter Property="FontSize" Value="14"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiOnColorBrush}"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
         </Style>
         <Style x:Key="CardStyle" TargetType="Border">
-            <Setter Property="Background" Value="White"/>
-            <Setter Property="BorderBrush" Value="#D5D8DC"/>
+            <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiBorderStrongBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius" Value="8"/>
             <Setter Property="Padding" Value="16,12"/>
@@ -88,15 +88,15 @@
             <Setter Property="SelectionMode" Value="Single"/>
             <Setter Property="HeadersVisibility" Value="Column"/>
             <Setter Property="GridLinesVisibility" Value="Horizontal"/>
-            <Setter Property="AlternatingRowBackground" Value="#F4F6F7"/>
+            <Setter Property="AlternatingRowBackground" Value="{DynamicResource UiSurfaceBrush}"/>
             <Setter Property="FontSize" Value="14"/>
             <Setter Property="RowHeight" Value="34"/>
-            <Setter Property="BorderBrush" Value="#D5D8DC"/>
-            <Setter Property="Background" Value="White"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiBorderStrongBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/>
         </Style>
         <Style TargetType="DataGridColumnHeader">
-            <Setter Property="Background" Value="#2C3E50"/>
-            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Background" Value="{DynamicResource UiInfoSoftBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
             <Setter Property="FontWeight" Value="Bold"/>
             <Setter Property="FontSize" Value="13.5"/>
             <Setter Property="Padding" Value="10,8"/>
@@ -122,41 +122,41 @@
             </Grid.RowDefinitions>
 
             <!-- الرأس -->
-            <Border Grid.Row="0" Background="#2C3E50" Padding="20,14">
+            <Border Grid.Row="0" Background="{DynamicResource UiHeaderBrush}" Padding="20,14">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                        <TextBlock Text="🤝 الشركاء وتوزيع الأرباح" FontSize="24" FontWeight="Bold" Foreground="White"/>
+                        <TextBlock Text="🤝 الشركاء وتوزيع الأرباح" FontSize="24" FontWeight="Bold" Foreground="{DynamicResource UiOnColorBrush}"/>
                         <TextBlock Text="نسبة كل شريك من صافي الربح المحصّل فعلًا بعد التكاليف والتحميل — لا من الإيراد نفسه. للمدير فقط"
-                                   FontSize="13" Foreground="#BDC3C7" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                                   FontSize="13" Foreground="{DynamicResource ShellSidebarMutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap"/>
                     </StackPanel>
                     <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                         <Button x:Name="RefreshButton" Content="🔄 تحديث" Style="{StaticResource ActionButtonStyle}"
-                                Background="#3498DB" Click="RefreshButton_Click"
+                                Background="{DynamicResource UiPrimaryBrush}" Click="RefreshButton_Click"
                                 ToolTip="إعادة تحميل الشركاء والعضويات والتوزيعات والأرصدة من قاعدة البيانات"/>
                         <Button x:Name="HomeButton" Content="🏠 الرئيسية" Style="{StaticResource ActionButtonStyle}"
-                                Background="#5D6D7E" Margin="0,4,0,4" Click="HomeButton_Click"
+                                Background="{DynamicResource UiNeutralButtonBrush}" Margin="0,4,0,4" Click="HomeButton_Click"
                                 ToolTip="العودة إلى الصفحة الرئيسية"/>
                     </WrapPanel>
                 </Grid>
             </Border>
 
             <!-- شريط فلتر المشروع القادم من زر «شركاء هذا المشروع» -->
-            <Border x:Name="FilterBanner" Grid.Row="1" Background="#F4ECF7" BorderBrush="#D2B4DE"
+            <Border x:Name="FilterBanner" Grid.Row="1" Background="{DynamicResource UiPurpleSoftBrush}" BorderBrush="{DynamicResource UiPurpleBrush}"
                     BorderThickness="0,0,0,1" Padding="20,8" Visibility="Collapsed">
                 <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock x:Name="FilterBannerText" FontSize="14" FontWeight="SemiBold" Foreground="#6C3483"
+                    <TextBlock x:Name="FilterBannerText" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource UiPurpleTextBrush}"
                                VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,4,14,4"/>
                     <Button x:Name="ClearFilterButton" Content="إظهار كل المشروعات" Style="{StaticResource ActionButtonStyle}"
-                            Background="#7D3C98" MinWidth="170" Click="ClearFilterButton_Click"
+                            Background="{DynamicResource UiPurpleBrush}" MinWidth="170" Click="ClearFilterButton_Click"
                             ToolTip="إلغاء فلتر المشروع وعرض عضويات وتوزيعات كل المشروعات"/>
                 </WrapPanel>
             </Border>
 
-            <TabControl x:Name="MainTabs" Grid.Row="2" Margin="16,12,16,16" Background="White">
+            <TabControl x:Name="MainTabs" Grid.Row="2" Margin="16,12,16,16" Background="{DynamicResource UiSurfaceBrush}">
 
                 <!-- ============ 1) الشركاء ============ -->
                 <TabItem x:Name="PartnersTab" Header="👥 الشركاء">
@@ -216,13 +216,13 @@
                                 </WrapPanel>
                                 <WrapPanel Orientation="Horizontal">
                                     <Button x:Name="AddPartnerButton" Content="➕ إضافة شريك" Style="{StaticResource ActionButtonStyle}"
-                                            Background="#27AE60" Click="AddPartnerButton_Click"
+                                            Background="{DynamicResource UiSuccessBrush}" Click="AddPartnerButton_Click"
                                             ToolTip="إضافة شريك جديد بالأسهم والنوع ومقابل العمل ورأس المال المدخلة (Enter)"/>
                                     <Button x:Name="SaveSharesButton" Content="✏️ حفظ تعديل الأسهم" Style="{StaticResource ActionButtonStyle}"
-                                            Background="#E67E22" Click="SaveSharesButton_Click"
+                                            Background="{DynamicResource UiWarningBrush}" Click="SaveSharesButton_Click"
                                             ToolTip="حفظ أسهم/نوع/مقابل عمل/رأس مال الشريك المحدد في الجدول بسريان من التاريخ المدخل"/>
                                     <Button x:Name="ClearPartnerFormButton" Content="🧹 نموذج جديد" Style="{StaticResource ActionButtonStyle}"
-                                            Background="#95A5A6" Click="ClearPartnerFormButton_Click"
+                                            Background="{DynamicResource UiNeutralButtonBrush}" Click="ClearPartnerFormButton_Click"
                                             ToolTip="تفريغ النموذج وإلغاء تحديد الشريك الحالي (Esc)"/>
                                 </WrapPanel>
                                 <TextBlock Style="{StaticResource HintStyle}"
@@ -305,7 +305,7 @@
                                 </WrapPanel>
                                 <WrapPanel Orientation="Horizontal">
                                     <Button x:Name="AddMembershipButton" Content="➕ إضافة عضوية" Style="{StaticResource ActionButtonStyle}"
-                                            Background="#27AE60" Click="AddMembershipButton_Click"
+                                            Background="{DynamicResource UiSuccessBrush}" Click="AddMembershipButton_Click"
                                             ToolTip="ربط الشريك بالمشروع بالنسبة وتاريخي الدخول والخروج المدخلة"/>
                                 </WrapPanel>
                                 <TextBlock x:Name="MembershipHintText" Style="{StaticResource HintStyle}"
@@ -350,7 +350,7 @@
                                                  Margin="0,6,24,10" Checked="ScopeRadio_Checked"
                                                  ToolTip="صافي ربح المكتب كله في الفترة المحصّل، يتوزع على الشركاء بنسبة أسهم كل واحد لمجموع الأسهم"/>
                                 </WrapPanel>
-                                <Border Background="#EBF5FB" BorderBrush="#AED6F1" BorderThickness="1"
+                                <Border Background="{DynamicResource UiInfoSoftBrush}" BorderBrush="{DynamicResource UiPrimaryBrush}" BorderThickness="1"
                                         CornerRadius="6" Padding="12,8" Margin="0,0,0,10">
                                     <TextBlock x:Name="ScopeExplainText" Style="{StaticResource ExplainTextStyle}"/>
                                 </Border>
@@ -386,17 +386,17 @@
                                            Text="المعادلة دايمًا: إيراد محصّل فعلًا − تكاليف مباشرة − تحميل المصروفات العامة (٪ من الإيراد المحصّل) = الصافي القابل للتوزيع، ونسبة كل شريك من الصافي ده. في توزيع الفترة مصروفات المكتب محسوبة أصلًا ضمن التكاليف، فخلّي التحميل صفرًا حتى ما تتحسبش مرتين؛ وفي توزيع المشروع التحميل هو طريقة تحميل المشروع نصيبه من مصروفات المكتب. راجع المعاينة جيدًا؛ التثبيت نهائي ويُرحَّل لحساب كل شريك الجاري."/>
                                 <WrapPanel Orientation="Horizontal">
                                     <Button x:Name="PreviewButton" Content="👁️ معاينة التوزيع" Style="{StaticResource ActionButtonStyle}"
-                                            Background="#3498DB" Click="PreviewButton_Click"
+                                            Background="{DynamicResource UiPrimaryBrush}" Click="PreviewButton_Click"
                                             ToolTip="حساب نصيب كل شريك وعرضه دون أي حفظ"/>
                                     <Button x:Name="CommitButton" Content="✅ تثبيت التوزيع" Style="{StaticResource ActionButtonStyle}"
-                                            Background="#27AE60" Click="CommitButton_Click"
+                                            Background="{DynamicResource UiSuccessBrush}" Click="CommitButton_Click"
                                             ToolTip="تثبيت المعاينة المعروضة وترحيل نصيب كل شريك لحسابه الجاري"/>
                                 </WrapPanel>
                             </StackPanel>
                         </Border>
 
                         <TextBlock Grid.Row="1" x:Name="PreviewSummaryText" FontSize="15" FontWeight="Bold"
-                                   Foreground="#2C3E50" TextWrapping="Wrap" Margin="0,0,0,10"
+                                   Foreground="{DynamicResource UiTextBrush}" TextWrapping="Wrap" Margin="0,0,0,10"
                                    Text="لا معاينة بعد — اختر النطاق والفترة ونسبة التحميل ثم اضغط «معاينة التوزيع»، وهتظهر هنا المعادلة خطوة خطوة بالأرقام الفعلية قبل أي تثبيت."/>
 
                         <Border Grid.Row="2" x:Name="PreviewDetailsBorder" Style="{StaticResource ExplainCardStyle}"
@@ -404,10 +404,10 @@
                             <StackPanel>
                                 <TextBlock Style="{StaticResource ExplainTitleStyle}"
                                            Text="المعادلة خطوة خطوة — النسبة من الرقم الأخير ده"/>
-                                <TextBlock x:Name="PreviewEquationText" FontSize="14" Foreground="#1B4F72"
+                                <TextBlock x:Name="PreviewEquationText" FontSize="14" Foreground="{DynamicResource UiPrimaryTextBrush}"
                                            TextWrapping="Wrap" LineHeight="23"/>
                                 <ScrollViewer MaxHeight="120" VerticalScrollBarVisibility="Auto" Margin="0,8,0,0">
-                                    <TextBlock x:Name="PreviewNotesText" FontSize="12.5" Foreground="#5D6D7E"
+                                    <TextBlock x:Name="PreviewNotesText" FontSize="12.5" Foreground="{DynamicResource UiTextSecondaryBrush}"
                                                TextWrapping="Wrap" LineHeight="19"/>
                                 </ScrollViewer>
                             </StackPanel>
@@ -424,7 +424,7 @@
                         </DataGrid>
 
                         <TextBlock Grid.Row="4" Text="التوزيعات الثابتة السابقة" FontSize="16" FontWeight="Bold"
-                                   Foreground="#2C3E50" Margin="0,14,0,8"/>
+                                   Foreground="{DynamicResource UiTextBrush}" Margin="0,14,0,8"/>
 
                         <DataGrid Grid.Row="5" x:Name="DistributionsGrid" Style="{StaticResource GridStyle}" EnableRowVirtualization="True" VirtualizingPanel.IsVirtualizing="True">
                             <DataGrid.Columns>
@@ -461,11 +461,11 @@
                                     <StackPanel Margin="0,0,14,8">
                                         <TextBlock Text="الرصيد الجاري الحالي" Style="{StaticResource LabelStyle}"/>
                                         <TextBlock x:Name="CurrentBalanceText" FontSize="22" FontWeight="Bold"
-                                                   Foreground="#2C3E50" Text="—"/>
+                                                   Foreground="{DynamicResource UiTextBrush}" Text="—"/>
                                     </StackPanel>
                                 </WrapPanel>
                                 <TextBlock x:Name="CurrentWarningText" FontSize="14" FontWeight="Bold"
-                                           Foreground="#C0392B" TextWrapping="Wrap" Visibility="Collapsed"/>
+                                           Foreground="{DynamicResource UiDangerTextBrush}" TextWrapping="Wrap" Visibility="Collapsed"/>
                                 <WrapPanel Orientation="Horizontal" Margin="0,8,0,0">
                                     <StackPanel Margin="0,0,14,8">
                                         <TextBlock Text="مبلغ المسحوب (ج.م) *" Style="{StaticResource LabelStyle}"/>
@@ -494,13 +494,13 @@
                                 </WrapPanel>
                                 <WrapPanel Orientation="Horizontal">
                                     <Button x:Name="WithdrawButton" Content="💸 تسجيل مسحوب" Style="{StaticResource ActionButtonStyle}"
-                                            Background="#C0392B" Click="WithdrawButton_Click"
+                                            Background="{DynamicResource UiDangerBrush}" Click="WithdrawButton_Click"
                                             ToolTip="تسجيل المسحوب على الحساب الجاري للشريك وصرفه من حساب الصرف المختار"/>
                                 </WrapPanel>
                                 <TextBlock Style="{StaticResource HintStyle}"
                                            Text="إن تجاوز المسحوب رصيد الشريك الجاري أو الحد الشهري المدخل (مجموع مسحوباته في شهر تاريخ المسحوب) سيظهر تنبيه ولن يُسجَّل، حتى لا يصبح الشريك مدينًا للمكتب بلا تسوية. اترك الحد فارغًا إن لم ترد حدًا شهريًا. لا مسحوب بتاريخ مستقبلي، والصرف من كاش/بنك/محفظة أو عهدة باسم صاحبها."/>
                                 <!-- قيد تسوية موقّع صغير: تصحيح جارٍ بسبب إلزامي، بلا حركة خزينة -->
-                                <Border BorderBrush="#D5D8DC" BorderThickness="0,1,0,0" Margin="0,12,0,0" Padding="0,10,0,0">
+                                <Border BorderBrush="{DynamicResource UiBorderStrongBrush}" BorderThickness="0,1,0,0" Margin="0,12,0,0" Padding="0,10,0,0">
                                     <WrapPanel Orientation="Horizontal">
                                         <StackPanel Margin="0,0,14,8">
                                             <TextBlock Text="🧾 مبلغ التسوية موقّعًا (+ له / − عليه) *" Style="{StaticResource LabelStyle}"/>
@@ -518,7 +518,7 @@
                                                      ToolTip="سبب إلزامي يُحفظ في بيان القيد، مثل: تصحيح نصيب توزيع سابق"/>
                                         </StackPanel>
                                         <Button x:Name="AdjustmentButton" Content="🧾 تسجيل تسوية" Style="{StaticResource ActionButtonStyle}"
-                                                Background="#7D3C98" Margin="0,22,0,8" VerticalAlignment="Top" Click="AdjustmentButton_Click"
+                                                Background="{DynamicResource UiPurpleBrush}" Margin="0,22,0,8" VerticalAlignment="Top" Click="AdjustmentButton_Click"
                                                 ToolTip="قيد تسوية موقّع في جاري الشريك المختار بسبب إلزامي، بلا حركة خزينة"/>
                                     </WrapPanel>
                                 </Border>
@@ -559,13 +559,13 @@
                                 </WrapPanel>
                                 <WrapPanel Orientation="Horizontal">
                                     <Button x:Name="LoadReportButton" Content="📋 عرض التقرير" Style="{StaticResource ActionButtonStyle}"
-                                            Background="#3498DB" Click="LoadReportButton_Click"
+                                            Background="{DynamicResource UiPrimaryBrush}" Click="LoadReportButton_Click"
                                             ToolTip="عرض نصيب كل شريك لكل مشروع وإجمالي الفترة من التوزيعات الثابتة"/>
                                     <Button x:Name="ExportReportButton" Content="📤 تصدير التقرير" Style="{StaticResource ActionButtonStyle}"
-                                            Background="#27AE60" Click="ExportReportButton_Click"
+                                            Background="{DynamicResource UiSuccessBrush}" Click="ExportReportButton_Click"
                                             ToolTip="تصدير تقرير الشركاء للفترة المختارة (Excel/HTML/PDF/CSV)"/>
                                     <Button x:Name="PrintReportButton" Content="🖨️ طباعة التقرير" Style="{StaticResource ActionButtonStyle}"
-                                            Background="#7D3C98" Click="PrintReportButton_Click"
+                                            Background="{DynamicResource UiPurpleBrush}" Click="PrintReportButton_Click"
                                             ToolTip="معاينة وطباعة تقرير الشركاء للفترة المختارة"/>
                                 </WrapPanel>
                                 <TextBlock Style="{StaticResource HintStyle}"
@@ -574,7 +574,7 @@
                         </Border>
 
                         <TextBlock Grid.Row="1" x:Name="ReportSummaryText" FontSize="15" FontWeight="Bold"
-                                   Foreground="#2C3E50" TextWrapping="Wrap" Margin="0,0,0,10"
+                                   Foreground="{DynamicResource UiTextBrush}" TextWrapping="Wrap" Margin="0,0,0,10"
                                    Text="اختر الفترة ثم اضغط «عرض التقرير»."/>
 
                         <DataGrid Grid.Row="2" x:Name="ReportGrid" Style="{StaticResource GridStyle}" EnableRowVirtualization="True" VirtualizingPanel.IsVirtualizing="True">

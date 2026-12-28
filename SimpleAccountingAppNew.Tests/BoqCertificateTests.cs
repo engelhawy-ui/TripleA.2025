@@ -403,26 +403,114 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Equal(50_000m, summary3.InvoicedGrossAmount);
             Assert.Equal(44_000m,
                 summary3.TotalOwedBeforePayments);
-            // محتجَز سالب = مفرج عنه زاد عن احتجاز الباقي
-            // بعد العكس، مبلغ يُسترد من المقاول لا يختفي
-            Assert.Equal(-1_000m, summary3.RetentionHeldAmount);
-            Assert.Equal(45_000m,
+            // عكس الاحتجاز بسقف الباقي (حارس ما بعد الإفراج):
+            // المحتجَز لا يسلب والمستحق الآن لا يتضخم بالمفرج
+            Assert.Equal(0m, summary3.RetentionHeldAmount);
+            Assert.Equal(44_000m,
                 summary3.PayableNowBeforePayments);
             Assert.Equal(before, MoneyCharacterization(
                 context, seed.SupplierId));
 
-            // عكس الأول: الالتزام يصفر والمفرج يبقى مستردًا
+            // عكس الأول: الالتزام والمحتجَز والمستحق الآن تصفر؛
+            // المفرج قبل العكس مسترد يظهر عند ربط السداد لا
+            // مستحقًا إضافيًا
             await service.ReverseAsync(
                 cert1.Id, seed.Manager, "إلغاء الاتفاق");
             var summary4 = await service
                 .GetAgreementSummaryAsync(agreement.Id);
             Assert.Equal(0m, summary4.InvoicedGrossAmount);
             Assert.Equal(0m, summary4.TotalOwedBeforePayments);
-            Assert.Equal(-6_000m, summary4.RetentionHeldAmount);
-            Assert.Equal(6_000m,
+            Assert.Equal(0m, summary4.RetentionHeldAmount);
+            Assert.Equal(0m,
                 summary4.PayableNowBeforePayments);
             Assert.Equal(before, MoneyCharacterization(
                 context, seed.SupplierId));
+        }
+
+        // ---------- حارس العكس بعد سداد/إفراج ----------
+
+        [Fact]
+        public async Task Reverse_BlockedByAllocatedPaymentUntilUnallocated()
+        {
+            using var context = NewContext();
+            var seed = SeedProject(context);
+            var service = new ContractorBoqService(context);
+            var agreement = await service.CreateAgreementAsync(
+                AgreementInput(seed), seed.Admin);
+            var cert = await service.CreateDraftAsync(
+                agreement.Id, Measure(agreement, 10m, 0m),
+                seed.Admin);
+            await service.ApproveAsync(cert.Id, seed.Manager);
+            Assert.Equal(8_000m, cert.NetPayableAmount);
+
+            int paymentId;
+            using (var scope = PermissionService
+                       .BeginSystemSaveScope("دفعة على الحساب"))
+            {
+                var payment = new SupplierPayment
+                {
+                    SupplierOrContractorId = seed.SupplierId,
+                    Amount = 8_000m,
+                    PaymentDate = new DateTime(2026, 12, 26),
+                    PaymentMethod = "نقدي",
+                    TransactionNumber = "SP-BOQ-1"
+                };
+                context.SupplierPayments.Add(payment);
+                context.SaveChanges();
+                paymentId = payment.ID;
+            }
+            var allocation = await service.AllocatePaymentAsync(
+                agreement.Id, cert.Id, paymentId, 8_000m,
+                CertificatePaymentAllocationKinds.CertificatePayment,
+                seed.Admin);
+
+            var ex = await Assert.ThrowsAsync<ContractorBoqException>(
+                () => service.ReverseAsync(
+                    cert.Id, seed.Manager, "خطأ قياس"));
+            Assert.Contains("سداد مربوط", ex.Message);
+            Assert.Equal(0, await context
+                .ContractorCertificateInvoices.CountAsync(
+                    i => i.Kind
+                        == CertificateInvoiceKinds.CreditNote));
+
+            // عكس الربط أولًا ثم العكس يمر والمحتجَز يصفر
+            await service.ReversePaymentAllocationAsync(
+                allocation.Id, 8_000m, seed.Manager,
+                "سداد سُجّل على مستخلص خاطئ");
+            await service.ReverseAsync(
+                cert.Id, seed.Manager, "خطأ قياس");
+            var summary = await service
+                .GetAgreementSummaryAsync(agreement.Id);
+            Assert.Equal(0m, summary.RetentionHeldAmount);
+            Assert.Equal(0m, summary.PayableNowBeforePayments);
+        }
+
+        [Fact]
+        public async Task Reverse_AfterFullRetentionReleaseNoInflation()
+        {
+            using var context = NewContext();
+            var seed = SeedProject(context);
+            var service = new ContractorBoqService(context);
+            var agreement = await service.CreateAgreementAsync(
+                AgreementInput(seed), seed.Admin);
+            var cert = await service.CreateDraftAsync(
+                agreement.Id, Measure(agreement, 10m, 0m),
+                seed.Admin);
+            await service.ApproveAsync(cert.Id, seed.Manager);
+            // إفراج الاحتجاز كله (1,000) ثم عكس المستخلص
+            await service.ReleaseRetentionAsync(
+                agreement.Id, 1_000m, seed.Manager,
+                "استلام ابتدائي بمحضر");
+            await service.ReverseAsync(
+                cert.Id, seed.Manager, "إلغاء الأعمال");
+
+            var summary = await service
+                .GetAgreementSummaryAsync(agreement.Id);
+            Assert.Equal(0m, summary.TotalOwedBeforePayments);
+            // لا محتجَز سالب ولا مستحق الآن متضخم بالمفرج
+            Assert.Equal(0m, summary.RetentionHeldAmount);
+            Assert.Equal(0m, summary.PayableNowBeforePayments);
+            Assert.Equal(1_000m, summary.RetentionReleasedAmount);
         }
 
         // ---------- اعتماد ذاتي ----------

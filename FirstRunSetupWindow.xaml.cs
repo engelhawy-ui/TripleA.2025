@@ -1,11 +1,8 @@
-using System;
-using System.ComponentModel;
 using System.IO;
-using System.Linq;
-using System.Threading;
 using System.Windows;
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Views.Ui;
 
 namespace SimpleAccountingAppNew
 {
@@ -14,11 +11,219 @@ namespace SimpleAccountingAppNew
         private readonly GoogleDriveSyncService _syncService;
         private CancellationTokenSource _cancellationTokenSource;
 
+        // مكان قاعدة البيانات: أول تثبيت يسأل عنه دائمًا حتى في
+        // البرتابل — يُعرض الافتراضي (أو المختار سابقًا إن عاد
+        // المستخدم لإكمال إعداد لم يكتمل) ويجوز اختيار أي مجلد
+        // محلي آخر قبل إنشاء القاعدة/تنزيلها، فيعمل البرنامج
+        // كله من المكان المختار مباشرة. يُقفل الاختيار فقط إن
+        // وُجدت قاعدة قائمة أصلًا في المكان الحي (شاشة أول تشغيل
+        // لقاعدة بلا مستخدمين) — تغيير مكان قائمة يكون من
+        // الإعدادات بنسخ آمن وإعادة تشغيل، لا من هنا حيث سياق
+        // مفتوح على الملف الحالي.
+        private readonly bool _databaseLocationLocked;
+        private readonly string _initialLiveDatabasePath;
+        private string _selectedDatabaseFolder;
+
         public FirstRunSetupWindow()
         {
             InitializeComponent();
             _syncService = new GoogleDriveSyncService();
             _cancellationTokenSource = new CancellationTokenSource();
+
+            _initialLiveDatabasePath = ResolveInitialLiveDatabasePath();
+            _selectedDatabaseFolder =
+                Path.GetDirectoryName(_initialLiveDatabasePath)
+                ?? DatabaseLocationService.DefaultFolder;
+            _databaseLocationLocked = File.Exists(_initialLiveDatabasePath);
+            if (!AppProfile.IsTrial)
+            {
+                // إنتاج PostgreSQL على سيرفر مُدار: لا مكان ملف
+                // محلي ولا تنزيل سحابة؛ الشاشة لحساب المدير
+                // الأول فقط داخل قاعدة العميل على السيرفر.
+                borderDatabaseLocation.Visibility = Visibility.Collapsed;
+                borderCloudDatabase.Visibility = Visibility.Collapsed;
+                rbNewDatabase.Content =
+                    "إنشاء حساب المدير الأول على السيرفر";
+                rbNewDatabase.IsChecked = true;
+            }
+            else if (AppProfile.IsTrial && !AppProfile.IsPortableTrial)
+            {
+                // تجريبية غير برتابل: سؤال المكان فقط، وحسابها
+                // وبياناتها الوهمية يُزرعان كما كانا بعد إنشاء
+                // القاعدة في المكان المختار
+                borderNewDatabase.Visibility = Visibility.Collapsed;
+                borderCloudDatabase.Visibility = Visibility.Collapsed;
+            }
+            else if (AppProfile.IsTrial)
+            {
+                // برتابل: المكان وحساب المدير في شاشة واحدة،
+                // والسحابة معطلة صراحة في التجربة (لا مزامنة)
+                rbCloudDatabase.IsEnabled = false;
+                txtCloudStatus.Text =
+                    "الاتصال بالسحابة معطّل في النسخة التجريبية البرتابل (لا مزامنة). "
+                    + "اختر مكان قاعدة البيانات وأنشئ حساب المدير.";
+            }
+            RefreshDatabaseLocationUi();
+        }
+
+        private static string ResolveInitialLiveDatabasePath()
+        {
+            try
+            {
+                return DataMigration.GetDatabasePath();
+            }
+            catch
+            {
+                // مسار مضبوط لا يُحلَّل: اعرض الافتراضي، واعتماد أي
+                // اختيار يمرّ بفحص الحفظ والتحقق قبل المتابعة
+                return DataMigration.DefaultDatabasePath;
+            }
+        }
+
+        private void RefreshDatabaseLocationUi()
+        {
+            txtDatabaseFolder.Text = _selectedDatabaseFolder;
+            btnChooseDatabaseFolder.IsEnabled = !_databaseLocationLocked;
+            btnDefaultDatabaseFolder.IsEnabled = !_databaseLocationLocked;
+
+            if (_databaseLocationLocked)
+            {
+                txtDatabaseLocationNote.Text =
+                    "قاعدة البيانات موجودة بالفعل في هذا المكان، فلا يُغيَّر مكانها "
+                    + "من شاشة أول تشغيل:\n" + _initialLiveDatabasePath
+                    + "\nلتغييره لاحقًا: الإعدادات ← مسار قاعدة البيانات "
+                    + "(تُنسخ القاعدة بأمان إلى المكان الجديد ويُطلب إعادة التشغيل).";
+                return;
+            }
+
+            string selectedPath = Path.Combine(
+                _selectedDatabaseFolder, DatabaseLocationService.DatabaseFileName);
+            if (File.Exists(selectedPath))
+            {
+                txtDatabaseLocationNote.Text =
+                    "تنبيه: يوجد ملف قاعدة بيانات أصلًا في المجلد المختار:\n"
+                    + selectedPath
+                    + "\nلن يُستبدل صامتًا؛ سيُطلب تأكيدك الصريح قبل استخدامه كما هو "
+                    + "(أو استبداله بنسخة السحابة مع نسخة أمان إن اخترت التنزيل).";
+            }
+            else if (string.Equals(
+                         Path.GetFullPath(_selectedDatabaseFolder),
+                         Path.GetFullPath(DatabaseLocationService.DefaultFolder),
+                         StringComparison.OrdinalIgnoreCase))
+            {
+                txtDatabaseLocationNote.Text =
+                    "عايز تحط قاعدة البيانات فين؟ هذا هو المكان الافتراضي، "
+                    + "ويمكنك تركه كما هو أو اختيار أي مجلد آخر على قرص محلي. "
+                    + "الاختيار يُحفظ وتقرأ منه كل صفحات البرنامج مباشرة، "
+                    + "ويمكن تغييره لاحقًا من الإعدادات بنسخ آمن.";
+            }
+            else
+            {
+                txtDatabaseLocationNote.Text =
+                    "سيُنشأ ملف القاعدة في المجلد المختار:\n" + selectedPath
+                    + "\nالمكان الافتراضي هو:\n"
+                    + DataMigration.DefaultDatabasePath
+                    + "\nالاختيار يُحفظ عند الضغط على «متابعة» ويعمل به البرنامج كله، "
+                    + "ويمكن تغييره لاحقًا من الإعدادات بنسخ آمن.";
+            }
+        }
+
+        private void btnChooseDatabaseFolder_Click(object sender, RoutedEventArgs e)
+        {
+            if (_databaseLocationLocked)
+                return;
+            var dialog = new Microsoft.Win32.OpenFolderDialog
+            {
+                Title = "اختر مجلد حفظ قاعدة البيانات",
+                InitialDirectory = Directory.Exists(_selectedDatabaseFolder)
+                    ? _selectedDatabaseFolder
+                    : DatabaseLocationService.DefaultFolder,
+            };
+            if (dialog.ShowDialog(this) != true)
+                return;
+            if (!DatabaseLocationService.TryResolveFolderChoice(
+                    dialog.FolderName, out _, out string error))
+            {
+                AppDialogs.Show(error, "مكان قاعدة البيانات",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            _selectedDatabaseFolder = Path.GetFullPath(dialog.FolderName.Trim());
+            RefreshDatabaseLocationUi();
+        }
+
+        private void btnDefaultDatabaseFolder_Click(object sender, RoutedEventArgs e)
+        {
+            if (_databaseLocationLocked)
+                return;
+            _selectedDatabaseFolder = DatabaseLocationService.DefaultFolder;
+            RefreshDatabaseLocationUi();
+        }
+
+        /// <summary>
+        /// اعتماد مكان القاعدة المختار قبل إنشائها أو تنزيلها:
+        /// فحص مجلد وكتابة، تأكيد صريح إن كان في المجلد قاعدة
+        /// قائمة ستُستخدم كما هي (وضع القاعدة الجديدة؛ وضع
+        /// السحابة تأكيده ونسخة أمانه في اعتماد التنزيل نفسه)،
+        /// ثم حفظ في الإعدادات الموحدة مع تحقق بإعادة القراءة.
+        /// بعدها يقرأ كل مستهلك المسار من DataMigration وحده.
+        /// </summary>
+        private bool TryApplyDatabaseLocationChoice(bool cloudMode)
+        {
+            if (!AppProfile.IsTrial)
+                return true;
+            if (_databaseLocationLocked)
+                return true;
+
+            if (!DatabaseLocationService.TryResolveFolderChoice(
+                    _selectedDatabaseFolder,
+                    out string databasePath, out string resolveError))
+            {
+                AppDialogs.Show(resolveError, "مكان قاعدة البيانات",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return false;
+            }
+            if (!DatabaseLocationService.TryEnsureWritableFolder(
+                    _selectedDatabaseFolder, out string writableError))
+            {
+                AppDialogs.Show(writableError, "مكان قاعدة البيانات",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+                return false;
+            }
+
+            if (!cloudMode && File.Exists(databasePath)
+                && !SafeConfirm.Ask(this,
+                    "يوجد ملف قاعدة بيانات أصلًا في المجلد المختار:\n"
+                    + databasePath + "\n\n"
+                    + "المتابعة ستستخدم هذه القاعدة كما هي ولن تستبدلها ولن "
+                    + "تحذف منها شيئًا. إن كان فيها حسابات مستخدمين فلن يُنشأ "
+                    + "حساب جديد فوقها، وستدخل بحساباتها هي.\n\n"
+                    + "هل تستخدم قاعدة البيانات الموجودة في هذا المجلد؟",
+                    "قاعدة بيانات موجودة في المجلد المختار",
+                    yesText: "نعم، استخدم الموجودة"))
+            {
+                return false;
+            }
+
+            string? saveError = null;
+            bool applied = DatabaseLocationService.ApplyChoiceToSettings(
+                SettingsManager.CurrentSettings,
+                databasePath,
+                DataMigration.DefaultDatabasePath,
+                () => SettingsManager.TrySaveSettings(out saveError),
+                () => UnifiedSettingsStore.Load(),
+                out string applyError);
+            if (!applied)
+            {
+                AppDialogs.Show(
+                    applyError
+                    + (string.IsNullOrWhiteSpace(saveError)
+                        ? string.Empty : "\n" + saveError),
+                    "مكان قاعدة البيانات",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+                return false;
+            }
+            return true;
         }
 
         // تنبيه ترتيب XAML: حدث Checked قد ينطلق أثناء
@@ -40,6 +245,17 @@ namespace SimpleAccountingAppNew
 
         private async void btnOK_Click(object sender, RoutedEventArgs e)
         {
+            if (AppProfile.IsTrial && !AppProfile.IsPortableTrial)
+            {
+                // تجريبية غير برتابل: اعتماد المكان فقط، والقاعدة
+                // وحساب التجربة يُنشآن بعده في المكان المختار
+                if (!TryApplyDatabaseLocationChoice(cloudMode: false))
+                    return;
+                DialogResult = true;
+                Close();
+                return;
+            }
+
             if (rbNewDatabase.IsChecked == true)
             {
                 // خيار قاعدة جديدة
@@ -81,6 +297,11 @@ namespace SimpleAccountingAppNew
                     return;
                 }
 
+                // اعتماد مكان القاعدة المختار وحفظه قبل إنشائها،
+                // فيُنشئها بدء التشغيل في المكان المختار نفسه
+                if (!TryApplyDatabaseLocationChoice(cloudMode: false))
+                    return;
+
                 // إنشاء قاعدة جديدة وحساب المدير بالاسم المكتوب فعلاً
                 try
                 {
@@ -90,15 +311,31 @@ namespace SimpleAccountingAppNew
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show($"فشل إنشاء قاعدة البيانات:\n\n{ex.Message}", 
+                    AppDialogs.Show($"فشل إنشاء قاعدة البيانات:\n\n{ex.Message}", 
                         "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                 }
             }
+            else if (!AppProfile.IsTrial)
+            {
+                AppDialogs.Show(
+                    "قاعدة الإنتاج PostgreSQL على السيرفر المُدار؛ " +
+                    "لا تنزيل قاعدة SQLite من السحابة.",
+                    "إعداد أول تشغيل", MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return;
+            }
             else if (rbCloudDatabase.IsChecked == true)
             {
+                // اعتماد مكان القاعدة المختار وحفظه قبل التنزيل،
+                // فتهبط نسخة السحابة في المكان المختار نفسه
+                if (!TryApplyDatabaseLocationChoice(cloudMode: true))
+                    return;
+
                 // خيار الاتصال بالسحابة
                 btnOK.IsEnabled = false;
                 btnCancel.IsEnabled = false;
+                btnChooseDatabaseFolder.IsEnabled = false;
+                btnDefaultDatabaseFolder.IsEnabled = false;
                 txtCloudStatus.Text = "جاري الاتصال بالسحابة...";
 
                 try
@@ -111,6 +348,7 @@ namespace SimpleAccountingAppNew
                         // إغلاق — تبقى الحالية كما هي ويختار مجددًا
                         btnOK.IsEnabled = true;
                         btnCancel.IsEnabled = true;
+                        RefreshDatabaseLocationUi();
                         txtCloudStatus.Text =
                             "أُلغي الاستبدال — بقيت قاعدة البيانات الحالية كما هي ولم تُستبدل بنسخة السحابة.";
                         return;
@@ -120,10 +358,11 @@ namespace SimpleAccountingAppNew
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show($"فشل الاتصال بالسحابة:\n\n{ex.Message}", 
+                    AppDialogs.Show($"فشل الاتصال بالسحابة:\n\n{ex.Message}", 
                         "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                     btnOK.IsEnabled = true;
                     btnCancel.IsEnabled = true;
+                    RefreshDatabaseLocationUi();
                     txtCloudStatus.Text = "فشل الاتصال بالسحابة. حاول مرة أخرى.";
                 }
             }
@@ -142,10 +381,7 @@ namespace SimpleAccountingAppNew
             // نحتاج فقط لحفظ اسم المستخدم وهاش كلمة المرور للاستخدام لاحقاً
             // (الهاش فقط، لا كلمة المرور الصريحة، ويُحذف الملف بعد التطبيق)
             // سنستخدم ملف مؤقت لتخزين هذه المعلومات
-            string tempSettingsPath = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                AppProfile.LocalRootName,
-                "firstrun_temp.json");
+            string tempSettingsPath = AppProfile.LocalPath("firstrun_temp.json");
 
             Directory.CreateDirectory(Path.GetDirectoryName(tempSettingsPath)!);
 
@@ -184,10 +420,7 @@ namespace SimpleAccountingAppNew
             }
 
             // تنزيل قاعدة البيانات
-            string tempStagedPath = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                AppProfile.LocalRootName,
-                "database_staged.db");
+            string tempStagedPath = AppProfile.LocalPath("database_staged.db");
 
             // نسخة درايف مشفرة (بند 22): تُطلب كلمة سرها من المستخدم
             // هنا — لا كلمة محفوظة على جهاز جديد بطبيعة الحال.
@@ -250,10 +483,7 @@ namespace SimpleAccountingAppNew
             // الباليين، ثم استبدال ذري — لا نقل مباشر فوق الحية.
             string safetyDirectory =
                 SettingsManager.CurrentSettings?.BackupPath
-                ?? Path.Combine(
-                    Environment.GetFolderPath(
-                        Environment.SpecialFolder.LocalApplicationData),
-                    AppProfile.LocalRootName, "Backup");
+                ?? AppProfile.LocalPath("Backup");
             BackupFileStore.RestoreSqliteBackup(
                 tempStagedPath, livePath, safetyDirectory,
                 wasEncrypted ? enteredPassword : null);

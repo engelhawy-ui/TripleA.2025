@@ -5,12 +5,14 @@
 // والمدير فقط بصلاحية سجل التدقيق القائمة نفسها؛ قراءة
 // السجل حساسة كالبيانات نفسها. سجل كتابة AI يبقى في ملفه
 // المنفصل (SQL خام قد يحمل بيانات حساسة) ويُعلن ذلك هنا.
-using System;
+using System.IO;
 using System.Windows;
+using Microsoft.Win32;
 using System.Windows.Controls;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.Navigation;
+using SimpleAccountingAppNew.Views.Ui;
 
 namespace SimpleAccountingAppNew.Views
 {
@@ -113,7 +115,7 @@ namespace SimpleAccountingAppNew.Views
                 using var context = DbContextManager.CreateContext();
                 var (ok, report) =
                     AuditTrailQueryService.VerifyAllChains(context);
-                MessageBox.Show(report, "التحقق من سلامة سلاسل التدقيق",
+                AppDialogs.Show(report, "التحقق من سلامة سلاسل التدقيق",
                     MessageBoxButton.OK,
                     ok ? MessageBoxImage.Information
                        : MessageBoxImage.Warning);
@@ -138,6 +140,101 @@ namespace SimpleAccountingAppNew.Views
             Reload();
         }
 
+
+        /// <summary>
+        /// مرساة تدقيق خارجية: تصدير رؤوس السلاسل الثلاث
+        /// لملف يحفظه المستخدم خارج الجهاز، فيكشف أي رجوع
+        /// للخلف لاحقًا ولو عُبث بمرجع الرأس المحلي. حدث
+        /// التصدير نفسه يُسجل في سجل الجهاز ببصمة المرساة
+        /// (بعد كتابة الملف؛ تقدم السلسلة بعده طبيعي).
+        /// </summary>
+        private void ExportAnchorButton_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                using var context = DbContextManager.CreateContext();
+                var snapshots = AuditExternalAnchor.CollectCurrent(context);
+                var anchor = AuditExternalAnchor.Build(snapshots);
+                if (anchor.Heads.Count == 0)
+                {
+                    AppDialogs.Show(
+                        "لا رؤوس سلاسل بعد لتصدير مرساة منها.",
+                        "مرساة تدقيق خارجية",
+                        MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+                var dialog = new SaveFileDialog
+                {
+                    Filter = "مرساة تدقيق TRIPLE.A (*.anchor.json)|*.anchor.json",
+                    DefaultExt = ".anchor.json",
+                    FileName = $"triplea-audit-anchor-{DateTime.Now:yyyyMMdd_HHmmss}.anchor.json",
+                    Title = "حفظ مرساة التدقيق خارج الجهاز"
+                };
+                if (dialog.ShowDialog(HostWindow) != true)
+                    return;
+                File.WriteAllText(
+                    dialog.FileName, AuditExternalAnchor.Serialize(anchor));
+                bool recorded = DeviceAudit.TryRecord(
+                    DeviceAuditCategory.Other, "AuditAnchorExported",
+                    "صُدّرت مرساة تدقيق خارجية برؤوس السلاسل الحالية",
+                    reference: "بصمة المرساة: " + anchor.Digest);
+                AppDialogs.Show(
+                    $"حُفظت المرساة ({anchor.Heads.Count} رأس سلسلة) في:\n{dialog.FileName}\n\n" +
+                    "احفظ نسخة خارج هذا الجهاز (فلاشة/بريد/سحابة شخصية) وجدّدها دوريًا؛ " +
+                    "قيمتها في نسختها الخارجية، وملف على الجهاز نفسه لا يحمي من عبث به." +
+                    (recorded ? string.Empty
+                        : "\n\n⚠ تعذر تسجيل حدث التصدير في سجل الجهاز: "
+                          + (DeviceAudit.LastError ?? "سبب غير معروف")),
+                    "مرساة تدقيق خارجية",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+                Reload();
+            }
+            catch (Exception ex)
+            {
+                ArabicError.Show(HostWindow, "تصدير مرساة التدقيق",
+                    ex.InnerException ?? ex, "خطأ في التصدير");
+            }
+        }
+
+        private void VerifyAnchorButton_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var dialog = new OpenFileDialog
+                {
+                    Filter = "مرساة تدقيق TRIPLE.A (*.anchor.json)|*.anchor.json|كل الملفات (*.*)|*.*",
+                    Title = "اختيار ملف مرساة التدقيق الخارجية"
+                };
+                if (dialog.ShowDialog(HostWindow) != true)
+                    return;
+                if (!AuditExternalAnchor.TryParse(
+                        File.ReadAllText(dialog.FileName),
+                        out var anchor, out string error)
+                    || anchor is null)
+                {
+                    AppDialogs.Show(error, "التحقق من مرساة خارجية",
+                        MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+                using var context = DbContextManager.CreateContext();
+                var result = AuditExternalAnchor.Verify(
+                    anchor, AuditExternalAnchor.CollectCurrent(context));
+                AppDialogs.Show(
+                    $"مرساة من {anchor.CreatedAtUtc.ToLocalTime():yyyy-MM-dd HH:mm} " +
+                    $"على جهاز {anchor.MachineName}:\n\n" +
+                    string.Join(Environment.NewLine, result.LinesArabic),
+                    "التحقق من مرساة خارجية",
+                    MessageBoxButton.OK,
+                    result.Ok ? MessageBoxImage.Information
+                              : MessageBoxImage.Warning);
+            }
+            catch (Exception ex)
+            {
+                ArabicError.Show(HostWindow, "التحقق من مرساة خارجية",
+                    ex.InnerException ?? ex, "خطأ في التحقق");
+            }
+        }
+
         /// <summary>
         /// اعتراف موثق يدوي (مراجعة سند الثانية 1): بعد
         /// استعادة مشروعة لم تمر بمسار البرنامج، أو ضياع/
@@ -150,7 +247,7 @@ namespace SimpleAccountingAppNew.Views
         {
             if (CurrentUser.LoggedInUser?.Role != UserRole.Admin)
             {
-                MessageBox.Show(
+                AppDialogs.Show(
                     "اعتراف الاستعادة وضبط خط الأساس للأدمن فقط.",
                     "اعتراف موثق وضبط خط الأساس",
                     MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -161,7 +258,7 @@ namespace SimpleAccountingAppNew.Views
                 "اعتراف موثق وضبط خط الأساس", "");
             if (string.IsNullOrWhiteSpace(reason))
                 return;
-            var answer = MessageBox.Show(
+            var answer = AppDialogs.Show(
                 "هذا يعيد ضبط خط أساس رأس سلسلة تدقيق البيانات " +
                 "بعد تسجيل حدث اعتراف موثق يذكر الرؤوس السابقة.\n\n" +
                 "استعمله فقط بعد استعادة مشروعة أو ضياع/تلف ملف " +
@@ -175,7 +272,7 @@ namespace SimpleAccountingAppNew.Views
             bool done = DeviceAudit.AcknowledgeHeadBaselineReset(
                 "اعتراف موثق يدوي من شاشة سجل التدقيق وإعادة " +
                 "ضبط خط أساس رأس السلسلة — السبب: " + reason.Trim());
-            MessageBox.Show(
+            AppDialogs.Show(
                 done
                     ? "سُجل حدث الاعتراف وأُعيد ضبط خط الأساس. " +
                       "شغّل «التحقق من سلامة السلاسل» لبناء " +

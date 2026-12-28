@@ -1,7 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.IO;
-using System.Linq;
+﻿using System.IO;
 using iTextSharp.text;
 using iTextSharp.text.pdf;
 
@@ -381,35 +378,7 @@ namespace SimpleAccountingAppNew.Services.Export
         }
 
         /// <summary>صورة مرفقة بعنوانها؛ غياب/فساد الملف يظهر «غير متوفر» ولا يُسقط التقرير.</summary>
-        public void AddImage(string? filePath, string caption, string? subCaption = null)
-        {
-            if (!string.IsNullOrWhiteSpace(filePath) && File.Exists(filePath))
-            {
-                try
-                {
-                    var image = Image.GetInstance(filePath);
-                    image.ScaleToFit(240, 180);
-                    image.Alignment = Element.ALIGN_CENTER;
-                    _document.Add(image);
-                }
-                catch
-                {
-                    AddParagraph("غير متوفر", 10, colorHex: ReportTheme.MutedTextHex,
-                        alignment: Element.ALIGN_CENTER);
-                }
-            }
-            else
-            {
-                AddParagraph("غير متوفر", 10, colorHex: ReportTheme.MutedTextHex,
-                    alignment: Element.ALIGN_CENTER);
-            }
-            AddParagraph(caption, 9, bold: true, alignment: Element.ALIGN_CENTER, spaceAfter: 1);
-            if (!string.IsNullOrWhiteSpace(subCaption))
-                AddParagraph(subCaption, 8, colorHex: ReportTheme.MutedTextHex,
-                    alignment: Element.ALIGN_CENTER, spaceAfter: 8);
-        }
-
-        /// <summary>
+         /// <summary>
         /// صورة PNG من بايتات (رسم بياني مولّد من اللقطة) بتعليقها،
         /// تُقاس لتناسب عرض الصفحة. بايتات غائبة/تالفة تظهر نص
         /// emptyText ولا تُسقط التقرير.

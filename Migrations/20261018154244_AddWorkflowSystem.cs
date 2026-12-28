@@ -437,13 +437,26 @@ namespace SimpleAccountingAppNew.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.DropForeignKey(
-                name: "FK_WorkflowStages_Workflows_WorkflowId",
-                table: "WorkflowStages");
-
-            migrationBuilder.DropForeignKey(
-                name: "FK_WorkflowSteps_Workflows_WorkflowId",
-                table: "WorkflowSteps");
+            // لا DropForeignKey هنا: كل الجداول تُحذف في هذا
+            // الـDown نفسه، ومولّد SQLite لا يدعم DropForeignKey
+            // لجدول غائب عن نموذج الهدف (NotSupportedException
+            // عند النزول بهذا الترحيل). لكن الحذف وحده لا يكفي
+            // مع تفعيل FK وبيانات موجودة: دورة
+            // Workflows.CurrentStepId <-> WorkflowSteps
+            // والمراجع الذاتية ParentStageId (Restrict) تجعل
+            // DROP TABLE يفشل، وكذلك حذف Workflows قبل
+            // خطواته ومراحله. تصفير الروابط الدائرية/الذاتية
+            // أولًا — الجداول محذوفة أصلًا — ثم الحذف ابنًا
+            // فأبًا بترتيب FK الفعلي.
+            migrationBuilder.Sql(
+                "UPDATE \"Workflows\" " +
+                "SET \"CurrentStepId\" = NULL;");
+            migrationBuilder.Sql(
+                "UPDATE \"WorkflowStages\" " +
+                "SET \"ParentStageId\" = NULL;");
+            migrationBuilder.Sql(
+                "UPDATE \"WorkflowTemplateStages\" " +
+                "SET \"ParentStageId\" = NULL;");
 
             migrationBuilder.DropTable(
                 name: "LicenseDetails");
@@ -455,22 +468,22 @@ namespace SimpleAccountingAppNew.Migrations
                 name: "WorkflowHistory");
 
             migrationBuilder.DropTable(
+                name: "WorkflowSteps");
+
+            migrationBuilder.DropTable(
+                name: "WorkflowStages");
+
+            migrationBuilder.DropTable(
+                name: "Workflows");
+
+            migrationBuilder.DropTable(
                 name: "WorkflowTemplateSteps");
 
             migrationBuilder.DropTable(
                 name: "WorkflowTemplateStages");
 
             migrationBuilder.DropTable(
-                name: "Workflows");
-
-            migrationBuilder.DropTable(
-                name: "WorkflowSteps");
-
-            migrationBuilder.DropTable(
                 name: "WorkflowTemplates");
-
-            migrationBuilder.DropTable(
-                name: "WorkflowStages");
 
             migrationBuilder.DropTable(
                 name: "WorkflowTypes");

@@ -1,9 +1,8 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models.SiteManagement;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading.Tasks;
+using SimpleAccountingAppNew.Services.Navigation;
+using SimpleAccountingAppNew.Services.Plan4.Modules;
+using SimpleAccountingAppNew.Services.Plan4.Persistence;
 
 namespace SimpleAccountingAppNew.Services.SiteManagement
 {
@@ -297,6 +296,14 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         // الحصول على موقع بالمعرف
         public async Task<SiteProject?> GetProjectByIdAsync(int id)
         {
+            // خطة 4 مهمة 39: سجل المشروع بسياسة صلاحية
+            // السجل في الخدمة (مديول المواقع) قبل القراءة؛
+            // صلاحية وجهته القائمة Create هي الحد الأدنى.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Sites, "site-project",
+                id.ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                RecordAction.View, AppPermission.Create);
             return await _context.SiteProjects
                 .Include(p => p.Client)
                 .Include(p => p.ProjectType)
@@ -326,6 +333,9 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         // إنشاء موقع جديد
         public async Task<SiteProject> CreateProjectAsync(SiteProject project)
         {
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Sites, "site-project", "0",
+                RecordAction.Create);
             await ValidateSupervisionContractClientAsync(project);
             // إنشاء كود المشروع
             project.ProjectCode = await GenerateProjectCodeAsync();
@@ -345,6 +355,11 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         // تحديث موقع
         public async Task<SiteProject> UpdateProjectAsync(SiteProject project)
         {
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Sites, "site-project",
+                project.Id.ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                RecordAction.Edit);
             await ValidateSupervisionContractClientAsync(project);
             var existing = await _context.SiteProjects.FindAsync(project.Id);
             if (existing == null)
@@ -363,6 +378,11 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         // أرشفة موقع
         public async Task ArchiveProjectAsync(int projectId)
         {
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Sites, "site-project",
+                projectId.ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                RecordAction.Edit);
             var project = await _context.SiteProjects.FindAsync(projectId);
             if (project == null)
                 throw new Exception("الموقع غير موجود");
@@ -470,23 +490,27 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         // توليد كود المشروع
         private async Task<string> GenerateProjectCodeAsync()
         {
-            var lastProject = await _context.SiteProjects
-                .AsNoTracking()
-                .OrderByDescending(p => p.Id)
-                .Select(p => new { p.Id, p.ProjectCode })
-                .FirstOrDefaultAsync();
-
-            if (lastProject == null)
-                return "PRJ001";
-
-            var lastCode = lastProject.ProjectCode;
-            var numberPart = lastCode.Substring(3);
-            if (int.TryParse(numberPart, out int number))
+            // مهمة 46: بذرة الأرضية أكبر لاحقة PRJ قائمة
+            // (لا آخر مشروع بمعرفه: حذف/كود يدوي كان يكرر)،
+            // والحجز نفسه من جدول التسلسلات.
+            int floor = 1;
+            foreach (string code in await _context.SiteProjects
+                         .AsNoTracking()
+                         .Select(p => p.ProjectCode)
+                         .ToListAsync())
             {
-                return $"PRJ{number + 1:D3}";
+                if (code != null && code.Length > 3
+                    && code.StartsWith("PRJ",
+                        StringComparison.Ordinal)
+                    && int.TryParse(code.Substring(3),
+                        out int parsed)
+                    && parsed >= floor)
+                    floor = parsed + 1;
             }
-
-            return $"PRJ{lastProject.Id + 1:D3}";
+            long reserved = await NumberSequenceAllocator
+                .ReserveAsync(_context, 0,
+                    "legacy:site-project", 0, floor);
+            return $"PRJ{reserved:D3}";
         }
 
         // إضافة سجل تدقيق

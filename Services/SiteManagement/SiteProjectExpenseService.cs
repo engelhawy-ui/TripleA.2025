@@ -1,10 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models.SiteManagement;
 using SimpleAccountingAppNew.Services;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading.Tasks;
+using SimpleAccountingAppNew.Services.Navigation;
+using SimpleAccountingAppNew.Services.Plan4.Modules;
 
 namespace SimpleAccountingAppNew.Services.SiteManagement
 {
@@ -26,6 +24,9 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
 
         public async Task<List<SiteProjectExpense>> GetProjectExpensesAsync(int projectId)
         {
+            // خطة 4 مهمة 39: صلاحية سجل مديول المواقع في الخدمة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Sites, "site-expense", (projectId).ToString(System.Globalization.CultureInfo.InvariantCulture), RecordAction.View);
             return await _context.SiteProjectExpenses
                 .Include(e => e.Stage)
                 .Where(e => e.SiteProjectId == projectId)
@@ -36,6 +37,9 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
 
         public async Task<List<SiteProjectExpense>> GetLicenseContractExpensesAsync(int licenseContractId)
         {
+            // خطة 4 مهمة 39: صلاحية سجل مديول المواقع في الخدمة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Sites, "site-expense", (licenseContractId).ToString(System.Globalization.CultureInfo.InvariantCulture), RecordAction.View);
             return await _context.SiteProjectExpenses
                 .Where(e => e.LicenseContractId == licenseContractId)
                 .OrderByDescending(e => e.Date)
@@ -147,6 +151,10 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
 
         public async Task<SiteProjectExpense> CreateExpenseAsync(SiteProjectExpense expense)
         {
+            // خطة 4 مهمة 39: صلاحية سجل مديول المواقع في الخدمة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Sites, "site-expense", (expense.Id).ToString(System.Globalization.CultureInfo.InvariantCulture), RecordAction.Create, amount: expense.Amount);
+
             // افتراضيًا مصروف الموقع الجديد على بند التشطيب (أو بند
             // العقد القائم) ما لم يختر المستخدم بندًا، أو يختار
             // صراحة «بدون بند أتعاب» (ExplicitlyNoFeeItem)، أو
@@ -183,6 +191,9 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
 
         public async Task<SiteProjectExpense> UpdateExpenseAsync(SiteProjectExpense expense)
         {
+            // خطة 4 مهمة 39: صلاحية سجل مديول المواقع في الخدمة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Sites, "site-expense", (expense.Id).ToString(System.Globalization.CultureInfo.InvariantCulture), RecordAction.Edit, amount: expense.Amount);
             var existing = await _context.SiteProjectExpenses
                 .FirstOrDefaultAsync(e => e.Id == expense.Id)
                 ?? throw new Exception("المصروف غير موجود");
@@ -238,6 +249,9 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     AppPermission.Delete,
                     PermissionService.DeniedMessage(
                         PermissionService.CurrentRole, AppPermission.Delete));
+            // خطة 4 مهمة 39: صلاحية سجل مديول المواقع في الخدمة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Sites, "site-expense", (expenseId).ToString(System.Globalization.CultureInfo.InvariantCulture), RecordAction.Delete);
 
             var existing = await _context.SiteProjectExpenses
                 .FirstOrDefaultAsync(e => e.Id == expenseId)

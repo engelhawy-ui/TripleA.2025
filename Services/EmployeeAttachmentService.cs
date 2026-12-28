@@ -1,13 +1,12 @@
-using System;
-using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Security.Cryptography;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
+using SimpleAccountingAppNew.Services.Navigation;
+using SimpleAccountingAppNew.Services.Plan4.Modules;
 
 namespace SimpleAccountingAppNew.Services
 {
@@ -492,6 +491,13 @@ namespace SimpleAccountingAppNew.Services
                     permission,
                     PermissionService.DeniedMessage(
                         PermissionService.CurrentRole, permission));
+            // خطة 4 مهمة 39: مرفق الموظف سجل مديول الإدارة
+            // بسياسة صلاحية السجل فوق صلاحيته الخاصة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Employees,
+                "employee-attachment", "record",
+                RecordAccessGate.ActionForPermission(permission),
+                permission);
         }
 
         // ---------- عمليات القاعدة ----------

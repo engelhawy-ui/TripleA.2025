@@ -1,6 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using SimpleAccountingAppNew.Models;
@@ -57,7 +54,11 @@ namespace SimpleAccountingAppNew.Services
         /// <summary>اعتماد يومية موقع وإلغاء اعتمادها — مسؤول ومدير فقط، بمنع اعتماد الذات (بند 12).</summary>
         ApproveDailyLogs,
         /// <summary>اعتماد مستخلص مقاول BOQ وعكسه وإفراج احتجازه — مسؤول ومدير فقط (بند 8).</summary>
-        ApproveCertificates
+        ApproveCertificates,
+        /// <summary>اعتمادات قسم اتحاد الملاك وجسر أتعاب إدارته الوحيد إلى إيراد المكتب — مسؤول ومدير فقط (خطة 4 مهمة 60).</summary>
+        ApproveOwnersUnion,
+        /// <summary>عرض قسم اتحاد الملاك لعضو مجلس مرتبط باتحاده وحده — قراءة مقيدة بالربط، لا سجلات مالية عامة (خطة 4 مهمة 60).</summary>
+        ViewOwnersUnionBoard
     }
 
     /// <summary>
@@ -76,8 +77,15 @@ namespace SimpleAccountingAppNew.Services
 
     /// <summary>
     /// خدمة الصلاحيات المركزية الوحيدة — مصفوفة الأدوار بقرار
-    /// المستخدم (2026-12-14):
-    ///   Admin وManager: كل شيء.
+    /// المستخدم (2026-12-14) مع فصل Admin عن Manager (مسار
+    /// الأمان 2026-12-26):
+    ///   Admin: كل شيء.
+    ///   Manager: كل التشغيلي والاعتمادات والنسخ الاحتياطي
+    ///     والإعدادات، عدا صلاحيتين للمسؤول وحده: إدارة
+    ///     المستخدمين (إنشاء مسؤول/تصفير كلمة مروره = تصعيد
+    ///     كامل يلغي أي فصل آخر) واستعادة النسخ الاحتياطية
+    ///     (كتابة فوق قاعدة البيانات كلها). من يحتاجهما يدخل
+    ///     بحساب المسؤول؛ عمل المدير اليومي لا يمسهما.
     ///   Accountant: عرض وإضافة وتعديل وتصدير وطباعة — بلا حذف،
     ///     وبلا إعدادات/مستخدمين/نسخ/استعادة/إدارة موظفين/سجل
     ///     تدقيق؛ لكن مرفقات الموظفين عرضًا وإضافة وتنزيلًا له
@@ -88,8 +96,8 @@ namespace SimpleAccountingAppNew.Services
     ///     هذا البند؛ هذا هو الحد الأدنى التشغيلي المتسق مع قرار
     ///     الأدوار، ويحتاج تأكيد المستخدم إن أراد أوسع/أضيق.)
     ///   Viewer: عرض فقط — لا إضافة/تعديل/حذف/تصدير/طباعة.
-    /// إدارة المستخدمين والنسخ والاستعادة والإعدادات Admin/Manager
-    /// فقط. غياب الدور (لا جلسة) = لا صلاحية في الفحص النقي
+    /// إدارة المستخدمين والاستعادة Admin فقط؛ النسخ والإعدادات
+    /// Admin/Manager. غياب الدور (لا جلسة) = لا صلاحية في الفحص النقي
     /// <see cref="Can(UserRole?, AppPermission)"/>.
     ///
     /// طبقتا إنفاذ:
@@ -112,11 +120,31 @@ namespace SimpleAccountingAppNew.Services
     /// </summary>
     public static class PermissionService
     {
+        /// <summary>
+        /// صلاحيات المسؤول (Admin) وحده لا يملكها المدير:
+        /// إدارة المستخدمين (تصعيد صلاحيات) واستعادة النسخ
+        /// الاحتياطية (استبدال قاعدة البيانات). مصدر واحد
+        /// للمصفوفة ورسالة الرفض والاختبارات.
+        /// </summary>
+        public static readonly IReadOnlyCollection<AppPermission>
+            AdminOnlyPermissions = new HashSet<AppPermission>
+            {
+                AppPermission.ManageUsers,
+                AppPermission.Restore
+            };
+
+        public static bool IsAdminOnlyPermission(AppPermission permission)
+            => AdminOnlyPermissions.Contains(permission);
+
         private static readonly IReadOnlyDictionary<UserRole, HashSet<AppPermission>> Matrix =
             new Dictionary<UserRole, HashSet<AppPermission>>
             {
                 [UserRole.Admin] = new(Enum.GetValues<AppPermission>()),
-                [UserRole.Manager] = new(Enum.GetValues<AppPermission>()),
+                // المدير: الكل عدا صلاحيات المسؤول وحده (انظر
+                // AdminOnlyPermissions) — لا إدارة مستخدمين ولا
+                // استعادة فوق القاعدة.
+                [UserRole.Manager] = new(Enum.GetValues<AppPermission>()
+                    .Where(p => !AdminOnlyPermissions.Contains(p))),
                 [UserRole.Accountant] = new()
                 {
                     AppPermission.View, AppPermission.ViewFinancialRecords,
@@ -135,6 +163,15 @@ namespace SimpleAccountingAppNew.Services
                 [UserRole.Viewer] = new()
                 {
                     AppPermission.View, AppPermission.ViewReports
+                },
+                // عضو مجلس الاتحاد: قراءة اتحاده المرتبط وحده
+                // عبر ViewOwnersUnionBoard؛ بلا ViewReports/
+                // ViewFinancialRecords فلا تفتح له تقارير
+                // المكتب ولا سجلاته المالية، وبلا أي كتابة.
+                [UserRole.BoardMember] = new()
+                {
+                    AppPermission.View,
+                    AppPermission.ViewOwnersUnionBoard
                 }
             };
 
@@ -159,6 +196,7 @@ namespace SimpleAccountingAppNew.Services
             UserRole.Accountant => "المحاسب",
             UserRole.Employee => "الموظف",
             UserRole.Viewer => "المشاهد",
+            UserRole.BoardMember => "عضو مجلس اتحاد",
             _ => "غير مسجل الدخول"
         };
 
@@ -187,6 +225,8 @@ namespace SimpleAccountingAppNew.Services
             AppPermission.ApproveSupplierQuotes => "اعتماد اختيار عروض الموردين",
             AppPermission.ApproveDailyLogs => "اعتماد يوميات الموقع",
             AppPermission.ApproveCertificates => "اعتماد مستخلصات المقاولين",
+            AppPermission.ApproveOwnersUnion => "اعتماد قسم اتحاد الملاك وجسر أتعاب إدارته",
+            AppPermission.ViewOwnersUnionBoard => "عرض اتحاد الملاك المرتبط بعضو المجلس",
             _ => "هذا الإجراء"
         };
 
@@ -194,7 +234,9 @@ namespace SimpleAccountingAppNew.Services
         public static string DeniedMessage(UserRole? role, AppPermission permission)
             => role.HasValue
                 ? $"ليس لديك صلاحية {PermissionDisplayName(permission)} بدورك الحالي ({RoleDisplayName(role)}). " +
-                  "إن احتجت هذا الإجراء فاطلبه من المسؤول أو المدير."
+                  (IsAdminOnlyPermission(permission)
+                      ? "هذا الإجراء للمسؤول وحده — ادخل بحساب المسؤول لتنفيذه."
+                      : "إن احتجت هذا الإجراء فاطلبه من المسؤول أو المدير.")
                 : $"يلزم تسجيل الدخول أولًا قبل {PermissionDisplayName(permission)}.";
 
         // ---------- المستخدم الحالي (CurrentUser.LoggedInUser) ----------

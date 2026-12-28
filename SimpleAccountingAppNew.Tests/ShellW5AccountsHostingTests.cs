@@ -14,6 +14,58 @@ namespace SimpleAccountingAppNew.Tests
     /// </summary>
     public class ShellW5AccountsHostingTests
     {
+
+        // صنف مفكك إلى partials مرقمة (موجة الشاشات الكبيرة
+        // 2026-12-26/27): مصدره مجموع أجزائه بترتيبها، النواة
+        // أولًا ثم الأجزاء المرقمة وبقية partials، لا ملف واحد
+        // بعينه. ملف بلا أجزاء مرقمة يُقرأ كما هو حرفيًا.
+        private static string ReadPartialAware(
+            string root, params string[] parts)
+        {
+            string path = Path.Combine(
+                new[] { root }.Concat(parts).ToArray());
+            string name = Path.GetFileName(path);
+            string? baseName =
+                name.EndsWith(".xaml.cs", StringComparison.Ordinal)
+                    ? name[..^".xaml.cs".Length]
+                : name.EndsWith(".cs", StringComparison.Ordinal)
+                    && !name[..^3].Contains('.')
+                    ? name[..^3]
+                    : null;
+            if (baseName == null)
+                return File.ReadAllText(path).Replace("\r\n", "\n");
+            string? dirName = Path.GetDirectoryName(path);
+            string dir = string.IsNullOrEmpty(dirName)
+                ? "." : dirName;
+            if (!Directory.Exists(dir))
+                return File.ReadAllText(path).Replace("\r\n", "\n");
+            string[] siblings = Directory.GetFiles(
+                dir, baseName + ".*.cs");
+            bool split = siblings.Any(f =>
+            {
+                string rest = Path.GetFileName(f)
+                    [(baseName.Length + 1)..];
+                return rest.Length > 2
+                    && char.IsDigit(rest[0])
+                    && char.IsDigit(rest[1]);
+            });
+            if (!split)
+                return File.ReadAllText(path).Replace("\r\n", "\n");
+            string fullPath = Path.GetFullPath(path);
+            return string.Concat(siblings
+                .Concat(File.Exists(path)
+                    ? new[] { path }
+                    : Array.Empty<string>())
+                .GroupBy(f => Path.GetFullPath(f),
+                    StringComparer.OrdinalIgnoreCase)
+                .Select(g => g.First())
+                .OrderBy(f => string.Equals(
+                    Path.GetFullPath(f), fullPath,
+                    StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+                .ThenBy(f => f, StringComparer.Ordinal)
+                .Select(f => File.ReadAllText(f)
+                    .Replace("\r\n", "\n")));
+        }
         private static string RepoRoot()
         {
             var dir = new DirectoryInfo(AppContext.BaseDirectory);
@@ -27,8 +79,7 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         private static string Read(string fileName)
-            => File.ReadAllText(Path.Combine(RepoRoot(), fileName))
-                .Replace("\r\n", "\n");
+            => ReadPartialAware(RepoRoot(), fileName);
 
         // مقطع مصدر من علامة بداية إلى علامة نهاية (أو آخر الملف)
         private static string Segment(
@@ -67,7 +118,10 @@ namespace SimpleAccountingAppNew.Tests
 
             string shell = Read(content + ".Shell.cs");
             Assert.Contains("IsHostedInShell", shell);
-            Assert.Contains("AccountsShellHosting.ApplyChrome", shell);
+            // إخفاء chrome موحّد في سلوك الاستضافة المشترك
+            Assert.Contains("AccountsShellHostingBehavior", shell);
+            Assert.Contains("AccountsShellHosting.ApplyChrome",
+                Read("AccountsShellHosting.cs"));
             Assert.Contains("public void RefreshData()", shell);
             Assert.Contains("public Task<bool> ConfirmLeaveAsync()", shell);
             Assert.Contains("public void Cleanup()", shell);
@@ -313,9 +367,8 @@ namespace SimpleAccountingAppNew.Tests
                 "CityDisplay غير مؤهلة داخل ClientStatementReportBuilder");
 
             string supplierBuilder = Segment(
-                Read("SupplierAccountStatementContent.xaml.cs"),
-                "class SupplierStatementReportBuilder",
-                "class AccountEntry");
+                Read("SupplierStatementReportBuilder.cs"),
+                "class SupplierStatementReportBuilder", null);
             Assert.Contains(
                 "SupplierAccountStatementContent.ClientDirectStatusText(invoice.Payer)",
                 supplierBuilder);
@@ -325,7 +378,7 @@ namespace SimpleAccountingAppNew.Tests
 
             // سياقان شقيقان آخران مؤهلان أصلًا — حارس ضد التراجع
             string officeSnapshot = Segment(
-                Read("OfficeAccountsContent.xaml.cs"),
+                Read("Services/OfficeExpensesFilterSnapshot.cs"),
                 "class OfficeExpensesFilterSnapshot",
                 "class OfficeExpensesFilterTotal");
             Assert.Contains(
@@ -402,11 +455,20 @@ namespace SimpleAccountingAppNew.Tests
                 shell);
             // ضبط الاستضافة من جهة المحتوى نفسه لا اعتمادًا على W1
             Assert.Contains("IsHostedInShell = true;", shell);
+            // حدث طلب المسار يفوّض للسلوك المشترك الواحد
+            Assert.Contains(
+                "public event EventHandler<HomeRouteRequest>? RouteRequested",
+                shell);
+            Assert.Contains("add => _hosting.RouteRequested += value;",
+                shell);
+            // تنظيف idempotent عند الإزالة النهائية فقط:
+            // العلم والحارس مرة واحدة في السلوك المشترك
+            Assert.Contains("if (!_hosting.TryBeginCleanup())", shell);
+            string hosting = Read("AccountsShellHosting.cs");
             Assert.Contains(
                 "public event EventHandler<HomeRouteRequest>? RouteRequested;",
-                shell);
-            // تنظيف idempotent عند الإزالة النهائية فقط
-            Assert.Contains("if (_cleanedUp)", shell);
+                hosting);
+            Assert.Contains("if (IsCleanedUp)", hosting);
             Assert.Contains("public Task<bool> ConfirmLeaveAsync()", shell);
         }
 

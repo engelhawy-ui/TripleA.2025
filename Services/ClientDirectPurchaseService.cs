@@ -1,9 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Models.SiteManagement;
-using System;
-using System.Linq;
-using System.Threading.Tasks;
+using SimpleAccountingAppNew.Services.Plan4.Modules;
 
 namespace SimpleAccountingAppNew.Services
 {
@@ -35,18 +33,35 @@ namespace SimpleAccountingAppNew.Services
     public class ClientDirectPurchaseService
     {
         private readonly AppDbContext _context;
+        private readonly RecordSubject? _recordSubject;
 
-        public ClientDirectPurchaseService(AppDbContext context)
+        public ClientDirectPurchaseService(
+            AppDbContext context, RecordSubject? recordSubject = null)
         {
             _context = context ?? throw new ArgumentNullException(nameof(context));
+            _recordSubject = recordSubject;
         }
+
+        // مهمة 39: فاتورة الشراء سجل حسابات؛ تسويتها تعديل
+        // وتجهيز حذفها حذف، وكلاهما بإنفاذ RecordAccessPolicy
+        // في الخدمة (مديول الحسابات معطّل لهذا المكتب أو دور
+        // بلا الصلاحية أو مبلغ فوق حد الفاعل = رفض عربي قبل
+        // أي كتابة)، لا بحارس زر في صفحة المشتريات وحده.
+        private void RequireInvoice(
+            PurchaseInvoice invoice, RecordAction action) =>
+            RecordAccessGate.Require(
+                _recordSubject,
+                RecordAccessGate.AccountRecord(
+                    "purchase-invoice", invoice.ID,
+                    invoice.TotalAmount),
+                action);
 
         /// <summary>
         /// أتعاب النسبة من صافي قيمة الفاتورة المسجلة، مقربة لقرشين.
         /// مثال: 100,000 × 10% = 10,000 فقط، لا قيمة المشتريات نفسها.
         /// </summary>
         public static decimal CalculateFee(decimal totalAmount, decimal feePercentage)
-            => Math.Round(totalAmount * feePercentage / 100m, 2);
+            => Math.Round(totalAmount * feePercentage / 100m, 2, MidpointRounding.AwayFromZero);
 
         /// <summary>الصيغة نفسها من إجمالي فاتورة محددة.</summary>
         public static decimal CalculateFee(PurchaseInvoice invoice, decimal feePercentage)
@@ -75,6 +90,7 @@ namespace SimpleAccountingAppNew.Services
         public async Task<decimal> ReconcileInvoiceAsync(PurchaseInvoice invoice, string? user = null)
         {
             ValidateSavedInvoice(invoice);
+            RequireInvoice(invoice, RecordAction.Edit);
             if (!Enum.IsDefined(typeof(PurchaseInvoicePayer), invoice.Payer))
                 throw new InvalidOperationException("حالة دافع فاتورة الشراء غير معروفة؛ اختر المكتب أو دفع العميل مباشرة.");
             if (invoice.TotalAmount < 0m)
@@ -284,6 +300,7 @@ namespace SimpleAccountingAppNew.Services
         public async Task<decimal> PrepareDeleteAsync(PurchaseInvoice invoiceSnapshot, string? user = null)
         {
             ValidateSavedInvoice(invoiceSnapshot);
+            RequireInvoice(invoiceSnapshot, RecordAction.Delete);
 
             var existingRows = await _context.SupervisionFeeAccruals
                 .Where(a => a.SourceType == SupervisionAccrualSource.PurchaseInvoicePercentage &&
@@ -370,7 +387,7 @@ namespace SimpleAccountingAppNew.Services
 
             if (targetFee > 0m && invoice.SupervisionContractId.HasValue)
             {
-                decimal delta = Math.Round(targetFee - matchedNet, 2);
+                decimal delta = Math.Round(targetFee - matchedNet, 2, MidpointRounding.AwayFromZero);
                 if (delta != 0m)
                 {
                     AddAccrualRow(invoice, invoice.SupervisionContractId.Value, invoice.SiteProjectId,
@@ -404,7 +421,7 @@ namespace SimpleAccountingAppNew.Services
                 FeeItemId = feeItemId,
                 SourceType = SupervisionAccrualSource.PurchaseInvoicePercentage,
                 SourceId = invoice.ID,
-                Amount = Math.Round(amount, 2),
+                Amount = Math.Round(amount, 2, MidpointRounding.AwayFromZero),
                 BasisAmount = invoice.TotalAmount,
                 AppliedPercentage = appliedPercentage,
                 CreatedAt = DateTime.Now,

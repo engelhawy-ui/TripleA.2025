@@ -1,0 +1,78 @@
+<!--
+  خطة 4 — مهمتا 76 و77: مضيف API البوابة المنفصل القابل
+  للتشغيل محليًا (عميل/مالك/اتحاد/موبايل فوق PortalApiService).
+
+  حدود صريحة:
+  - مشروع تنفيذي مستقل net8.0 بلا WPF وبلا مرجع لمشروع
+    سطح المكتب؛ يربط ملفات المصدر نفسها (Link) لا نسخًا
+    منها، فلا تتفرع قواعد الصلاحيات الصفية أو التدقيق أو
+    عدم التكرار بين المضيف والبرنامج.
+  - لا نشر خارجي من هنا: الربط الافتراضي Loopback، وأي
+    تعريض أوسع يحتاج علمًا صريحًا في سطر الأوامر ويبقى
+    خلف وكيل عكسي بـTLS في قرار نشر لاحق منفصل.
+  - حزم حرة فقط وبنفس نسخ البرنامج (EF Core + Npgsql؛ SQLite للتجربة الوهمية فقط).
+  - مسار Blazor للبوابة والشاشات الجديدة فقط: ASP.NET Core
+    (Sdk.Web) يخدم Blazor Server ويفوّض /api/v1 و/health
+    إلى PortalHttpHandler نفسه؛ لا منطق ثانٍ ولا حذف WPF
+    ولا نشر من هنا. التفاصيل: docs/BLAZOR-PORTAL.md.
+-->
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>TripleA.PortalHost</AssemblyName>
+    <RootNamespace>TripleA.PortalHost</RootNamespace>
+    <!-- نقطة الدخول صريحة في Program.cs لا عبارات علوية،
+         حتى تستدعي الاختبارات التركيب والتحقق مباشرة. -->
+    <StartupObject>TripleA.PortalHost.Program</StartupObject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="9.0.8" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="9.0.4" />
+  </ItemGroup>
+
+  <!-- ملفات البوابة والنماذج التي تقرأها، مربوطة من مواضعها
+       الأصلية في شجرة البرنامج: مصدر واحد للحقيقة. -->
+  <ItemGroup>
+    <Compile Include="..\Services\Plan4\Portal\*.cs" LinkBase="Portal" />
+    <Compile Include="..\Models\Plan4\PortalEntities.cs" Link="Models\PortalEntities.cs" />
+    <Compile Include="..\Models\Plan4\OwnersEntities.cs" Link="Models\OwnersEntities.cs" />
+    <Compile Include="..\Services\Plan4\Persistence\Plan4OwnersModelConfiguration.cs" Link="Portal\Plan4OwnersModelConfiguration.cs" />
+    <Compile Include="..\Models\User.cs" Link="Models\User.cs" />
+    <Compile Include="..\Models\UserRole.cs" Link="Models\UserRole.cs" />
+    <Compile Include="..\Models\LicensePricing.cs" Link="Models\LicensePricing.cs" />
+    <Compile Include="..\Models\OwnersUnion\OwnersUnionModels.cs" Link="Models\OwnersUnionModels.cs" />
+    <Compile Include="..\client.cs" Link="Models\Client.cs" />
+    <Compile Include="..\transaction.cs" Link="Models\Transaction.cs" />
+    <Compile Include="..\Employee.cs" Link="Models\Employee.cs" />
+    <Compile Include="..\Engineer.cs" Link="Models\Engineer.cs" />
+    <Compile Include="..\PurchaseInvoice.cs" Link="Models\PurchaseInvoice.cs" />
+    <Compile Include="..\TreasuryTransaction.cs" Link="Models\TreasuryTransaction.cs" />
+    <Compile Include="..\EmployeeFile.cs" Link="Models\EmployeeFile.cs" />
+    <Compile Include="..\SupplierOrContractor.cs" Link="Models\SupplierOrContractor.cs" />
+    <Compile Include="..\PurchaseInvoiceItem.cs" Link="Models\PurchaseInvoiceItem.cs" />
+    <Compile Include="..\Models\ProfessionalSupervisionContract.cs" Link="Models\ProfessionalSupervisionContract.cs" />
+    <Compile Include="..\Models\ProfessionalLicenseContract.cs" Link="Models\ProfessionalLicenseContract.cs" />
+    <Compile Include="..\Models\NewContract.cs" Link="Models\NewContract.cs" />
+    <Compile Include="..\Models\LandLicenseContract.cs" Link="Models\LandLicenseContract.cs" />
+    <Compile Include="..\Models\SupervisionContract.cs" Link="Models\SupervisionContract.cs" />
+    <!-- أهداف تنقل نماذج إدارة الموقع التي تشير إليها
+         كيانات العميل/الحركة/فاتورة الشراء؛ تُتجاهل في
+         نموذج EF للمضيف فلا تُقرأ جداولها أبدًا -->
+    <Compile Include="..\Models\SiteManagement\*.cs" LinkBase="Models\SiteManagement" />
+    <Compile Include="..\Services\PasswordHasher.cs" Link="Services\PasswordHasher.cs" />
+    <!-- شريحة رصيد العميل وحدها من الخدمة المالية (ملف جزئي
+         من الخدمة نفسها) حتى لا يجرّ المضيف تقارير الخزينة
+         ولا AppDbContext إلى عمليته -->
+    <Compile Include="..\Services\FinancialSummaryService.ClientBalance.cs" Link="Services\FinancialSummaryService.ClientBalance.cs" />
+    <Compile Include="..\Services\ClientPieceLogic.cs" Link="Services\ClientPieceLogic.cs" />
+    <Compile Include="..\Services\ArabicTextNormalizer.cs" Link="Services\ArabicTextNormalizer.cs" />
+    <Compile Include="..\Services\RawSqlGateway.cs" Link="Services\RawSqlGateway.cs" />
+    <Compile Include="..\ImagePreviewSupport.cs" Link="Services\ImagePreviewSupport.cs" />
+  </ItemGroup>
+
+</Project>

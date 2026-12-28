@@ -1,10 +1,9 @@
 ﻿using SimpleAccountingAppNew.Models.SiteManagement;
 using SimpleAccountingAppNew.Services.SiteManagement;
 using SimpleAccountingAppNew.Views.SiteManagement;
-using System;
-using System.Linq;
-using System.Threading.Tasks;
 using System.Windows;
+using SimpleAccountingAppNew.Views.Ui;
+using SimpleAccountingAppNew.Services;
 
 namespace SimpleAccountingAppNew
 {
@@ -23,7 +22,7 @@ namespace SimpleAccountingAppNew
         public ServiceExpensesWindow(int licenseContractId, string? contractNumber = null)
         {
             InitializeComponent();
-            _context = new AppDbContext();
+            _context = AppDbContextFactory.Default.CreateDbContext();
             _expenseService = new SiteProjectExpenseService(_context);
             _feeService = new SupervisionFeeService(_context);
             _licenseContractId = licenseContractId;
@@ -70,7 +69,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في تحميل مصروفات الخدمة: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "تحميل مصروفات الخدمة", ex);
             }
         }
 
@@ -87,7 +86,7 @@ namespace SimpleAccountingAppNew
         {
             if (ExpensesDataGrid.SelectedItem is not ServiceExpenseRow selected)
             {
-                MessageBox.Show("الرجاء اختيار مصروف للتعديل", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppDialogs.Show("الرجاء اختيار مصروف للتعديل", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
@@ -102,7 +101,7 @@ namespace SimpleAccountingAppNew
         {
             if (ExpensesDataGrid.SelectedItem is not ServiceExpenseRow selected)
             {
-                MessageBox.Show("الرجاء اختيار مصروف للحذف", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppDialogs.Show("الرجاء اختيار مصروف للحذف", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
@@ -112,12 +111,12 @@ namespace SimpleAccountingAppNew
             try
             {
                 await _expenseService.DeleteExpenseAsync(selected.Expense.Id);
-                MessageBox.Show("تم حذف المصروف بنجاح", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                AppDialogs.Show("تم حذف المصروف بنجاح", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
                 await LoadExpensesAsync();
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في حذف المصروف: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                ArabicError.Show(this, "حذف المصروف", ex);
             }
         }
 

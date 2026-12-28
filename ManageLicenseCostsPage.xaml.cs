@@ -1,6 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -8,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Views;
+using SimpleAccountingAppNew.Views.Ui;
 
 namespace SimpleAccountingAppNew
 {
@@ -16,7 +14,7 @@ namespace SimpleAccountingAppNew
     /// يربط مدينة+نشاط+بند بسعر وتاريخ سريان، ونسخ أسعار مدينة
     /// لأخرى. لا حذف: التعطيل فقط حتى لا تنكسر بيانات قديمة.
     /// </summary>
-    public partial class ManageLicenseCostsPage : Page
+    public partial class ManageLicenseCostsPage : ShellHostedPage
     {
         private AppDbContext _context => DbContextManager.GetSharedContext();
         private int _editingPriceId;
@@ -34,8 +32,6 @@ namespace SimpleAccountingAppNew
 
         public ManageLicenseCostsPage()
         {
-            _hosting = new ReportsAdminContentBehavior(
-                this, content => Content = content);
             InitializeComponent();
             GuardPagePermissionOnLoad(AppPermission.ManageSettings);
             EnableDirtyTracking();
@@ -55,7 +51,7 @@ namespace SimpleAccountingAppNew
                 refreshOnActivate: RefreshOnActivate);
         }
 
-        public bool HasUnsavedChanges => TrackedDirty;
+        public override bool HasUnsavedChanges => TrackedDirty;
 
         /// <summary>صلاحية إدارة الإعدادات لأزرار الصفحة.</summary>
         public bool CanManageSettings =>
@@ -186,7 +182,7 @@ namespace SimpleAccountingAppNew
             if (!RequireManageSettings()) return;
             if (SelectedPrice == null)
             {
-                MessageBox.Show("اختر صف سعر لتعديله.", "لا يوجد تحديد", MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppDialogs.Show("اختر صف سعر لتعديله.", "لا يوجد تحديد", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
             var item = SelectedPrice.Item;
@@ -222,7 +218,7 @@ namespace SimpleAccountingAppNew
                 || !decimal.TryParse(UnitPriceTextBox.Text, out decimal price) || price < 0
                 || EffectiveFromDatePicker.SelectedDate == null)
             {
-                MessageBox.Show("اختر المدينة والنشاط، واكتب البند وسعرًا صحيحًا غير سالب وتاريخ السريان.",
+                AppDialogs.Show("اختر المدينة والنشاط، واكتب البند وسعرًا صحيحًا غير سالب وتاريخ السريان.",
                     "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return false;
             }
@@ -239,7 +235,7 @@ namespace SimpleAccountingAppNew
             var all = _context.LicenseCostItems.AsNoTracking().ToList();
             if (LicensePricingService.IsDuplicateCombination(all, candidate, _editingPriceId))
             {
-                MessageBox.Show("نفس التركيبة موجودة بالفعل: مدينة + نشاط + بند + تاريخ سريان. " +
+                AppDialogs.Show("نفس التركيبة موجودة بالفعل: مدينة + نشاط + بند + تاريخ سريان. " +
                     "غيّر تاريخ السريان لسعر جديد، أو عدّل الصف الموجود.",
                     "تركيبة مكررة", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return false;
@@ -267,13 +263,13 @@ namespace SimpleAccountingAppNew
                     LoadAll();
                 SetPriceFormEnabled(false);
                 ResetTrackedDirty();
-                MessageBox.Show("تم حفظ السعر.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                AppDialogs.Show("تم حفظ السعر.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
                 return true;
             }
             catch (Exception ex)
             {
                 _context.ChangeTracker.Clear();
-                MessageBox.Show(ArabicError.Format("حفظ السعر", ex.InnerException ?? ex),
+                AppDialogs.Show(ArabicError.Format("حفظ السعر", ex.InnerException ?? ex),
                     "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                 return false;
             }
@@ -284,7 +280,7 @@ namespace SimpleAccountingAppNew
             if (!RequireManageSettings()) return;
             if (SelectedPrice == null)
             {
-                MessageBox.Show("اختر صف سعر أولًا.", "لا يوجد تحديد", MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppDialogs.Show("اختر صف سعر أولًا.", "لا يوجد تحديد", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
             try
@@ -299,7 +295,7 @@ namespace SimpleAccountingAppNew
             catch (Exception ex)
             {
                 _context.ChangeTracker.Clear();
-                MessageBox.Show(ArabicError.Format("تعذّر تغيير حالة السعر", ex.InnerException ?? ex),
+                AppDialogs.Show(ArabicError.Format("تعذّر تغيير حالة السعر", ex.InnerException ?? ex),
                     "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
@@ -312,13 +308,13 @@ namespace SimpleAccountingAppNew
             if (CopySourceCityComboBox.SelectedItem is not LicenseCity source
                 || CopyTargetCityComboBox.SelectedItem is not LicenseCity target)
             {
-                MessageBox.Show("اختر مدينة المصدر ومدينة الهدف.", "بيانات ناقصة",
+                AppDialogs.Show("اختر مدينة المصدر ومدينة الهدف.", "بيانات ناقصة",
                     MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
             if (source.Id == target.Id)
             {
-                MessageBox.Show("مدينة المصدر والهدف واحدة؛ اختر مدينة هدف مختلفة.",
+                AppDialogs.Show("مدينة المصدر والهدف واحدة؛ اختر مدينة هدف مختلفة.",
                     "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
@@ -333,7 +329,7 @@ namespace SimpleAccountingAppNew
                 : string.Empty;
             if (planned.Count == 0)
             {
-                MessageBox.Show("لا توجد أسعار جديدة للنسخ: إما المصدر بلا أسعار سارية، أو الهدف عنده نفس التركيبات."
+                AppDialogs.Show("لا توجد أسعار جديدة للنسخ: إما المصدر بلا أسعار سارية، أو الهدف عنده نفس التركيبات."
                     + futureNote,
                     "نسخ الأسعار", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
@@ -356,12 +352,12 @@ namespace SimpleAccountingAppNew
             catch (Exception ex)
             {
                 _context.ChangeTracker.Clear();
-                MessageBox.Show(ArabicError.Format("تعذّر نسخ الأسعار", ex.InnerException ?? ex),
+                AppDialogs.Show(ArabicError.Format("تعذّر نسخ الأسعار", ex.InnerException ?? ex),
                     "نسخ الأسعار", MessageBoxButton.OK, MessageBoxImage.Error);
                 return;
             }
             LoadAll();
-            MessageBox.Show($"تم نسخ {planned.Count} سعرًا من «{source.Name}» إلى «{target.Name}».",
+            AppDialogs.Show($"تم نسخ {planned.Count} سعرًا من «{source.Name}» إلى «{target.Name}».",
                 "نسخ الأسعار", MessageBoxButton.OK, MessageBoxImage.Information);
         }
 
@@ -377,7 +373,7 @@ namespace SimpleAccountingAppNew
             if (!RequireManageSettings()) return;
             if (CitiesDataGrid.SelectedItem is not LicenseCity city)
             {
-                MessageBox.Show("اختر مدينة لتعديلها.", "لا يوجد تحديد", MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppDialogs.Show("اختر مدينة لتعديلها.", "لا يوجد تحديد", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
             _addingCity = false; _editingCityId = city.Id;
@@ -396,7 +392,7 @@ namespace SimpleAccountingAppNew
             if (_context.LicenseCities.AsNoTracking().Any(c => c.Id != _editingCityId
                     && LicensePricingService.SameName(c.Name, name)))
             {
-                MessageBox.Show("مدينة بهذا الاسم موجودة بالفعل.", "مكرر", MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppDialogs.Show("مدينة بهذا الاسم موجودة بالفعل.", "مكرر", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return false;
             }
             try
@@ -414,7 +410,7 @@ namespace SimpleAccountingAppNew
             catch (Exception ex)
             {
                 _context.ChangeTracker.Clear();
-                MessageBox.Show(ArabicError.Format("تعذّر حفظ المدينة", ex.InnerException ?? ex),
+                AppDialogs.Show(ArabicError.Format("تعذّر حفظ المدينة", ex.InnerException ?? ex),
                     "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                 return false;
             }
@@ -439,7 +435,7 @@ namespace SimpleAccountingAppNew
             catch (Exception ex)
             {
                 _context.ChangeTracker.Clear();
-                MessageBox.Show(ArabicError.Format("تعذّر تغيير حالة المدينة", ex.InnerException ?? ex),
+                AppDialogs.Show(ArabicError.Format("تعذّر تغيير حالة المدينة", ex.InnerException ?? ex),
                     "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
@@ -460,7 +456,7 @@ namespace SimpleAccountingAppNew
             if (!RequireManageSettings()) return;
             if (ActivitiesDataGrid.SelectedItem is not LicenseActivity activity)
             {
-                MessageBox.Show("اختر نشاطًا لتعديله.", "لا يوجد تحديد", MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppDialogs.Show("اختر نشاطًا لتعديله.", "لا يوجد تحديد", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
             _addingActivity = false; _editingActivityId = activity.Id;
@@ -479,7 +475,7 @@ namespace SimpleAccountingAppNew
             if (_context.LicenseActivities.AsNoTracking().Any(a => a.Id != _editingActivityId
                     && LicensePricingService.SameName(a.Name, name)))
             {
-                MessageBox.Show("نشاط بهذا الاسم موجود بالفعل.", "مكرر", MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppDialogs.Show("نشاط بهذا الاسم موجود بالفعل.", "مكرر", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return false;
             }
             try
@@ -497,7 +493,7 @@ namespace SimpleAccountingAppNew
             catch (Exception ex)
             {
                 _context.ChangeTracker.Clear();
-                MessageBox.Show(ArabicError.Format("تعذّر حفظ النشاط", ex.InnerException ?? ex),
+                AppDialogs.Show(ArabicError.Format("تعذّر حفظ النشاط", ex.InnerException ?? ex),
                     "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                 return false;
             }
@@ -522,7 +518,7 @@ namespace SimpleAccountingAppNew
             catch (Exception ex)
             {
                 _context.ChangeTracker.Clear();
-                MessageBox.Show(ArabicError.Format("تعذّر تغيير حالة النشاط", ex.InnerException ?? ex),
+                AppDialogs.Show(ArabicError.Format("تعذّر تغيير حالة النشاط", ex.InnerException ?? ex),
                     "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
@@ -631,7 +627,7 @@ namespace SimpleAccountingAppNew
                 if (!TryParseIndicativeNumber(fields[i].Box.Text, out values[i])
                     || values[i] < 0 || values[i] > fields[i].Max)
                 {
-                    MessageBox.Show(
+                    AppDialogs.Show(
                         $"قيمة «{fields[i].Label}» غير صحيحة: اكتب رقمًا بين 0 و{fields[i].Max} " +
                         "(النقطة للكسور، مثل 0.45). لم يُحفظ شيء.",
                         "تكاليف استرشادية", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -670,14 +666,14 @@ namespace SimpleAccountingAppNew
                     fields[i].Set(settings, previous[i]);
                 settings.IndicativeIncludeIndustrialInGrandTotal =
                     previousIncludeIndustrial;
-                MessageBox.Show("لم تُحفظ التكاليف الاسترشادية:\n" + error,
+                AppDialogs.Show("لم تُحفظ التكاليف الاسترشادية:\n" + error,
                     "تكاليف استرشادية", MessageBoxButton.OK, MessageBoxImage.Error);
                 return false;
             }
             using (SuspendDirtyTracking())
                 FillIndicativeFields(settings);
             ResetTrackedDirty();
-            MessageBox.Show("تم حفظ نسب وقيم التكاليف الاسترشادية.",
+            AppDialogs.Show("تم حفظ نسب وقيم التكاليف الاسترشادية.",
                 "تكاليف استرشادية", MessageBoxButton.OK, MessageBoxImage.Information);
             return true;
         }

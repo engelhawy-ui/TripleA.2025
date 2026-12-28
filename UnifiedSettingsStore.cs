@@ -1,5 +1,3 @@
-using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using System.Text.Json;
@@ -61,6 +59,27 @@ namespace SimpleAccountingAppNew
 
         public static string LegacyPath => AppProfile.RoamingPath("SimpleAccountingApp", "settings.json");
 
+        /// <summary>
+        /// رسالة بوابة بدء التشغيل عند فشل تحميل الإعدادات:
+        /// التلف رسالته العربية المصممة كما هي (تسمي الملف
+        /// وطريق الإصلاح)، وغيره رسالة عربية تسمي الملف
+        /// المعتمد وما يُفحص — لا نص استثناء خام بلغة
+        /// النظام وتفاصيله الداخلية يصل للمستخدم، والتفصيل
+        /// الكامل في سجل البرنامج حيث سجّله المستدعي.
+        /// </summary>
+        public static string BuildLoadErrorMessage(Exception ex)
+        {
+            if (ex is CorruptSettingsException)
+                return ex.Message;
+            return "تعذر تحميل إعدادات البرنامج، وتوقف بدء التشغيل "
+                + "حتى لا يعمل بقيم افتراضية تفتح قاعدة غير "
+                + "قاعدة المكتب:\n" + CanonicalPath
+                + "\nتحقق أن الملف موجود وغير مقفول ببرنامج آخر، "
+                + "وأن لك صلاحية قراءته والكتابة في مجلده، ثم "
+                + "شغّل البرنامج من جديد. تفاصيل الخطأ مسجلة "
+                + "في سجل البرنامج.";
+        }
+
         /// <summary>تحميل من المسارين الافتراضيين مع ترحيل عند الحاجة.</summary>
         public static AppSettings Load() => LoadFrom(CanonicalPath, LegacyPath);
 
@@ -91,11 +110,22 @@ namespace SimpleAccountingAppNew
             bool Inside(string? path) => !string.IsNullOrWhiteSpace(path)
                 && DataMigration.IsPathInside(path, root);
             settings.CompanyName = "مكتب تجريبي وهمي";
-            settings.DatabasePath = Inside(settings.DatabasePath)
-                ? settings.DatabasePath : Path.Combine(root, "database.db");
-            settings.AllowCustomDatabasePath = Inside(settings.DatabasePath)
+            // مكان قاعدة البيانات وحده لا يُربط بجذر التجربة:
+            // أول تثبيت يسأل المستخدم أين يضعها حتى في البرتابل،
+            // واختياره المحلي المطلق يُحترم كما هو ويعمل به
+            // البرنامج كله. غير الصالح (نسبي/شبكة/بلا .db) يرجع
+            // لافتراضي جذر التجربة. باقي مسارات التجربة أدناه
+            // تبقى معزولة داخل الجذر كما هي.
+            string defaultDatabasePath = AppProfile.DefaultDatabasePath;
+            settings.DatabasePath = IsUsableChosenDatabasePath(settings.DatabasePath)
+                ? settings.DatabasePath.Trim() : defaultDatabasePath;
+            // خانة السماح قرار المستخدم كما في النسخة الحقيقية:
+            // إطفاؤها يرجع بالحي للافتراضي، ولا تُفرض مفعّلة
+            settings.AllowCustomDatabasePath =
+                settings.AllowCustomDatabasePath
                 && !string.Equals(Path.GetFullPath(settings.DatabasePath),
-                    Path.Combine(root, "database.db"), StringComparison.OrdinalIgnoreCase);
+                    Path.GetFullPath(defaultDatabasePath),
+                    StringComparison.OrdinalIgnoreCase);
             settings.ClientFilesSavePath = Inside(settings.ClientFilesSavePath)
                 ? settings.ClientFilesSavePath : Path.Combine(root, "ClientFiles");
             settings.ContractsPath = Inside(settings.ContractsPath)
@@ -115,6 +145,22 @@ namespace SimpleAccountingAppNew
                     && !Inside(prop.GetValue(settings) as string))
                     prop.SetValue(settings, string.Empty);
             return settings;
+        }
+
+        /// <summary>مسار قاعدة مختار صالح للاحترام كما هو: محلي مطلق ينتهي بـ .db، لا شبكة.</summary>
+        internal static bool IsUsableChosenDatabasePath(string? path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+                return false;
+            string trimmed = path.Trim();
+            if (trimmed.StartsWith(@"\\", StringComparison.Ordinal)
+                || trimmed.StartsWith("//", StringComparison.Ordinal)
+                || !Path.IsPathRooted(trimmed)
+                || !Path.GetExtension(trimmed)
+                    .Equals(".db", StringComparison.OrdinalIgnoreCase))
+                return false;
+            try { _ = Path.GetFullPath(trimmed); return true; }
+            catch { return false; }
         }
 
         /// <summary>
@@ -149,7 +195,19 @@ namespace SimpleAccountingAppNew
                 }
 
                 migrated = true; // لا ملف أصلًا: سيُنشأ المعتمد بالقيم الافتراضية
-                return NormalizeNullStrings(new AppSettings());
+                // تثبيت جديد كليًا (لا معتمد ولا قديم): تشفير
+                // النسخ مفعَّل افتراضيًا من أول يوم. لا كلمة سر
+                // محفوظة بعد، فأول نسخة/مزامنة تتوقف برسالة
+                // صريحة تطلب تعيينها من صفحة النسخ الاحتياطي —
+                // فشل مغلق، لا نسخة صريحة صامتة. من لا يريده
+                // يعطّله من هناك بقرار صريح. ملف إعدادات قائم
+                // (ولو غاب منه الحقل) لا يمسّه هذا: يبقى على
+                // قيمة الخاصية الافتراضية false كما كان.
+                var fresh = new AppSettings
+                {
+                    BackupEncryptionEnabled = true,
+                };
+                return NormalizeNullStrings(fresh);
             }
 
             if (canonical == null)
@@ -283,9 +341,12 @@ namespace SimpleAccountingAppNew
             // لا كتابة فوق ملف معتمد تالف بإعدادات ذاكرة (قد تكون
             // افتراضية/بائتة): التلف يُصلَح صراحة أولًا، وإلا ضاع
             // الملف القابل للإصلاح وحلّت محله قيم لا تعكس اختيار أحد.
-            if (File.Exists(canonicalPath))
+            // القراءة بمسبار ReadIfExists لا File.Exists: خطأ
+            // الوصول يرمي ولا يُقرأ «لا ملف» فيُستبدل القائم.
+            string? existingJson = ReadIfExists(canonicalPath);
+            if (existingJson != null)
             {
-                TryDeserialize(File.ReadAllText(canonicalPath), out bool existingCorrupt);
+                TryDeserialize(existingJson, out bool existingCorrupt);
                 if (existingCorrupt)
                     throw new CorruptSettingsException(canonicalPath,
                         "رُفض حفظ إعدادات فوقه حتى لا يُمحى قبل إصلاحه أو استعادته.");
@@ -333,7 +394,23 @@ namespace SimpleAccountingAppNew
 
         private static string? ReadIfExists(string path)
         {
-            return File.Exists(path) ? File.ReadAllText(path) : null;
+            // غياب مؤكد فقط (ملف/مجلد غير موجود) يعني «لا
+            // إعدادات». File.Exists يبتلع خطأ الصلاحيات/القفل
+            // ويرجع false كالغياب، فكان ملف قائم متعذر القراءة
+            // يُعامل غائبًا: قيم افتراضية/قديمة تُبنى فوقه ثم
+            // يكتبها LoadFrom فوق المعتمد القائم. أي خطأ وصول
+            // آخر يرمي هنا فيفشل التحميل مغلقًا عند المستدعي
+            // (DataMigration.LoadSettingsFailClosed يغلّفه عربيًا).
+            try
+            {
+                return File.ReadAllText(path);
+            }
+            catch (Exception ex) when (
+                ex is FileNotFoundException
+                || ex is DirectoryNotFoundException)
+            {
+                return null;
+            }
         }
 
         private static AppSettings? TryDeserialize(string? json, out bool corrupt)

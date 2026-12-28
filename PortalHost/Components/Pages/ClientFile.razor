@@ -1,0 +1,176 @@
+@page "/"
+@page "/client-file"
+@inject PortalWebSessionService WebSession
+
+<PageTitle>ملف العميل — بوابة TRIPLE.A</PageTitle>
+
+<div class="card">
+    <h1>ملف العميل</h1>
+    <p class="hint">
+        الصق رمز جلسة البوابة الصادر لك من المكتب، واكتب رقم
+        العميل، لعرض رأس ملفه وكشف حسابه. الرمز يعيش في ذاكرة
+        هذه الصفحة فقط ولا يُحفظ؛ وملف غيرك لا يظهر لك أصلًا.
+    </p>
+
+    <label for="token">رمز الجلسة</label>
+    <input id="token" type="password" autocomplete="off"
+           @bind="_token" @bind:event="oninput" />
+
+    <label for="clientId">رقم العميل</label>
+    <input id="clientId" inputmode="numeric" autocomplete="off"
+           @bind="_clientId" @bind:event="oninput" />
+
+    <button @onclick="LoadAsync" disabled="@_busy">
+        @(_busy ? "جارٍ التحميل…" : "عرض الملف")
+    </button>
+    <button class="secondary" @onclick="Clear" disabled="@_busy">
+        مسح الرمز والنتيجة
+    </button>
+</div>
+
+@if (_error != null)
+{
+    <div class="error" role="alert">@_error</div>
+}
+
+@if (_view?.Home.Value is { } home)
+{
+    <div class="card">
+        <h2>@home.DisplayName <span class="num">(@home.ClientCode)</span></h2>
+        <div class="grid">
+            <div class="stat">
+                <div class="name">الرصيد — @BalanceMeaning(home.SignedBalance)</div>
+                <div class="value num">@Money(home.SignedBalance, home.Currency)</div>
+            </div>
+            <div class="stat">
+                <div class="name">المستحق القائم</div>
+                <div class="value num">@Money(home.OutstandingDue, home.Currency)</div>
+            </div>
+            <div class="stat">
+                <div class="name">أقرب استحقاق</div>
+                <div class="value num">@Date(home.NextDueDate)</div>
+            </div>
+            <div class="stat">
+                <div class="name">طلبات مفتوحة</div>
+                <div class="value num">@home.OpenRequestsCount</div>
+            </div>
+        </div>
+        <p class="hint">
+            الرصيد كما في <span class="num">@home.AsOfUtc.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) UTC</span>
+        </p>
+    </div>
+
+    @if (_view.Statement?.Value is { } statement)
+    {
+        <div class="card">
+            <h2>كشف الحساب</h2>
+            @if (statement.Items.Count == 0)
+            {
+                <p>لا حركات في الكشف بعد.</p>
+            }
+            else
+            {
+                <table>
+                    <thead>
+                        <tr>
+                            <th>التاريخ</th>
+                            <th>النوع</th>
+                            <th>البيان</th>
+                            <th>المبلغ</th>
+                            <th>الرصيد بعدها</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (PortalStatementLineDto line in statement.Items)
+                        {
+                            <tr>
+                                <td class="num">@line.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</td>
+                                <td>@line.Kind</td>
+                                <td>@line.Description</td>
+                                <td class="num">@Money(line.Amount, line.Currency)</td>
+                                <td class="num">@Money(line.SignedBalanceAfter, line.Currency)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                <p class="hint">
+                    المعروض @statement.Items.Count من إجمالي
+                    @statement.TotalCount سطرًا.
+                </p>
+            }
+        </div>
+    }
+    else if (_view.Statement?.ErrorMessageArabic is { } statementError)
+    {
+        <div class="error" role="alert">@statementError</div>
+    }
+}
+
+@code {
+    // حالة عرض فقط: لا حساب ولا صلاحيات هنا؛ كل قرار في
+    // PortalApiService خلف PortalWebSessionService.
+    private string _token = string.Empty;
+    private string _clientId = string.Empty;
+    private bool _busy;
+    private string? _error;
+    private PortalClientFileView? _view;
+
+    private async Task LoadAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_token)
+            || string.IsNullOrWhiteSpace(_clientId))
+        {
+            _error = "رمز الجلسة ورقم العميل مطلوبان.";
+            _view = null;
+            return;
+        }
+        _busy = true;
+        _error = null;
+        try
+        {
+            _view = await WebSession.GetClientFileAsync(
+                _token.Trim(), _clientId.Trim());
+            if (!_view.Home.Success)
+            {
+                _error = _view.Home.ErrorMessageArabic
+                    ?? "تعذر عرض الملف.";
+                _view = null;
+            }
+        }
+        catch
+        {
+            // لا نص استثناء داخلي يصل الشاشة أبدًا.
+            _error = "تعذر الاتصال بخدمة البوابة؛ حاول مرة أخرى.";
+            _view = null;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void Clear()
+    {
+        _token = string.Empty;
+        _clientId = string.Empty;
+        _view = null;
+        _error = null;
+    }
+
+    // إشارة الرصيد من عقد DTO نفسه: الموجب مستحق على
+    // العميل والسالب رصيد لصالحه؛ العرض يسمّيها فقط.
+    private static string BalanceMeaning(decimal signed) =>
+        signed > 0 ? "مستحق على العميل"
+        : signed < 0 ? "رصيد لصالح العميل"
+        : "لا رصيد";
+
+    private static string Money(decimal amount, string currency) =>
+        amount.ToString("N2", CultureInfo.InvariantCulture)
+        + (string.IsNullOrWhiteSpace(currency)
+            ? string.Empty
+            : " " + currency);
+
+    private static string Date(DateTime? value) =>
+        value?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+        ?? "—";
+}

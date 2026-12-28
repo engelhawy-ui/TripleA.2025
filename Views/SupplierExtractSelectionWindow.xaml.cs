@@ -1,10 +1,9 @@
-using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Views.Ui;
 
 namespace SimpleAccountingAppNew.Views
 {
@@ -147,13 +146,13 @@ namespace SimpleAccountingAppNew.Views
         {
             if (SelectedLines.Count == 0)
             {
-                MessageBox.Show("اختر بندًا واحدًا على الأقل لإصدار المستخلص.",
+                AppDialogs.Show("اختر بندًا واحدًا على الأقل لإصدار المستخلص.",
                     "مستخلص مقاول", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
             if (!TryReadOptions(out var options, out var error))
             {
-                MessageBox.Show(error, "مستخلص مقاول",
+                AppDialogs.Show(error, "مستخلص مقاول",
                     MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }

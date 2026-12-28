@@ -3,11 +3,9 @@ using Microsoft.Win32;
 using SimpleAccountingAppNew.Models.SiteManagement;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.SiteManagement;
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using SimpleAccountingAppNew.Views.Ui;
 
 namespace SimpleAccountingAppNew.Views.SiteManagement
 {
@@ -106,8 +104,8 @@ ArabicError.Show(this, "قراءة ملف الجدول الزمني", ex.InnerEx
                 {
                     Text = SiteScheduleImportService.FieldDisplayName(field),
                     FontSize = 12, FontWeight = FontWeights.Bold, Foreground =
-                        new System.Windows.Media.SolidColorBrush(
-                            System.Windows.Media.Color.FromRgb(0x2C, 0x3E, 0x50)),
+                        SimpleAccountingAppNew.Services.ThemeService.Brush(
+                            "UiTextBrush"),
                     Margin = new Thickness(0, 0, 0, 3)
                 });
                 var combo = new ComboBox { Height = 32, FontSize = 13 };
@@ -132,7 +130,7 @@ ArabicError.Show(this, "قراءة ملف الجدول الزمني", ex.InnerEx
             var mapping = CurrentMapping();
             if (mapping[ScheduleField.StageName] < 0)
             {
-                MessageBox.Show(this,
+                AppDialogs.Show(this,
                     "اختر عمود «المرحلة» في مطابقة الأعمدة أولًا — بدونه لا يمكن بناء المعاينة.",
                     "مطابقة ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
@@ -195,7 +193,7 @@ ArabicError.Show(this, "قراءة ملف الجدول الزمني", ex.InnerEx
             try
             {
                 _service.ExportTemplate(dialog.FileName);
-                MessageBox.Show(this,
+                AppDialogs.Show(this,
                     "تم تصدير القالب. املأ ورقة «الجدول الزمني» ثم استورده من هذه النافذة.",
                     "تم", MessageBoxButton.OK, MessageBoxImage.Information);
             }
@@ -217,7 +215,7 @@ ArabicError.Show(this, "تصدير قالب الجدول الزمني", ex.Inner
             {
                 ApplyButton.IsEnabled = false;
                 var result = await _service.ApplyAsync(_projectId, _rows, CurrentOptions());
-                MessageBox.Show(this, result.SummaryText, "اكتمل الاستيراد",
+                AppDialogs.Show(this, result.SummaryText, "اكتمل الاستيراد",
                     MessageBoxButton.OK, MessageBoxImage.Information);
                 DialogResult = true;
                 Close();

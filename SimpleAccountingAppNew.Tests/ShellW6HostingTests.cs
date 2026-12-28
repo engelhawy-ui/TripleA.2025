@@ -15,6 +15,58 @@ namespace SimpleAccountingAppNew.Tests
     /// </summary>
     public class ShellW6HostingTests
     {
+
+        // صنف مفكك إلى partials مرقمة (موجة الشاشات الكبيرة
+        // 2026-12-26/27): مصدره مجموع أجزائه بترتيبها، النواة
+        // أولًا ثم الأجزاء المرقمة وبقية partials، لا ملف واحد
+        // بعينه. ملف بلا أجزاء مرقمة يُقرأ كما هو حرفيًا.
+        private static string ReadPartialAware(
+            string root, params string[] parts)
+        {
+            string path = Path.Combine(
+                new[] { root }.Concat(parts).ToArray());
+            string name = Path.GetFileName(path);
+            string? baseName =
+                name.EndsWith(".xaml.cs", StringComparison.Ordinal)
+                    ? name[..^".xaml.cs".Length]
+                : name.EndsWith(".cs", StringComparison.Ordinal)
+                    && !name[..^3].Contains('.')
+                    ? name[..^3]
+                    : null;
+            if (baseName == null)
+                return File.ReadAllText(path).Replace("\r\n", "\n");
+            string? dirName = Path.GetDirectoryName(path);
+            string dir = string.IsNullOrEmpty(dirName)
+                ? "." : dirName;
+            if (!Directory.Exists(dir))
+                return File.ReadAllText(path).Replace("\r\n", "\n");
+            string[] siblings = Directory.GetFiles(
+                dir, baseName + ".*.cs");
+            bool split = siblings.Any(f =>
+            {
+                string rest = Path.GetFileName(f)
+                    [(baseName.Length + 1)..];
+                return rest.Length > 2
+                    && char.IsDigit(rest[0])
+                    && char.IsDigit(rest[1]);
+            });
+            if (!split)
+                return File.ReadAllText(path).Replace("\r\n", "\n");
+            string fullPath = Path.GetFullPath(path);
+            return string.Concat(siblings
+                .Concat(File.Exists(path)
+                    ? new[] { path }
+                    : Array.Empty<string>())
+                .GroupBy(f => Path.GetFullPath(f),
+                    StringComparer.OrdinalIgnoreCase)
+                .Select(g => g.First())
+                .OrderBy(f => string.Equals(
+                    Path.GetFullPath(f), fullPath,
+                    StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+                .ThenBy(f => f, StringComparer.Ordinal)
+                .Select(f => File.ReadAllText(f)
+                    .Replace("\r\n", "\n")));
+        }
         private static string RepoRoot()
         {
             var dir = new DirectoryInfo(AppContext.BaseDirectory);
@@ -28,8 +80,7 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         private static string Source(params string[] parts) =>
-            File.ReadAllText(Path.Combine(RepoRoot(), Path.Combine(parts)))
-                .Replace("\r\n", "\n");
+            ReadPartialAware(RepoRoot(), parts);
 
         // الشاشة، مجلدها، منشئ الـwrapper كما كان قبل التحويل
         public static TheoryData<string, string, string> WindowScreens => new()
@@ -179,14 +230,41 @@ namespace SimpleAccountingAppNew.Tests
         {
             string xaml = Source(screen + ".xaml");
             string code = Source(screen + ".xaml.cs");
-            // تبقى Page: نقاط الدخول المستضافة الحالية مكتوبة النوع
-            // Page في ملف W1، وتفوّض لسلوك الاستضافة بالتركيب.
-            Assert.StartsWith("<Page", xaml.TrimStart('﻿', ' ', '\n'));
+            // تبقى Page (عبر القاعدة): نقاط الدخول المستضافة الحالية
+            // مكتوبة النوع Page في ملف W1. سطح الاستضافة موحّد في
+            // ShellHostedPage بدل ملف *.Hosting.cs منسوخ لكل شاشة
+            // (كانت السبعة متطابقة إلا اسم الصفحة)، فلا ملف منسوخ
+            // يرجع، وجذر XAML هو القاعدة نفسها لا Page حتى لا
+            // تختلف قاعدة الـpartial المولّد عن قاعدة الكود (CS0263).
+            Assert.StartsWith("<views:ShellHostedPage",
+                xaml.TrimStart('﻿', ' ', '\n'));
+            Assert.Contains(
+                "xmlns:views=\"clr-namespace:SimpleAccountingAppNew.Views\"",
+                xaml);
+            Assert.EndsWith("</views:ShellHostedPage>", xaml.TrimEnd());
+            Assert.DoesNotContain("<Page", xaml);
+            Assert.DoesNotContain("</Page", xaml);
+            if (xaml.Contains(".Resources>"))
+                Assert.Contains("<views:ShellHostedPage.Resources>", xaml);
             Assert.Contains($"AutomationProperties.AutomationId=\"W6.{screen}\"", xaml);
-            Assert.Contains($"public partial class {screen} : Page", code);
-            string hosting = Source(screen + ".Hosting.cs");
+            Assert.Contains(
+                $"public partial class {screen} : ShellHostedPage", code);
+            Assert.False(File.Exists(Path.Combine(RepoRoot(),
+                screen + ".Hosting.cs")));
+            // حالة الاتساخ تعريف الشاشة نفسها، بـoverride إجباري
+            // لأنها مجرّدة في القاعدة: دونها يقرأ حارس المغادرة
+            // قيمة القاعدة لا الشاشة عبر إرسال الواجهة.
+            Assert.Contains("public override bool HasUnsavedChanges", code);
+            string hosting = Source("Views", "ShellHostedPage.cs");
+            Assert.Contains(
+                "public abstract class ShellHostedPage : Page,", hosting);
+            Assert.Contains("IShellPageLifecycle, IShellDirtySource",
+                hosting);
             Assert.Contains("ReportsAdminContentBehavior _hosting", hosting);
             Assert.Contains("public bool IsShellHosted", hosting);
+            Assert.Contains(
+                "public abstract bool HasUnsavedChanges { get; }",
+                hosting);
             Assert.DoesNotContain("WindowNavigationRequested", hosting);
             Assert.Contains(ctor, code);
             // صفحات الإعدادات الفرعية ترجع بمسار Shell/إطار الإعدادات
@@ -313,16 +391,16 @@ namespace SimpleAccountingAppNew.Tests
             Assert.False(File.Exists(Path.Combine(
                 RepoRoot(), "EmployeesPage.Wrapper.cs")));
 
-            // عناصر القوالب: بقيت Page (لا قاعدة محتوى ترثها، فلا
-            // override) وتفوّض الاستضافة بالتركيب؛ محررها القائم هو
+            // عناصر القوالب: بقيت Page عبر ShellHostedPage؛
+            // محررها القائم هو
             // مصدر الاتساخ، وحارسها الداخلي عند الرجوع/الرئيسية كما
             // كان، والكشف للمضيف يقرأ الحالة نفسها
             string placeholders = Source("ManageTemplatePlaceholdersPage.xaml.cs");
             Assert.Contains(
-                "public partial class ManageTemplatePlaceholdersPage : Page",
+                "public partial class ManageTemplatePlaceholdersPage : ShellHostedPage",
                 placeholders);
             Assert.Contains(
-                "public bool HasUnsavedChanges => EditorIsDirty;",
+                "public override bool HasUnsavedChanges => EditorIsDirty;",
                 placeholders);
             Assert.Contains(
                 "_editorMode != EditorMode.None && EditorValues() != _editorSnapshot;",
@@ -376,23 +454,30 @@ namespace SimpleAccountingAppNew.Tests
                 Assert.DoesNotContain(
                     "DbContextManager.DisposeSharedContext();", code);
             }
-            // مركز التقارير ما زال يفتح نفس الوجهات العشر بمسارات
+            // خطة 4 مهمة 37: مركز التقارير يستضيف نفس
+            // الأسطح العشرة تبويبات داخله من كتالوج
+            // المحرك، لا بطاقات تفتح صفحات منفصلة.
             string center = Source("Views", "ReportsCenterWindow.xaml.cs");
+            Assert.Contains("ReportSurfaceCatalog.VisibleFor", center);
+            Assert.Contains("ShellRouteFactory.CreateHostedContent", center);
+            string catalog = Source(
+                "Services", "Plan4", "Reports",
+                "ReportSurfaceCatalog.cs");
             foreach (string target in new[]
                      {
-                         "OpenRoute(ShellRoutes.AdvancedReports)",
-                         "OpenRoute(ShellRoutes.CustomReport)",
-                         "OpenRoute(ShellRoutes.TreasuryReports)",
-                         "OpenRoute(ShellRoutes.TreasuryHistory)",
-                         "OpenRoute(ShellRoutes.ClientBalances)",
-                         "OpenRoute(ShellRoutes.SupplierStatement)",
-                         "OpenRoute(ShellRoutes.SiteReports)",
-                         "OpenRoute(ShellRoutes.CashFlowForecast)",
-                         "OpenRoute(ShellRoutes.ExportAudit)",
-                         "OpenRoute(ShellRoutes.AuditTrail)"
+                         "ShellRoutes.AdvancedReports",
+                         "ShellRoutes.CustomReport",
+                         "ShellRoutes.TreasuryReports",
+                         "ShellRoutes.TreasuryHistory",
+                         "ShellRoutes.ClientBalances",
+                         "ShellRoutes.SupplierStatement",
+                         "ShellRoutes.SiteReports",
+                         "ShellRoutes.CashFlowForecast",
+                         "ShellRoutes.ExportAudit",
+                         "ShellRoutes.AuditTrail"
                      })
             {
-                Assert.Contains(target, center);
+                Assert.Contains(target, catalog);
             }
         }
 
@@ -442,21 +527,16 @@ namespace SimpleAccountingAppNew.Tests
             // (() => { … }) لا يمسّها هذا الفحص.
             string[] codeFiles =
             {
-                "AIChatPage.Hosting.cs", "AIChatPage.xaml.cs",
+                "AIChatPage.xaml.cs",
                 "AboutWindow.Wrapper.cs", "AboutWindow.xaml.cs",
                 "EmployeesPage.xaml.cs",
                 "ExcelFilesPage.xaml.cs",
-                "ManageTemplatePlaceholdersPage.Hosting.cs",
                 "ManageTemplatePlaceholdersPage.xaml.cs",
-                "ManageEngineersPage.Hosting.cs",
                 "ManageEngineersPage.xaml.cs",
-                "ManageLicenseCostsPage.Hosting.cs",
                 "ManageLicenseCostsPage.xaml.cs",
-                "ManageClientModelsPage.Hosting.cs",
                 "ManageClientModelsPage.xaml.cs",
-                "MaterialPricesPage.Hosting.cs",
                 "MaterialPricesPage.xaml.cs",
-                "SettingsPage.Hosting.cs", "SettingsPage.xaml.cs",
+                "SettingsPage.xaml.cs",
                 "UserManagementPage.xaml.cs",
                 "Views/AdvancedReportsWindow.xaml.cs",
                 "Views/BackupRestoreWindow.xaml.cs",
@@ -465,6 +545,7 @@ namespace SimpleAccountingAppNew.Tests
                 "Views/MergeConflictsWindow.Wrapper.cs",
                 "Views/MergeConflictsWindow.xaml.cs",
                 "Views/ReportsAdminContentBase.cs",
+                "Views/ShellHostedPage.cs",
                 "Views/ReportsCenterWindow.xaml.cs",
                 "Views/Settings/AISettingsWindow.Wrapper.cs",
                 "Views/Settings/AISettingsWindow.xaml.cs",
@@ -677,7 +758,11 @@ namespace SimpleAccountingAppNew.Tests
                     "AutomationProperties.AutomationId=").Count;
                 // كل زر بمعالج Click له هوية، إضافة لهوية المحتوى نفسه
                 Assert.True(ids >= 2, $"{file}: {ids} automation ids");
-                Assert.True(ids <= buttons + 1, $"{file}: {ids} > {buttons}+1");
+                // مركز التقارير: هويات إضافية لشريط
+                // التبويبات وتبويب المؤشرات (مهمة 37)
+                int extra = file.Contains("ReportsCenter") ? 3 : 1;
+                Assert.True(ids <= buttons + extra,
+                    $"{file}: {ids} > {buttons}+{extra}");
             }
         }
     }

@@ -1,11 +1,10 @@
 using Microsoft.EntityFrameworkCore;
-using SimpleAccountingAppNew.Models.SiteManagement;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.Navigation;
 using SimpleAccountingAppNew.Services.SiteManagement;
-using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using SimpleAccountingAppNew.Views.Ui;
 
 namespace SimpleAccountingAppNew.Views.SiteManagement
 {
@@ -176,7 +175,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         public SiteTemplatesContent()
         {
             InitializeComponent();
-            _context = new AppDbContext();
+            _context = AppDbContextFactory.Default.CreateDbContext();
             _templateService = new SiteTemplateService(_context);
 
             ApplyPermissions();
@@ -260,7 +259,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                     {
                         await _templateService.DisableTemplateAsync(templateId);
                         await LoadTemplatesAsync();
-                        MessageBox.Show("تم تعطيل القالب بنجاح", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                        AppDialogs.Show("تم تعطيل القالب بنجاح", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
                     }
                     catch (Exception ex)
                     {

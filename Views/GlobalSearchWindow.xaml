@@ -4,7 +4,7 @@
         Title="بحث شامل" Width="720" Height="560"
         FlowDirection="RightToLeft"
         WindowStartupLocation="CenterOwner"
-        Background="#F8F8F8">
+        Background="{DynamicResource UiContentBackgroundBrush}">
     <Grid Margin="14">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -18,10 +18,10 @@
                  TextChanged="SearchBox_TextChanged"
                  KeyDown="SearchBox_KeyDown"
                  ToolTip="ابحث بالاسم أو الكود أو الهاتف أو القطعة أو الحي أو رقم فاتورة/عقد/ترخيص أو اسم مشروع/موظف أو وصف مصروف"/>
-        <TextBlock Grid.Row="1" Margin="2,6,2,8" Foreground="#666666" FontSize="12"
+        <TextBlock Grid.Row="1" Margin="2,6,2,8" Foreground="{DynamicResource UiTextSecondaryBrush}" FontSize="12"
                    Text="يبحث في: العملاء (اسم/كود/هاتف/قطعة/حي/مجاورة)، الموردين، فواتير الشراء (رقم/مورد)، العقود (رقم/عميل)، طلبات الترخيص/المعاملات، مشاريع المواقع، الموظفين، المصروفات — بحسب صلاحيات دورك. الضغط يفتح العنصر نفسه. اكتب حرفين على الأقل — Enter أو نقر مزدوج للفتح، Esc للإغلاق."/>
 
-        <ListBox x:Name="ResultsList" Grid.Row="2" BorderBrush="#DDDDDD" BorderThickness="1"
+        <ListBox x:Name="ResultsList" Grid.Row="2" BorderBrush="{DynamicResource UiBorderStrongBrush}" BorderThickness="1"
                  HorizontalContentAlignment="Stretch"
                  MouseDoubleClick="ResultsList_MouseDoubleClick"
                  KeyDown="ResultsList_KeyDown">
@@ -32,17 +32,17 @@
                             <ColumnDefinition Width="120"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
-                        <Border Grid.Column="0" Background="#007ACC" CornerRadius="4"
+                        <Border Grid.Column="0" Background="{DynamicResource UiPrimaryHoverBrush}" CornerRadius="4"
                                 Padding="6,2" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding KindLabel}" Foreground="White"
+                            <TextBlock Text="{Binding KindLabel}" Foreground="{DynamicResource UiOnColorBrush}"
                                        FontSize="12" FontWeight="SemiBold" TextAlignment="Center"/>
                         </Border>
                         <StackPanel Grid.Column="1" Margin="10,0,0,0">
                             <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold"
-                                       Foreground="#333333" TextTrimming="CharacterEllipsis"/>
-                            <TextBlock Text="{Binding Summary}" FontSize="12" Foreground="#666666"
+                                       Foreground="{DynamicResource UiTextBrush}" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Text="{Binding Summary}" FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}"
                                        TextTrimming="CharacterEllipsis"/>
-                            <TextBlock Text="{Binding OpenHint}" FontSize="11" Foreground="#595959"/>
+                            <TextBlock Text="{Binding OpenHint}" FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}"/>
                         </StackPanel>
                     </Grid>
                 </DataTemplate>
@@ -50,6 +50,6 @@
         </ListBox>
 
         <TextBlock x:Name="StatusText" Grid.Row="3" Margin="2,8,2,0"
-                   Foreground="#333333" FontSize="13"/>
+                   Foreground="{DynamicResource UiTextBrush}" FontSize="13"/>
     </Grid>
 </Window>

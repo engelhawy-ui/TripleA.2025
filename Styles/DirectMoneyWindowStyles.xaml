@@ -1,0 +1,32 @@
+<!-- DirectMoneyWindowStyles.xaml — أنماط نوافذ المال المباشرة
+     الثلاث (إيداع/تحويل/سحب). تُدمج داخل كل نافذة على حدة
+     لا على مستوى التطبيق: الأنماط الضمنية هنا محصورة في
+     هذه النوافذ ولا تتسرب لبقية الشاشات، لكنها ترث القوالب
+     والحالات المركزية من ShellStyles (مرور/ضغط/تركيز/
+     تعطيل/قراءة فقط) وتضبط الحجم واللون الأساسي فقط. -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+        <Setter Property="Background" Value="{DynamicResource UiPrimaryBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource UiOnColorBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource UiPrimaryBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/><Setter Property="Padding" Value="10,5"/>
+        <Setter Property="Margin" Value="5"/><Setter Property="FontSize" Value="14"/>
+        <Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Cursor" Value="Hand"/>
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource UiPrimaryHoverBrush}"/><Setter Property="BorderBrush" Value="{DynamicResource UiPrimaryHoverBrush}"/></Trigger>
+            <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="{DynamicResource UiPrimaryPressedBrush}"/><Setter Property="BorderBrush" Value="{DynamicResource UiPrimaryPressedBrush}"/></Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+        <Setter Property="Padding" Value="5"/><Setter Property="Margin" Value="0,2"/>
+    </Style>
+    <Style TargetType="DatePicker" BasedOn="{StaticResource {x:Type DatePicker}}">
+        <Setter Property="Language" Value="ar-EG"/>
+        <Setter Property="Padding" Value="5"/><Setter Property="Margin" Value="0,2"/>
+    </Style>
+    <Style TargetType="TextBlock" x:Key="LabelStyle">
+        <Setter Property="FontSize" Value="14"/><Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/><Setter Property="Margin" Value="0,10,0,0"/>
+    </Style>
+</ResourceDictionary>

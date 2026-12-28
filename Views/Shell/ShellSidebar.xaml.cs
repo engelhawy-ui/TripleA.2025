@@ -4,8 +4,6 @@
 // والصلاحيات كلها من ShellRouteRegistry. وجهة بلا صلاحية
 // تُخفى كسلوك الشريط القائم، ومجموعة بلا وجهة مسموحة تختفي
 // معها. الحالة النشطة والمجموعة المفتوحة تتبعان الوجهة الحالية.
-using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Windows;
 using System.Windows.Automation;
@@ -88,6 +86,10 @@ namespace SimpleAccountingAppNew.Views.Shell
             UserPanel.Visibility = collapsed
                 ? Visibility.Collapsed : Visibility.Visible;
             CollapseButton.Content = collapsed ? "›" : "‹";
+            LogoutButton.Content = collapsed
+                ? "🚪" : "🚪 تسجيل الخروج";
+            LogoutButton.Padding = collapsed
+                ? new Thickness(6, 9, 6, 9) : new Thickness(12, 9, 12, 9);
             BuildGroups();
         }
 
@@ -148,6 +150,12 @@ namespace SimpleAccountingAppNew.Views.Shell
 
         private void CollapseButton_Click(object sender, RoutedEventArgs e) =>
             SetCollapsed(!_collapsed);
+
+        // تسجيل الخروج تحت خالص في القائمة الجانبية: يمر
+        // بمسار الإجراء المركزي نفسه (تأكيد وحارس تغييرات
+        // وحفظ كامل قبل الخروج) لا بمنطق موازٍ.
+        private void LogoutButton_Click(object sender, RoutedEventArgs e) =>
+            RouteRequested?.Invoke(ShellRoutes.Logout);
 
         private void BuildGroups()
         {
@@ -270,6 +278,9 @@ namespace SimpleAccountingAppNew.Views.Shell
                 button.Background = active
                     ? (Brush)FindResource("ShellNavyActiveBrush")
                     : Brushes.Transparent;
+                button.SetResourceReference(
+                    System.Windows.Controls.Control.ForegroundProperty,
+                    active ? "UiOnColorBrush" : "ShellSidebarTextBrush");
                 button.FontWeight = active
                     ? FontWeights.Bold : FontWeights.Normal;
                 button.ToolTip = active

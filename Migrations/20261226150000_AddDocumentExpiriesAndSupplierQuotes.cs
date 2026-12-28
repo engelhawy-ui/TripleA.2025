@@ -314,9 +314,26 @@ namespace SimpleAccountingAppNew.Migrations
             migrationBuilder.DropTable(name: "DocumentExpiryEvents");
             migrationBuilder.DropTable(name: "SupplierQuoteEvents");
             migrationBuilder.DropTable(name: "SupplierQuoteLines");
-            migrationBuilder.DropForeignKey(
-                name: "FK_SupplierQuoteRequests_SupplierQuotes_SelectedQuoteId",
-                table: "SupplierQuoteRequests");
+            // لا DropForeignKey لدورة Requests<->Quotes هنا:
+            // الجدولان يُحذفان في هذا الـDown نفسه، ومولّد
+            // SQLite لا يدعم DropForeignKey لجدول غائب عن
+            // نموذج الهدف (NotSupportedException عند النزول).
+            // لكن حذف الجدولين معًا لا يكفي وحده: مع تفعيل
+            // FK يكون DROP TABLE حذفًا ضمنيًا للصفوف، فيفشل
+            // أي ترتيب إذا وُجد عرض مختار (دورة Restrict)،
+            // ويفشل حذف الجدول ذي المرجع الذاتي Restrict
+            // (SupersedesQuoteId/RenewedFromId) إذا امتلأ.
+            // تصفير الروابط الثلاثة أولًا — الجداول محذوفة
+            // في هذا الـDown أصلًا — ثم الحذف ابنًا فأبًا.
+            migrationBuilder.Sql(
+                "UPDATE \"SupplierQuoteRequests\" " +
+                "SET \"SelectedQuoteId\" = NULL;");
+            migrationBuilder.Sql(
+                "UPDATE \"SupplierQuotes\" " +
+                "SET \"SupersedesQuoteId\" = NULL;");
+            migrationBuilder.Sql(
+                "UPDATE \"DocumentExpiries\" " +
+                "SET \"RenewedFromId\" = NULL;");
             migrationBuilder.DropTable(name: "SupplierQuotes");
             migrationBuilder.DropTable(name: "SupplierQuoteRequests");
             migrationBuilder.DropTable(name: "DocumentExpiries");

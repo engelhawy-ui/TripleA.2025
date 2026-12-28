@@ -23,9 +23,6 @@
 // التحليل المطابق للتقارير المتقدمة (دخل/مصروفات/شهري/فئات/أعلى
 // عملاء/أحدث معاملات) حُذف من لوحة التحكم؛ مكانه مركز التقارير،
 // وتصدير/طباعة اللوحة يعكسان هذه البطاقات والتنبيهات فقط.
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services.Export;
@@ -37,9 +34,15 @@ namespace SimpleAccountingAppNew.Services
     /// <param name="BalancePaymentsTotal">دفعات داخلة في رصيد المورد
     /// بصيغة SupplierBalancePaymentFilter.</param>
     public sealed record SupplierBalanceInput(
-        int SupplierId, decimal OfficeInvoicesTotal, decimal BalancePaymentsTotal)
+        int SupplierId, decimal OfficeInvoicesTotal, decimal BalancePaymentsTotal,
+        decimal CertificateNetLiabilityTotal = 0m)
     {
-        public decimal Balance => OfficeInvoicesTotal - BalancePaymentsTotal;
+        // صافي التزام مستخلصات BOQ داخل الرصيد بتعريف كشف
+        // المقاول نفسه (إجمالي قبل الاحتجاز ناقص الخصومات) —
+        // إفراج الاحتجاز إعادة تصنيف داخل الالتزام لا مدين
+        // جديد، فلا يغيّر هذا الرقم.
+        public decimal Balance => OfficeInvoicesTotal
+            + CertificateNetLiabilityTotal - BalancePaymentsTotal;
     }
 
     /// <summary>لقطة بطاقات صباح المكتب كما تُعرض وتُصدَّر.</summary>
@@ -261,12 +264,23 @@ namespace SimpleAccountingAppNew.Services
                 .Select(g => new { SupplierId = g.Key, Total = g.Sum(p => p.Amount) })
                 .ToList()
                 .ToDictionary(x => x.SupplierId, x => x.Total);
+            // مستخلصات BOQ في الملخص بتعريف كشف المقاول نفسه
+            var certificateLiability = FinancialSummaryService
+                .CertificateNetLiabilityBySupplier(
+                    context.ContractorCertificateInvoices
+                        .AsNoTracking().ToList(),
+                    context.ProgressCertificates
+                        .AsNoTracking().ToList(),
+                    today);
             var supplierBalances = invoiceTotals.Keys
                 .Union(paymentTotals.Keys)
+                .Union(certificateLiability.Keys)
                 .Select(id => new SupplierBalanceInput(
                     id,
                     invoiceTotals.TryGetValue(id, out var inv) ? inv : 0m,
-                    paymentTotals.TryGetValue(id, out var pay) ? pay : 0m))
+                    paymentTotals.TryGetValue(id, out var pay) ? pay : 0m,
+                    certificateLiability.TryGetValue(id, out var cert)
+                        ? cert : 0m))
                 .ToList();
 
             var alerts = SmartAlertsService.Load(context, today);

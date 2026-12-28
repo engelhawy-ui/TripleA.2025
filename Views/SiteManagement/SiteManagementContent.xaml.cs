@@ -3,10 +3,6 @@ using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.Navigation;
 using SimpleAccountingAppNew.Models.SiteManagement;
 using SimpleAccountingAppNew.Services.SiteManagement;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -236,7 +232,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         public SiteManagementContent()
         {
             InitializeComponent();
-            _context = new AppDbContext();
+            _context = AppDbContextFactory.Default.CreateDbContext();
             _projectService = new SiteProjectService(_context);
 
             // Timer for updating date/time

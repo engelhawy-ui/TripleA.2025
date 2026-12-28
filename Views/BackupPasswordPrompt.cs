@@ -34,7 +34,7 @@ namespace SimpleAccountingAppNew.Views
             {
                 Text = "أدخل كلمة السر أولًا.",
                 FontSize = 13,
-                Foreground = Brushes.Firebrick,
+                Foreground = SimpleAccountingAppNew.Services.ThemeService.Brush("UiDangerTextBrush"),
                 Margin = new Thickness(20, 0, 20, 12),
                 Visibility = Visibility.Collapsed
             };

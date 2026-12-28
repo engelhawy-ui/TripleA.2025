@@ -1,21 +1,19 @@
 // ManageEngineersPage.xaml.cs
 using Microsoft.EntityFrameworkCore;
-using System;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
-using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using Microsoft.Win32; // لـ OpenFileDialog
 using System.Windows.Media.Imaging; // لـ BitmapImage
-using System.Collections.Generic; // لـ List
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Views;
+using SimpleAccountingAppNew.Views.Ui;
 
 namespace SimpleAccountingAppNew
 {
-    public partial class ManageEngineersPage : Page, INotifyPropertyChanged
+    public partial class ManageEngineersPage : ShellHostedPage, INotifyPropertyChanged
     {
         // السياق المشترك يُقرأ عند كل استعمال ولا يُصرَّف عند
         // Unloaded حتى لا يُكسر عمل الصفحة التالية.
@@ -54,8 +52,6 @@ namespace SimpleAccountingAppNew
 
         public ManageEngineersPage()
         {
-            _hosting = new ReportsAdminContentBehavior(
-                this, content => Content = content);
             InitializeComponent();
             // صفحة إعدادات فرعية: Admin/Manager فقط ولو فُتحت مباشرة
             GuardPagePermissionOnLoad(AppPermission.ManageSettings);
@@ -78,7 +74,7 @@ namespace SimpleAccountingAppNew
                 refreshOnActivate: RefreshOnActivate);
         }
 
-        public bool HasUnsavedChanges =>
+        public override bool HasUnsavedChanges =>
             _context.ChangeTracker.Entries<Engineer>()
                 .Any(en => en.State == EntityState.Modified)
             || (_isAddingNewEngineer
@@ -139,7 +135,7 @@ namespace SimpleAccountingAppNew
             }
             else
             {
-                MessageBox.Show("الرجاء تحديد مهندس لتعديله.", "تعديل مهندس", MessageBoxButton.OK, MessageBoxImage.Information);
+                AppDialogs.Show("الرجاء تحديد مهندس لتعديله.", "تعديل مهندس", MessageBoxButton.OK, MessageBoxImage.Information);
             }
         }
 
@@ -155,7 +151,7 @@ namespace SimpleAccountingAppNew
                               || c.SoilConsultantEngineerId == SelectedEngineer.Id);
                 if (inUse > 0)
                 {
-                    MessageBox.Show($"لا يمكن حذف المهندس {SelectedEngineer.Name}: مرتبط بـ {inUse} معاملة/خطوة/عقد. أعد إسنادها لمهندس آخر أولًا.",
+                    AppDialogs.Show($"لا يمكن حذف المهندس {SelectedEngineer.Name}: مرتبط بـ {inUse} معاملة/خطوة/عقد. أعد إسنادها لمهندس آخر أولًا.",
                         "المهندس مستخدم", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
@@ -168,17 +164,17 @@ namespace SimpleAccountingAppNew
                         _context.SaveChanges();
                         LoadEngineers();
                         ResetForm();
-                        MessageBox.Show("تم حذف المهندس بنجاح.", "حذف", MessageBoxButton.OK, MessageBoxImage.Information);
+                        AppDialogs.Show("تم حذف المهندس بنجاح.", "حذف", MessageBoxButton.OK, MessageBoxImage.Information);
                     }
                     catch (Exception ex)
                     {
-                        MessageBox.Show(ArabicError.Format("حذف المهندس", ex.InnerException ?? ex), "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                        AppDialogs.Show(ArabicError.Format("حذف المهندس", ex.InnerException ?? ex), "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                     }
                 }
             }
             else
             {
-                MessageBox.Show("الرجاء تحديد مهندس لحذفه.", "حذف مهندس", MessageBoxButton.OK, MessageBoxImage.Information);
+                AppDialogs.Show("الرجاء تحديد مهندس لحذفه.", "حذف مهندس", MessageBoxButton.OK, MessageBoxImage.Information);
             }
         }
 
@@ -192,7 +188,7 @@ namespace SimpleAccountingAppNew
             if (!RequireManageSettings()) return false;
             if (string.IsNullOrWhiteSpace(SelectedEngineer.Name))
             {
-                MessageBox.Show("اسم المهندس مطلوب.", "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppDialogs.Show("اسم المهندس مطلوب.", "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return false;
             }
             SelectedEngineer.Name = SelectedEngineer.Name.Trim();
@@ -203,7 +199,7 @@ namespace SimpleAccountingAppNew
             if (SelectedEngineer.Email != null &&
                 !new System.ComponentModel.DataAnnotations.EmailAddressAttribute().IsValid(SelectedEngineer.Email))
             {
-                MessageBox.Show("صيغة البريد الإلكتروني غير صحيحة.", "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppDialogs.Show("صيغة البريد الإلكتروني غير صحيحة.", "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return false;
             }
 
@@ -226,12 +222,12 @@ namespace SimpleAccountingAppNew
                 _context.SaveChanges();
                 LoadEngineers();
                 ResetForm();
-                MessageBox.Show("تم حفظ بيانات المهندس بنجاح.", "حفظ", MessageBoxButton.OK, MessageBoxImage.Information);
+                AppDialogs.Show("تم حفظ بيانات المهندس بنجاح.", "حفظ", MessageBoxButton.OK, MessageBoxImage.Information);
                 return true;
             }
             catch (Exception ex)
             {
-                MessageBox.Show(ArabicError.Format("حفظ بيانات المهندس", ex.InnerException ?? ex), "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                AppDialogs.Show(ArabicError.Format("حفظ بيانات المهندس", ex.InnerException ?? ex), "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                 return false;
             }
         }
@@ -332,7 +328,7 @@ namespace SimpleAccountingAppNew
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show(ArabicError.Format("تحميل معاينة الصورة", ex.InnerException ?? ex), "خطأ في الصورة", MessageBoxButton.OK, MessageBoxImage.Error);
+                    AppDialogs.Show(ArabicError.Format("تحميل معاينة الصورة", ex.InnerException ?? ex), "خطأ في الصورة", MessageBoxButton.OK, MessageBoxImage.Error);
                     imgControl.Source = null;
                 }
             }

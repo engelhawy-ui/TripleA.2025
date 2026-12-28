@@ -1,7 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Security.Cryptography;
+﻿using System.Security.Cryptography;
 using System.Text;
 using SimpleAccountingAppNew.Models;
 
@@ -31,10 +28,21 @@ namespace SimpleAccountingAppNew.Services
         /// <summary>حسابات مزروعة الاسم بهاش قديم التنسيق فُرض عليها التغيير.</summary>
         public int LegacySeededForcedChange { get; init; }
 
+        /// <summary>
+        /// مدير صالح واحد رُقّي إلى Admin في هذا التدقيق لأنه
+        /// لم يوجد مسؤول صالح واحد (فصل الأدوار كان سيقفل
+        /// إدارة المستخدمين والاستعادة) — واحد فقط، لا كل
+        /// المديرين: فك القفل يحتاج مسؤولًا واحدًا، وترقية
+        /// الباقين توسيع صلاحية بلا حاجة. مرة واحدة فقط:
+        /// بعدها يوجد مسؤول صالح فلا ترقية في التالية.
+        /// </summary>
+        public int ManagersPromotedToAdmin { get; init; }
+
         // التنبيه عند إجراء جديد فقط حتى لا يتكرر كل تشغيل بعد معالجة الوضع
         public bool NeedsAdminNotice =>
             DisabledNow > 0 || SoleDefaultAdminKeptForRecovery
-            || LegacySeededForcedChange > 0;
+            || LegacySeededForcedChange > 0
+            || ManagersPromotedToAdmin > 0;
     }
 
     /// <summary>
@@ -48,10 +56,12 @@ namespace SimpleAccountingAppNew.Services
     /// هنا، لا محوها من التاريخ. انظر docs/SECURITY-DEFAULT-ACCOUNTS.md.
     ///
     /// مسار عدم القفل:
-    /// 1) إن وُجد مدير صالح مفعَّل بكلمة مرور غير افتراضية — Admin
-    ///    أو Manager، فكلاهما يملك إدارة المستخدمين — تُعطَّل كل الحسابات
-    ///    الافتراضية فوراً، ويعيد المدير تفعيل أي منها بتعيين كلمة مرور
-    ///    جديدة من صفحة إدارة المستخدمين.
+    /// 1) إن وُجد مدير صالح مفعَّل بكلمة مرور غير افتراضية تُعطَّل كل
+    ///    الحسابات الافتراضية فوراً. إدارة المستخدمين للمسؤول
+    ///    (Admin) وحده منذ فصل الأدوار، فإن لم يوجد مسؤول صالح
+    ///    واحد رُقّي أقدم مدير صالح وحده إلى Admin مرة واحدة
+    ///    مع تنبيه حتى لا تُقفل الإدارة والاستعادة، ويعيد المسؤول
+    ///    تفعيل أي حساب معطَّل بتعيين كلمة مرور جديدة له.
     /// 2) إن لم يوجد: يُترك حساب مدير افتراضي واحد فقط مفعَّلاً مع
     ///    MustChangePassword، وتُعطَّل باقي الحسابات الافتراضية. الدخول
     ///    به يفرض تغيير كلمة المرور قبل فتح أي صفحة، وبعد التغيير يُعاد
@@ -101,7 +111,8 @@ namespace SimpleAccountingAppNew.Services
             || (IsSeededUsername(user.Username)
                 && PasswordHasher.IsLegacyFormat(user.PasswordHash));
 
-        /// <summary>دور يملك إدارة المستخدمين (Admin أو Manager).</summary>
+        /// <summary>دور إداري تشغيلي (Admin أو Manager)؛ إدارة
+        /// المستخدمين والاستعادة للمسؤول وحده منذ فصل الأدوار.</summary>
         public static bool IsManagerRole(UserRole role) =>
             role is UserRole.Admin or UserRole.Manager;
 
@@ -130,6 +141,26 @@ namespace SimpleAccountingAppNew.Services
             && !users.Any(u => u.Id != candidate.Id && IsUsableManager(u));
 
         /// <summary>
+        /// مسؤول (Admin) صالح: مفعَّل وبكلمة مرور خاصة. منذ فصل
+        /// Admin عن Manager صارت إدارة المستخدمين والاستعادة
+        /// للمسؤول وحده، فوجود Manager صالح لا يكفي وحده.
+        /// </summary>
+        public static bool IsUsableAdmin(User user) =>
+            user.IsActive
+            && user.Role == UserRole.Admin
+            && !string.IsNullOrEmpty(user.PasswordHash)
+            && !IsKnownDefaultHash(user.PasswordHash);
+
+        /// <summary>
+        /// هل هذا آخر مسؤول صالح مفعَّل؟ تخفيضه (ولو إلى Manager)
+        /// أو حذفه أو تعطيله يقفل إدارة المستخدمين والاستعادة
+        /// بلا طريق رجوع من داخل البرنامج.
+        /// </summary>
+        public static bool IsLastUsableAdmin(IEnumerable<User> users, User candidate) =>
+            IsUsableAdmin(candidate)
+            && !users.Any(u => u.Id != candidate.Id && IsUsableAdmin(u));
+
+        /// <summary>
         /// تدقيق كل الحسابات وتأمينها. آمن للتكرار (idempotent) ويُستدعى
         /// عند بدء التشغيل وبعد كل تغيير كلمة مرور مفروض.
         /// </summary>
@@ -142,9 +173,11 @@ namespace SimpleAccountingAppNew.Services
             var users = context.Users.ToList();
             var defaults = users.Where(u => IsKnownDefaultHash(u.PasswordHash)).ToList();
 
-            // قاعدة طازجة تُزرع حساباتها من ترحيلات قديمة (InsertData)،
-            // فلا تظهر شاشة أول تشغيل أبدًا ويبقى الدخول بكلمة معروفة.
-            // إن كانت كل الحسابات افتراضية معروفة فلا صاحب حقيقي لها:
+            // قاعدة قديمة طبّقت سلسلة الترحيلات تاريخيًا قبل تحييدها
+            // (2026-12-26) قد تحمل حسابات مزروعة فقط، فلا تظهر شاشة
+            // أول تشغيل ويبقى الدخول بكلمة معروفة. قاعدة جديدة لا
+            // تُزرع لها حسابات أصلًا. إن كانت كل الحسابات افتراضية
+            // معروفة فلا صاحب حقيقي لها:
             // تُحذف كلها وتظهر شاشة أول تشغيل لإنشاء مدير بكلمة يختارها
             // صاحب البرنامج — لا قفل خارجًا لأن الإعداد الأول هو طريق
             // الدخول، وبيانات العمل لا تُمس.
@@ -164,9 +197,33 @@ namespace SimpleAccountingAppNew.Services
                 return removedResult;
             }
 
-            // أي مدير صالح (Admin أو Manager) يكفي لتعطيل كل
-            // الافتراضيين؛ الاقتصار على Admin كان يبقي مديرًا
-            // افتراضيًا مفعَّلًا رغم وجود Manager بكلمة مرور خاصة.
+            // فصل Admin عن Manager (إدارة المستخدمين والاستعادة
+            // للمسؤول وحده) لا يجوز أن يقفل قاعدةً مديروها
+            // الصالحون كلهم Manager — كانوا كاملي الصلاحية قبل
+            // الفصل، ولا مسؤول صالح يعيد تفعيل حساب أو يستعيد
+            // نسخة. الحل بلا باب كلمة معروفة: ترقية أقدم مدير
+            // صالح وحده (أصغر معرف، حتميًا) إلى Admin مرة
+            // واحدة (بعدها يوجد مسؤول صالح فلا تتكرر)، مع
+            // تنبيه صريح — لا ترقية كل Manager، ففك القفل
+            // يحتاج مسؤولًا واحدًا وباقي المديرين يبقون كما
+            // قصد الفصل. إن وُجد مسؤول صالح أصلًا لا ترقية.
+            // والافتراضيون يُعطَّلون بعدها كالمعتاد، فلا يُبقى
+            // Admin بكلمة معروفة مفعَّلًا لوجود مدير.
+            int promotedManagers = 0;
+            if (!users.Any(IsUsableAdmin))
+            {
+                User? manager = users
+                    .Where(u => u.Role == UserRole.Manager
+                                && IsUsableManager(u))
+                    .OrderBy(u => u.Id)
+                    .FirstOrDefault();
+                if (manager != null)
+                {
+                    manager.Role = UserRole.Admin;
+                    promotedManagers = 1;
+                }
+            }
+
             bool hasUsableManager = users.Any(IsUsableManager);
 
             // الحساب الوحيد الذي قد يبقى مفعَّلاً من الافتراضيين: أول مدير
@@ -218,6 +275,7 @@ namespace SimpleAccountingAppNew.Services
                 DisabledNow = disabledNow,
                 SoleDefaultAdminKeptForRecovery = recoveryAdmin != null,
                 LegacySeededForcedChange = legacyForced,
+                ManagersPromotedToAdmin = promotedManagers,
             };
             LastAudit = result;
             return result;
@@ -236,6 +294,8 @@ namespace SimpleAccountingAppNew.Services
                 if (result.SoleDefaultAdminKeptForRecovery)
                     lines.Add("تُرك حساب مدير واحد مفعَّلاً مع فرض تغيير كلمة مروره عند الدخول حتى لا تُقفل خارج البرنامج؛ غيّر كلمة مروره فوراً ثم عيّن كلمات مرور جديدة لباقي الحسابات من صفحة إدارة المستخدمين.");
             }
+            if (result.ManagersPromotedToAdmin > 0)
+                lines.Add("رُقّي أقدم حساب مدير صالح وحده إلى مسؤول نظام (Admin) لأنه لم يوجد مسؤول صالح واحد، وإدارة المستخدمين والاستعادة للمسؤول وحده منذ فصل الأدوار؛ باقي المديرين بقوا كما هم. راجع الأدوار من صفحة إدارة المستخدمين وخفّض من لا يحتاجها.");
             if (result.LegacySeededForcedChange > 0)
                 lines.Add($"وفُرض تغيير كلمة المرور على {result.LegacySeededForcedChange} حساباً قديماً عند أول دخول ناجح له.");
             return string.Join("\n", lines);

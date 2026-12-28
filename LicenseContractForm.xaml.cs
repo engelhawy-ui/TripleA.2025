@@ -1,39 +1,39 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using SimpleAccountingAppNew.Models;
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Views.Ui;
 
 namespace SimpleAccountingAppNew
 {
-    public partial class LicenseContractForm : Window,
-        IUnsavedChangesSource, IKeyboardShortcutHost
+    public partial class LicenseContractForm : Views.ContractFormBase
     {
-        // حارس التغييرات غير المحفوظة (بند 8): يُسلَّح بعد التحميل فقط
-        private readonly DirtyTracker _dirty = new();
-        public bool HasUnsavedChanges => _dirty.IsDirty;
-        public string UnsavedChangesTitle => "عقد الترخيص";
-        public async System.Threading.Tasks.Task<bool> SaveUnsavedChangesAsync()
-        {
-            bool saved = await SaveContractAsync();
-            if (saved) TrySetDialogResultTrue();
-            return saved;
-        }
-        public void DiscardUnsavedChanges() => _dirty.Disarm();
+        public override string UnsavedChangesTitle => "عقد الترخيص";
+        protected override bool EngineerAutoFillFull => true;
 
-        // اختصارات لوحة المفاتيح (بند 10)
-        public bool EnterSavesForm => true;
-        public bool TrySaveShortcut() { SaveButton_Click(this, new RoutedEventArgs()); return true; }
-        public bool TryCancelShortcut() { Close(); return true; }
-
-        private void TrySetDialogResultTrue()
-        {
-            try { DialogResult = true; } catch { /* ليست حوارًا مفتوحًا بـ ShowDialog */ }
-        }
+        // عناصر الأقسام المشتركة (Views/ContractSections)
+        protected override ComboBox ClientComboBox =>
+            ClientSection.ClientComboBoxControl;
+        protected override ComboBox EngineerComboBox =>
+            EngineerPickerSection.EngineerComboBoxControl;
+        protected override TextBlock ClientAutoFillNoticeText =>
+            ClientSection.ClientAutoFillNoticeTextControl;
+        protected override TextBlock EngineerAutoFillNoticeText =>
+            EngineerPickerSection.EngineerAutoFillNoticeTextControl;
+        protected override Button HomeButton =>
+            NotesButtonsSection.HomeButtonControl;
+        protected override Button ExitButton =>
+            NotesButtonsSection.ExitButtonControl;
+        private TextBox ContractNumberTextBox =>
+            NumberDateSection.ContractNumberTextBoxControl;
+        private DatePicker ContractDatePicker =>
+            NumberDateSection.ContractDatePickerControl;
+        private TextBox NotesTextBox =>
+            NotesButtonsSection.NotesTextBoxControl;
+        private Button SaveContractButton =>
+            NotesButtonsSection.SaveContractButtonControl;
 
         private readonly AppDbContext _context;
         private ProfessionalLicenseContract? _editingContract;
@@ -45,11 +45,6 @@ namespace SimpleAccountingAppNew
         // قيمة الدفعة الأولى كما كانت محفوظة عند فتح النموذج — للتمييز بين
         // دفعة قديمة غير مسجلة في الخزينة (لا تُسجَّل تلقائيًا) ودفعة جديدة
         private decimal _originalDownPaymentAmount;
-
-        // تعبئة ذاتية (بند 13): لقطة قابلة للتعديل، لا طغيان على يدوي/قائم
-        private readonly ContractAutoFillTracker _autoFill = new();
-        private bool _suppressAutoFill = true;
-        private Dictionary<string, TextBox> _autoFillFields = new();
 
         private void BuildAutoFillFieldMap()
         {
@@ -70,99 +65,6 @@ namespace SimpleAccountingAppNew
                 [ContractAutoFillLogic.EngineerLicenseNumberKey] = EngineerLicenseNumberTextBox,
                 [ContractAutoFillLogic.EngineerOfficeAddressKey] = EngineerOfficeAddressTextBox,
             };
-        }
-
-        // يُستدعى بعد التحميل/فتح العقد القائم: بذر حماية القائم ثم تفعيل الاختيار
-        private void SetupAutoFill(bool existingContract)
-        {
-            if (existingContract)
-            {
-                _autoFill.SeedExisting(_autoFillFields.Select(
-                    pair => new KeyValuePair<string, string?>(pair.Key, pair.Value.Text)));
-            }
-            ClientComboBox.SelectionChanged += ClientComboBox_SelectionChanged;
-            EngineerComboBox.SelectionChanged += EngineerComboBox_SelectionChanged;
-            _suppressAutoFill = false;
-        }
-
-        private void ClientComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
-        {
-            if (_suppressAutoFill) return;
-            if (ClientComboBox.SelectedItem is Client client)
-                ApplyAutoFills(ContractAutoFillLogic.ClientFills(client),
-                    ClientAutoFillNoticeText, "العميل", force: false);
-            else
-                // إلغاء الاختيار يمسح ما عبّأه النظام من العميل
-                // السابق وحده؛ المعدّل يدويًا/القائم يبقى
-                ApplyAutoFills(ContractAutoFillLogic.EmptyClientFills(),
-                    ClientAutoFillNoticeText, "العميل", force: false, clearing: true);
-        }
-
-        private void EngineerComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
-        {
-            if (_suppressAutoFill) return;
-            if (EngineerComboBox.SelectedItem is Engineer engineer)
-                ApplyAutoFills(ContractAutoFillLogic.EngineerFills(engineer, true),
-                    EngineerAutoFillNoticeText, "المهندس", force: false);
-            else
-                ApplyAutoFills(ContractAutoFillLogic.EmptyEngineerFills(true),
-                    EngineerAutoFillNoticeText, "المهندس", force: false, clearing: true);
-        }
-
-        /// <summary>
-        /// كتابة نتائج التعبئة في الحقول وتنبيه واحد بلا إدخال زائد:
-        /// ما عُبئ، أو ما احتُفظ به لأنه يدوي/من العقد القائم.
-        /// التحديث الصريح (force) يطلب تأكيدًا واحدًا قبل أي طغيان.
-        /// </summary>
-        private void ApplyAutoFills(IReadOnlyList<ContractFieldFill> fills,
-            TextBlock notice, string sourceLabel, bool force, bool clearing = false)
-        {
-            var applicable = fills.Where(f => _autoFillFields.ContainsKey(f.Key)).ToList();
-            if (force)
-            {
-                var overwrites = applicable
-                    .Where(f => _autoFill.WouldOverwrite(f, _autoFillFields[f.Key].Text))
-                    .Select(f => f.Label).ToList();
-                if (overwrites.Count > 0 && !SimpleAccountingAppNew.Services.SafeConfirm.Ask($"سيُستبدل ما عدّلته يدويًا أو ما في العقد القائم في: {string.Join("، ", overwrites)}\n" + $"ببيانات {sourceLabel} الحالية. متابعة؟", "تحديث من " + sourceLabel, yesText: "نعم، استبدل"))
-                    return;
-            }
-
-            var results = force
-                ? _autoFill.ForceApplyAll(applicable, key => _autoFillFields[key].Text)
-                : _autoFill.ApplyAll(applicable, key => _autoFillFields[key].Text);
-            foreach (var result in results)
-            {
-                var box = _autoFillFields[result.Key];
-                if (box.Text != result.NewValue)
-                    box.Text = result.NewValue;
-            }
-
-            var kept = results
-                .Where(r => r.Outcome == ContractFillOutcome.KeptManualOrExisting)
-                .Select(r => r.Label).ToList();
-            bool changed = results.Any(r =>
-                r.Outcome is ContractFillOutcome.Filled or ContractFillOutcome.Cleared);
-            if (kept.Count > 0)
-            {
-                notice.Text = clearing
-                    ? $"مُسحت البيانات المعبأة تلقائيًا من {sourceLabel} بعد إلغاء الاختيار، " +
-                      $"واحتُفظ بقيم معدّلة يدويًا أو من العقد القائم: {string.Join("، ", kept)}."
-                    : $"احتُفظ بقيم معدّلة يدويًا أو من العقد القائم: {string.Join("، ", kept)} — " +
-                      $"زر «تحديث من {sourceLabel}» يستبدلها بعد تأكيدك.";
-                notice.Visibility = Visibility.Visible;
-            }
-            else if (changed)
-            {
-                notice.Text = clearing
-                    ? $"مُسحت البيانات المعبأة تلقائيًا من {sourceLabel} بعد إلغاء الاختيار."
-                    : $"عُبّئت البيانات تلقائيًا من {sourceLabel} — يمكنك تعديلها، " +
-                      "ولن تُستبدل تعديلاتك عند تغيير الاختيار.";
-                notice.Visibility = Visibility.Visible;
-            }
-            else
-            {
-                notice.Visibility = Visibility.Collapsed;
-            }
         }
 
         public LicenseContractForm()
@@ -194,14 +96,6 @@ namespace SimpleAccountingAppNew
             RegisterUnsavedGuard();
         }
 
-        // التسليح بعد اكتمال التحميل/التعبئة حتى لا يظهر الحوار بلا تغيير
-        private void RegisterUnsavedGuard()
-        {
-            Loaded += (_, _) => HideShellChromeIfHosted();
-            DirtyTracking.Attach(this, _dirty);
-            UnsavedChangesGuard.Register(this, this);
-            _dirty.Arm();
-        }
 
         private void LicenseContractForm_Closing(object? sender, System.EventArgs e) // Closed: بعد الإغلاق الفعلي لا قبله
         {
@@ -304,23 +198,17 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"خطأ في تحميل البيانات: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                AppDialogs.Show($"خطأ في تحميل البيانات: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 
         private string GenerateContractNumber()
         {
-            // أعلى رقم تسلسلي موجود في نفس السنة + 1 — العدّ وحده يكرر الرقم بعد أي حذف
             string prefix = $"LIC-{DateTime.Now.Year}-";
-            int max = 0;
-            foreach (var number in _context.ProfessionalLicenseContracts
-                         .Where(c => c.ContractNumber.StartsWith(prefix))
-                         .Select(c => c.ContractNumber).ToList())
-            {
-                if (int.TryParse(number.Substring(prefix.Length), out int seq) && seq > max)
-                    max = seq;
-            }
-            return $"{prefix}{max + 1:D3}";
+            return NextContractNumber(prefix,
+                _context.ProfessionalLicenseContracts
+                    .Where(c => c.ContractNumber.StartsWith(prefix))
+                    .Select(c => c.ContractNumber).ToList());
         }
         /// <summary>تحويل مبلغ مكتوب بأي أرقام (عربية ٠١٢ أو إنجليزية) وفواصل آلاف إلى decimal بأمان.</summary>
         private static bool TryParseAmount(string? text, out decimal value)
@@ -346,7 +234,7 @@ namespace SimpleAccountingAppNew
             // تحديث صريح من العميل المختار — التعبئة العادية تحدث عند الاختيار نفسه
             if (ClientComboBox.SelectedItem is not Client client)
             {
-                MessageBox.Show("الرجاء اختيار عميل أولاً", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppDialogs.Show("الرجاء اختيار عميل أولاً", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
             ApplyAutoFills(ContractAutoFillLogic.ClientFills(client),
@@ -383,7 +271,7 @@ namespace SimpleAccountingAppNew
 
             if (_editingContract == null)
             {
-                MessageBox.Show("تعذر العثور على عقد التراخيص المحدد.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                AppDialogs.Show("تعذر العثور على عقد التراخيص المحدد.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                 return;
             }
 
@@ -467,7 +355,7 @@ namespace SimpleAccountingAppNew
             // الافتراضي من الإعدادات كما كان التحميل القديم يفعل
             if (EngineerComboBox.SelectedItem is not Engineer engineer)
             {
-                MessageBox.Show("الرجاء اختيار مهندس أولاً", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppDialogs.Show("الرجاء اختيار مهندس أولاً", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
             ApplyAutoFills(ContractAutoFillLogic.EngineerFills(engineer, true),
@@ -480,16 +368,7 @@ namespace SimpleAccountingAppNew
             LoadDefaultObligations();
         }
 
-        private async void SaveButton_Click(object sender, RoutedEventArgs e)
-        {
-            if (await SaveContractAsync())
-            {
-                TrySetDialogResultTrue();
-                Close();
-            }
-        }
-
-        private async System.Threading.Tasks.Task<bool> SaveContractAsync()
+        protected override async System.Threading.Tasks.Task<bool> SaveContractAsync()
         {
             if (_isSaving) return false;
             _isSaving = true;
@@ -517,7 +396,7 @@ namespace SimpleAccountingAppNew
             // فُتح النموذج بأي مسار آخر.
             if (_editingContract?.IsArchived == true)
             {
-                MessageBox.Show(
+                AppDialogs.Show(
                     ContractArchiveService.ArchivedEditBlockedMessage(
                         _editingContract.ContractNumber),
                     "عقد مؤرشف", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -528,19 +407,19 @@ namespace SimpleAccountingAppNew
                 // Validate
                 if (ClientComboBox.SelectedItem == null)
                 {
-                    MessageBox.Show("الرجاء اختيار عميل", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                    AppDialogs.Show("الرجاء اختيار عميل", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                     return false;
                 }
 
                 if (string.IsNullOrWhiteSpace(ContractNumberTextBox.Text))
                 {
-                    MessageBox.Show("الرجاء إدخال رقم العقد", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                    AppDialogs.Show("الرجاء إدخال رقم العقد", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                     return false;
                 }
 
                 if (!TryParseAmount(TotalFeesTextBox.Text, out decimal totalFees) || totalFees <= 0)
                 {
-                    MessageBox.Show("الرجاء إدخال مبلغ الأتعاب الصحيح", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                    AppDialogs.Show("الرجاء إدخال مبلغ الأتعاب الصحيح", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                     return false;
                 }
 
@@ -550,7 +429,7 @@ namespace SimpleAccountingAppNew
                     (_editingContract == null || c.ID != _editingContract.ID));
                 if (duplicateNumber)
                 {
-                    MessageBox.Show($"رقم العقد {contractNumber} مستخدم في عقد آخر. اختر رقمًا مختلفًا.",
+                    AppDialogs.Show($"رقم العقد {contractNumber} مستخدم في عقد آخر. اختر رقمًا مختلفًا.",
                         "رقم مكرر", MessageBoxButton.OK, MessageBoxImage.Error);
                     return false;
                 }
@@ -559,12 +438,12 @@ namespace SimpleAccountingAppNew
                 if (!string.IsNullOrWhiteSpace(DownPaymentAmountTextBox.Text) &&
                     (!TryParseAmount(DownPaymentAmountTextBox.Text, out downPaymentAmount) || downPaymentAmount < 0))
                 {
-                    MessageBox.Show("قيمة الدفعة المقدمة غير صحيحة", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                    AppDialogs.Show("قيمة الدفعة المقدمة غير صحيحة", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                     return false;
                 }
                 if (downPaymentAmount > totalFees)
                 {
-                    MessageBox.Show("الدفعة المقدمة أكبر من إجمالي الأتعاب — راجع المبلغين.",
+                    AppDialogs.Show("الدفعة المقدمة أكبر من إجمالي الأتعاب — راجع المبلغين.",
                         "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                     return false;
                 }
@@ -581,17 +460,12 @@ namespace SimpleAccountingAppNew
                     ?? DownPaymentMethodComboBox.Text?.Trim() ?? "";
                 if (willSyncEntry && downPaymentAmount > 0 && string.IsNullOrWhiteSpace(downPaymentMethod))
                 {
-                    MessageBox.Show("اختر طريقة استلام الدفعة الأولى (كاش/محفظة/بنك) لتسجيلها في الخزينة.",
+                    AppDialogs.Show("اختر طريقة استلام الدفعة الأولى (كاش/محفظة/بنك) لتسجيلها في الخزينة.",
                         "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                     return false;
                 }
 
-                // Engineer is optional for now
-                // if (EngineerComboBox.SelectedItem == null)
-                // {
-                //     MessageBox.Show("الرجاء اختيار مهندس", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                //     return;
-                // }
+                // المهندس اختياري حاليًا: لا رفض عند غياب الاختيار.
 
                 // خانات المهندس كما هي في الشاشة حرفيًا: مسح خانة
                 // يثبت فارغًا ولا يعود من بيانات القائمة صامتًا —
@@ -609,7 +483,7 @@ namespace SimpleAccountingAppNew
                     out int duration);
                 if (durationError != null)
                 {
-                    MessageBox.Show(durationError,
+                    AppDialogs.Show(durationError,
                         "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                     return false;
                 }
@@ -746,7 +620,7 @@ namespace SimpleAccountingAppNew
                     SharedServices.TreasuryEvents.RaiseTransactionUpdated();
 
                 _dirty.MarkClean();
-                MessageBox.Show("تم حفظ العقد بنجاح!", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                AppDialogs.Show("تم حفظ العقد بنجاح!", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
                 return true;
             }
             catch (Exception ex)
@@ -920,7 +794,7 @@ namespace SimpleAccountingAppNew
                     return;
                 if (_editingContract.IsArchived)
                 {
-                    MessageBox.Show(
+                    AppDialogs.Show(
                         ContractArchiveService.ArchivedEditBlockedMessage(
                             _editingContract.ContractNumber),
                         "عقد مؤرشف", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -928,12 +802,12 @@ namespace SimpleAccountingAppNew
                 }
                 if (!TryParseAmount(DownPaymentAmountTextBox.Text, out decimal amount) || amount <= 0)
                 {
-                    MessageBox.Show("قيمة الدفعة المقدمة غير صحيحة", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                    AppDialogs.Show("قيمة الدفعة المقدمة غير صحيحة", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                     return;
                 }
                 if (!TryParseAmount(TotalFeesTextBox.Text, out decimal totalFees) || amount > totalFees)
                 {
-                    MessageBox.Show("الدفعة المقدمة أكبر من إجمالي الأتعاب — راجع المبلغين.",
+                    AppDialogs.Show("الدفعة المقدمة أكبر من إجمالي الأتعاب — راجع المبلغين.",
                         "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                     return;
                 }
@@ -941,7 +815,7 @@ namespace SimpleAccountingAppNew
                     ?? DownPaymentMethodComboBox.Text?.Trim() ?? "";
                 if (string.IsNullOrWhiteSpace(method))
                 {
-                    MessageBox.Show("اختر طريقة استلام الدفعة الأولى (كاش/محفظة/بنك) أولًا.",
+                    AppDialogs.Show("اختر طريقة استلام الدفعة الأولى (كاش/محفظة/بنك) أولًا.",
                         "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                     return;
                 }
@@ -961,7 +835,7 @@ namespace SimpleAccountingAppNew
                 _originalDownPaymentAmount = amount;
                 RefreshDownPaymentTreasuryUi();
                 SharedServices.TreasuryEvents.RaiseTransactionUpdated();
-                MessageBox.Show("تم تسجيل الدفعة الأولى في الخزينة وربطها بالعقد.\n" +
+                AppDialogs.Show("تم تسجيل الدفعة الأولى في الخزينة وربطها بالعقد.\n" +
                                 "أي تعديلات أخرى في النموذج تُحفظ بزر حفظ العقد.",
                     "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
             }
@@ -982,47 +856,5 @@ namespace SimpleAccountingAppNew
             LoadDefaultObligations();
         }
 
-        private void CancelButton_Click(object sender, RoutedEventArgs e)
-        {
-            // بلا DialogResult مسبق: الإغلاق يمر بحارس التغييرات أولًا
-            this.Close();
-        }
-
-        // داخل Shell زرّا «الرئيسية/الخروج» مكرران: يُخفيان
-        // حين المالك هو الـShell. الرجوع/الإلغاء (بحارس
-        // التغييرات) هو مخرج الحوار المستضاف.
-        private void HideShellChromeIfHosted()
-        {
-            if (Owner is SimpleAccountingAppNew.Views.Shell.ShellWindow)
-            {
-                HomeButton.Visibility = Visibility.Collapsed;
-                ExitButton.Visibility = Visibility.Collapsed;
-            }
-        }
-
-        private async void HomeButton_Click(object sender, RoutedEventArgs e)
-        {
-            // حارس تغييرات النموذج أولًا، ثم إغلاق الحوار
-            // والعودة لرئيسية Shell المستضافة.
-            if (!await UnsavedChangesGuard.ConfirmLeaveAsync(this))
-                return;
-            Close();
-            Views.Shell.ShellWindow.GoHome();
-        }
-
-        private async void ExitButton_Click(object sender, RoutedEventArgs e)
-        {
-            if (!await UnsavedChangesGuard.ConfirmLeaveAsync(this))
-                return;
-            if (SimpleAccountingAppNew.Services.SafeConfirm.Ask("هل أنت متأكد أنك تريد الخروج من البرنامج؟", "تأكيد الخروج", yesText: "نعم، الخروج"))
-            {
-                Application.Current.Shutdown();
-            }
-        }
-
-        private void BackButton_Click(object sender, RoutedEventArgs e)
-        {
-            this.Close();
-        }
     }
 }

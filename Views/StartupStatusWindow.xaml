@@ -1,4 +1,4 @@
-<Window x:Class="SimpleAccountingAppNew.Views.StartupStatusWindow"
+﻿<Window x:Class="SimpleAccountingAppNew.Views.StartupStatusWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="TRIPLE.A"
@@ -8,20 +8,22 @@
         WindowStyle="None"
         ResizeMode="NoResize"
         ShowInTaskbar="False"
-        Background="#1F2A37">
-    <Border BorderBrush="#3498DB" BorderThickness="2" CornerRadius="10" Padding="28">
+        Background="{DynamicResource UiHeaderBrush}"
+        Foreground="{DynamicResource UiOnColorBrush}"
+        FontFamily="Segoe UI">
+    <Border BorderBrush="{DynamicResource UiPrimaryBrush}" BorderThickness="2" CornerRadius="10" Padding="28">
         <StackPanel VerticalAlignment="Center">
             <TextBlock Text="TRIPLE.A"
-                       FontSize="30" FontWeight="Bold" Foreground="White"
+                       FontSize="30" FontWeight="Bold" Foreground="{DynamicResource UiOnColorBrush}"
                        HorizontalAlignment="Center" Margin="0,0,0,8"/>
             <TextBlock Text="جارٍ بدء التشغيل…"
-                       FontSize="17" FontWeight="Bold" Foreground="#D6EAF8"
+                       FontSize="17" FontWeight="Bold" Foreground="{DynamicResource UiPrimaryOnHeaderBrush}"
                        HorizontalAlignment="Center" Margin="0,0,0,16"/>
             <ProgressBar IsIndeterminate="True" Height="10" Margin="0,0,0,16"
-                         Foreground="#3498DB" Background="#34495E"/>
+                         Foreground="{DynamicResource UiPrimaryOnHeaderBrush}" Background="{DynamicResource ShellNavyHoverBrush}"/>
             <TextBlock x:Name="StatusText"
                        Text="تهيئة البرنامج…"
-                       FontSize="14" Foreground="White"
+                       FontSize="14" Foreground="{DynamicResource UiOnColorBrush}"
                        TextAlignment="Center" TextWrapping="Wrap"
                        MinHeight="42"/>
         </StackPanel>

@@ -1,6 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -10,6 +7,7 @@ using SimpleAccountingAppNew.Models.Workflow;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.Navigation;
 using SimpleAccountingAppNew.Views.SiteManagement;
+using SimpleAccountingAppNew.Views.Ui;
 using WorkflowEntity = SimpleAccountingAppNew.Models.Workflow.Workflow;
 
 namespace SimpleAccountingAppNew.Views.Workflow
@@ -210,7 +208,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
         public WorkflowDashboardContent()
         {
             InitializeComponent();
-            _context = new AppDbContext();
+            _context = AppDbContextFactory.Default.CreateDbContext();
             _workflowService = new WorkflowService(_context);
 
             ApplyPermissions();
@@ -402,7 +400,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
                     try
                     {
                         // استخدام DbContext جديد لتجنب مشكلة التتبع
-                        using (var newContext = new AppDbContext())
+                        using (var newContext = AppDbContextFactory.Default.CreateDbContext())
                         {
                             var entity = await newContext.Workflows.FindAsync(workflow.Id);
                             if (entity != null)
@@ -412,7 +410,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
                             }
                         }
                         await LoadDataAsync();
-                        MessageBox.Show(_showArchived ? "تمت استعادة المعاملة من الأرشيف بنجاح!" : "تم أرشفة المعاملة بنجاح!", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                        AppDialogs.Show(_showArchived ? "تمت استعادة المعاملة من الأرشيف بنجاح!" : "تم أرشفة المعاملة بنجاح!", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
                     }
                     catch (Exception ex)
                     {
@@ -470,7 +468,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
                             }
                             else
                             {
-                                MessageBox.Show("كلمة المرور غير صحيحة!", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                                AppDialogs.Show("كلمة المرور غير صحيحة!", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                             }
                         }
                     };
@@ -481,7 +479,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
                         {
                             // استخدام DbContext جديد لتجنب مشكلة التتبع
                             // حذف العلاقات يدوياً بالترتيب الصحيح
-                            using (var newContext = new AppDbContext())
+                            using (var newContext = AppDbContextFactory.Default.CreateDbContext())
                             {
                                 // 1. حذف Movements أولاً
                                 var movements = await newContext.WorkflowMovements
@@ -528,7 +526,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
                                 await newContext.SaveChangesAsync();
                             }
                             await LoadDataAsync();
-                            MessageBox.Show("تم حذف المعاملة بنجاح!", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                            AppDialogs.Show("تم حذف المعاملة بنجاح!", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
                         }
                         catch (Exception ex)
                         {

@@ -9,7 +9,7 @@
         xmlns:views="clr-namespace:SimpleAccountingAppNew.Views"
         mc:Ignorable="d"
         FlowDirection="RightToLeft"
-        Background="{StaticResource PrimaryBackgroundColor}"
+        Background="{DynamicResource PrimaryBackgroundColor}"
         AutomationProperties.AutomationId="W6.UserManagementPage">
     <views:ReportsAdminContentBase.Resources>
         <ResourceDictionary>
@@ -58,10 +58,10 @@
         <!-- جدول عرض المستخدمين -->
         <!-- تنبيه الحسابات الافتراضية: يبقى هنا فقط بعد عرضه مرة واحدة
              عند أول اكتشاف، حتى تُغيَّر كلمات المرور أو تُحذف الحسابات -->
-        <Border x:Name="DefaultAccountNoticeBanner" Grid.Row="1" Background="#FEF9E7"
-                BorderBrush="#F9E79F" BorderThickness="1" CornerRadius="8"
+        <Border x:Name="DefaultAccountNoticeBanner" Grid.Row="1" Background="{DynamicResource UiWarningSoftBrush}"
+                BorderBrush="{DynamicResource UiWarningBrush}" BorderThickness="1" CornerRadius="8"
                 Padding="14,10" Margin="0,0,0,14" Visibility="Collapsed">
-            <TextBlock x:Name="DefaultAccountNoticeText" Foreground="#7D6608"
+            <TextBlock x:Name="DefaultAccountNoticeText" Foreground="{DynamicResource UiWarningTextBrush}"
                        FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap"/>
         </Border>
 
@@ -103,6 +103,7 @@
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
                     <Label Grid.Row="0" Grid.Column="0" Content="اسم المستخدم:" VerticalAlignment="Center" Margin="0,5,10,5" Style="{StaticResource LabelStyle}"/>
@@ -127,6 +128,14 @@
                             </DataTemplate>
                         </ComboBox.ItemTemplate>
                     </ComboBox>
+
+                    <!-- ربط عضو مجلس الاتحاد باتحاده وحده
+                         (خطة 4 مهمة 60): إلزامي لهذا الدور
+                         وممنوع لغيره عند الحفظ -->
+                    <Label Grid.Row="4" Grid.Column="0" Content="اتحاد عضو المجلس:" VerticalAlignment="Center" Margin="0,5,10,5" Style="{StaticResource LabelStyle}"/>
+                    <ComboBox Grid.Row="4" Grid.Column="1" x:Name="OwnersAssociationComboBox" Margin="5" Height="32"
+                              DisplayMemberPath="Name" SelectedValuePath="Id"
+                              Style="{StaticResource ComboBoxStyle}"/>
                 </Grid>
 
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,20,0,0">

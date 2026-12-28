@@ -1,5 +1,4 @@
 ﻿// TemplatePlaceholderMapping.cs
-using System;
 using System.ComponentModel.DataAnnotations;
 
 namespace SimpleAccountingAppNew

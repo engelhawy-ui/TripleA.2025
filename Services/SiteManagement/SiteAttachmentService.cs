@@ -1,11 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models.SiteManagement;
 using SimpleAccountingAppNew.Services;
-using System;
-using System.Collections.Generic;
+using SimpleAccountingAppNew.Services.Navigation;
+using SimpleAccountingAppNew.Services.Plan4.Modules;
 using System.IO;
-using System.Linq;
-using System.Threading.Tasks;
 
 namespace SimpleAccountingAppNew.Services.SiteManagement
 {
@@ -122,6 +120,10 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         // إضافة مرفق
         public async Task<SiteAttachment> AddAttachmentAsync(SiteAttachment attachment, byte[] fileData)
         {
+            // خطة 4 مهمة 39: صلاحية سجل مديول المواقع في الخدمة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Sites, "site-attachment", (attachment.ProjectId).ToString(System.Globalization.CultureInfo.InvariantCulture), RecordAction.Create);
+
             // القائمة البيضاء أولًا قبل أي أثر جانبي (قرص/قاعدة):
             // الاسم يُطبَّع ثم يُفحص امتداده الفعلي، فلا يُكتب ملف
             // تنفيذي/سكربت/أرشيف على القرص أصلًا مهما كان مصدر
@@ -247,14 +249,12 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         }
 
         // الحصول على مرفق
-        public async Task<SiteAttachment?> GetAttachmentAsync(int attachmentId)
-        {
-            return await _context.SiteAttachments.FindAsync(attachmentId);
-        }
-
-        // الحصول على مرفقات المشروع
+         // الحصول على مرفقات المشروع
         public async Task<List<SiteAttachment>> GetProjectAttachmentsAsync(int projectId)
         {
+            // خطة 4 مهمة 39: صلاحية سجل مديول المواقع في الخدمة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Sites, "site-attachment", (projectId).ToString(System.Globalization.CultureInfo.InvariantCulture), RecordAction.View);
             return await _context.SiteAttachments
                 .Where(a => a.ProjectId == projectId)
                 .OrderByDescending(a => a.UploadedAt)
@@ -262,15 +262,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         }
 
         // الحصول على مرفقات المرحلة
-        public async Task<List<SiteAttachment>> GetStageAttachmentsAsync(int stageId)
-        {
-            return await _context.SiteAttachments
-                .Where(a => a.StageId == stageId)
-                .OrderByDescending(a => a.UploadedAt)
-                .ToListAsync();
-        }
-
-        // حذف مرفق: فحص صلاحية الحذف قبل أي أثر جانبي إطلاقًا —
+         // حذف مرفق: فحص صلاحية الحذف قبل أي أثر جانبي إطلاقًا —
         // كان الملف ومصغرته يُحذفان من القرص أولًا ثم يرفض حارس
         // الحفظ المركزي حذف الصف لغير المدير، فيبقى صف يشير لملف
         // مفقود. الفحص الخدمي يرفض مستخدمًا مسجلًا بلا Delete
@@ -297,6 +289,9 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     AppPermission.Delete,
                     PermissionService.DeniedMessage(
                         PermissionService.CurrentRole, AppPermission.Delete));
+            // خطة 4 مهمة 39: صلاحية سجل مديول المواقع في الخدمة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Sites, "site-attachment", (attachmentId).ToString(System.Globalization.CultureInfo.InvariantCulture), RecordAction.Delete);
 
             var attachment = await _context.SiteAttachments.FindAsync(attachmentId);
             if (attachment == null)

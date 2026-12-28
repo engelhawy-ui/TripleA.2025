@@ -1,14 +1,10 @@
-using System;
 using System.IO;
-using System.Linq;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
-using System.Threading.Tasks;
 using System.Diagnostics;
-using System.Threading;
 using System.Windows;
 
 namespace SimpleAccountingAppNew.Services
@@ -56,9 +52,7 @@ namespace SimpleAccountingAppNew.Services
         public const string VerifiedInstallerArgument = "--launch-verified-update";
 
         /// <summary>جذر مجلدات التحديث المرحلية داخل ملف تعريف المستخدم.</summary>
-        public static string UpdateStagingRoot => Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            AppProfile.LocalRootName, "Updates");
+        public static string UpdateStagingRoot => AppProfile.LocalPath("Updates");
 
         // سقوف تنزيل: أصل معلن الحجم لا يُبث فوق حجمه بايتًا
         // واحدًا، وبلا حجم معلن سقف مطلق، ونصوص البصمة/البيان
@@ -539,6 +533,7 @@ namespace SimpleAccountingAppNew.Services
             + "بالنسخة الجديدة بعد لحظات.\n\n"
             + "بياناتك المحفوظة كما هي، ولن تحتاج تعمل أي حاجة "
             + "أثناء التحديث.\n\n"
+            + UpdateSignature.ProductionStatusText + "\n\n"
             + "اضغط «موافق» للإغلاق ومتابعة التحديث.";
 
         private static void ShowPreCloseUpdateMessage(string versionTag) =>
@@ -563,6 +558,15 @@ namespace SimpleAccountingAppNew.Services
             _descriptorVerdict = await FetchDescriptorVerdictAsync(release);
             if (_descriptorVerdict.IsRefused)
                 return Refuse(_descriptorVerdict.Error);
+            if (_descriptorVerdict.Outcome
+                    == UpdateSignature.DescriptorOutcome.NotArmed)
+                // صراحة لا صمت: حتى مراسم مفاتيح الجذر وتضمينها
+                // التحديث انتقالي غير موقّع (بصمة .sha256 من نفس
+                // الإصدار تثبت السلامة لا المصدر). انظر
+                // docs/UPDATE-SIGNING-KEYS.md §4.
+                Log("Update signing NOT armed (no production root "
+                    + "keys embedded yet): transitional unsigned "
+                    + "path, checksum-only verification.");
             if (_descriptorVerdict.IsVerified
                 && UpdateSignature.TryParseVersion(
                     _descriptorVerdict.Descriptor!.Version, out Version accepted))

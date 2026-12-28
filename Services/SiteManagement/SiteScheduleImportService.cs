@@ -1,15 +1,11 @@
 using ClosedXML.Excel;
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models.SiteManagement;
-using System;
-using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.IO.Compression;
-using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
-using System.Threading.Tasks;
 using System.Xml.Linq;
 
 namespace SimpleAccountingAppNew.Services.SiteManagement
@@ -996,7 +992,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 int nextSort = existing.Count > 0 ? existing.Max(s => s.SortOrder) + 1 : 1;
                 bool anyWeight = included.Any(r => r.Weight.HasValue);
                 decimal equalWeight = included.Count > 0
-                    ? Math.Round(100m / included.Count, 2) : 0m;
+                    ? Math.Round(100m / included.Count, 2, MidpointRounding.AwayFromZero) : 0m;
 
                 foreach (var row in included)
                 {

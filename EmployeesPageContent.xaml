@@ -6,7 +6,7 @@
         xmlns:views="clr-namespace:SimpleAccountingAppNew.Views"
         mc:Ignorable="d"
         FlowDirection="RightToLeft"
-        FontFamily="Segoe UI" Background="#2C3E50"
+        FontFamily="Segoe UI" Background="{DynamicResource UiContentBackgroundBrush}"
         AutomationProperties.AutomationId="W6.EmployeesPage">
 
     <views:ReportsAdminContentBase.Resources>
@@ -16,7 +16,7 @@
             </ResourceDictionary.MergedDictionaries>
 
             <Style x:Key="HeaderButtonStyle" TargetType="Button">
-            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiOnColorBrush}"/>
             <Setter Property="FontSize" Value="16"/>
             <Setter Property="FontWeight" Value="Bold"/>
             <Setter Property="Padding" Value="15,8"/>
@@ -34,7 +34,7 @@
         </Style>
 
         <Style x:Key="InputLabelStyle" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="#BDC3C7"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
             <Setter Property="FontSize" Value="14"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
             <Setter Property="HorizontalAlignment" Value="Right"/>
@@ -43,10 +43,11 @@
 
         <Style x:Key="InputTextBoxStyle" TargetType="TextBox">
             <Setter Property="Height" Value="35"/>
-            <Setter Property="Background" Value="#34495E"/>
-            <Setter Property="BorderBrush" Value="#566573"/>
+            <Setter Property="Background" Value="{DynamicResource UiInputBackgroundBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiBorderStrongBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Foreground" Value="#ECF0F1"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
+            <Setter Property="CaretBrush" Value="{DynamicResource UiPrimaryTextBrush}"/>
             <Setter Property="FontSize" Value="14"/>
             <Setter Property="Padding" Value="10,0"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
@@ -62,15 +63,16 @@
             <Setter Property="Width" Value="180"/>
             <Setter Property="Height" Value="42"/>
             <Setter Property="Margin" Value="0,4"/>
-            <Setter Property="Background" Value="#34495E"/>
-            <Setter Property="Foreground" Value="#ECF0F1"/>
+            <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiBorderStrongBrush}"/>
             <Setter Property="FontSize" Value="15"/>
             <Setter Property="FontWeight" Value="Bold"/>
-            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}" CornerRadius="5">
+                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="5">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                     </ControlTemplate>
@@ -78,7 +80,11 @@
             </Setter>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#3498DB"/>
+                    <Setter Property="Background" Value="{DynamicResource UiPrimaryBrush}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource UiOnColorBrush}"/>
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Background" Value="{DynamicResource UiSurfaceAltBrush}"/><Setter Property="Foreground" Value="{DynamicResource UiDisabledTextBrush}"/>
                 </Trigger>
             </Style.Triggers>
         </Style>
@@ -91,19 +97,21 @@
         </Style>
 
         <Style x:Key="CardStyle" TargetType="Border">
-            <Setter Property="Background" Value="#34495E"/>
+            <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius" Value="12"/>
             <Setter Property="Padding" Value="15"/>
             <Setter Property="Margin" Value="0,0,0,12"/>
         </Style>
 
         <Style x:Key="ListBoxItemStyle" TargetType="ListBoxItem">
-            <Setter Property="Background" Value="#34495E"/>
-            <Setter Property="Foreground" Value="#ECF0F1"/>
+            <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
             <Setter Property="Margin" Value="0,2"/>
             <Setter Property="Padding" Value="10"/>
             <Setter Property="FontSize" Value="16"/>
-            <Setter Property="BorderBrush" Value="#4A5F73"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiBorderBrush}"/>
             <Setter Property="BorderThickness" Value="0,0,0,1"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -117,11 +125,11 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="border" Property="Background" Value="#3498DB"/>
-                                <Setter Property="Foreground" Value="White"/>
+                                <Setter TargetName="border" Property="Background" Value="{DynamicResource UiPrimaryBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource UiOnColorBrush}"/>
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="border" Property="Background" Value="#4A5F73"/>
+                                <Setter TargetName="border" Property="Background" Value="{DynamicResource UiHoverBrush}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -132,7 +140,7 @@
     </views:ReportsAdminContentBase.Resources>
 
     <!-- Grid رئيسية تقسم الشاشة إلى المحتوى الأساسي + القائمة الجانبية في اليمين -->
-    <Grid Background="#2C3E50">
+    <Grid Background="{DynamicResource UiContentBackgroundBrush}">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*"/>
             <!-- محتوى صفحة الموظفين الأصلي -->
@@ -147,7 +155,7 @@
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
-            <Grid Grid.Row="0" Background="#2C3E50">
+            <Grid Grid.Row="0" Background="{DynamicResource UiHeaderBrush}">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="180"/>
@@ -165,21 +173,21 @@
                             AutomationProperties.AutomationId="EmployeesPage.ExitButton" Click="ExitButton_Click"/>
                 </StackPanel>
 
-                <Border Grid.Column="1" BorderBrush="#3498DB" BorderThickness="2" Margin="15,10" Width="80" Height="80" CornerRadius="5">
+                <Border Grid.Column="1" BorderBrush="{DynamicResource UiPrimaryBrush}" BorderThickness="2" Margin="15,10" Width="80" Height="80" CornerRadius="5">
                     <Image x:Name="CompanyLogoImage" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
                 </Border>
 
-                <TextBlock Grid.Column="2" Text="إدارة شؤون العاملين" Foreground="#ECF0F1" FontSize="28"
+                <TextBlock Grid.Column="2" Text="إدارة شؤون العاملين" Foreground="{DynamicResource UiHeaderTextBrush}" FontSize="28"
                            FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
 
                 <StackPanel Grid.Column="3" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,15,0">
-                    <Button Content="إضافة موظف" Style="{StaticResource HeaderButtonStyle}" Background="#2ECC71" AutomationProperties.AutomationId="EmployeesPage.AddEmployee" Click="AddEmployee_Click" x:Name="AddEmployeeButton"/>
-                    <Button Content="تعديل بيانات" Style="{StaticResource HeaderButtonStyle}" Background="#F39C12" AutomationProperties.AutomationId="EmployeesPage.EditEmployee" Click="EditEmployee_Click" x:Name="EditEmployeeButton"/>
-                    <Button Content="إنهاء الخدمة" Style="{StaticResource HeaderButtonStyle}" Background="#8E44AD" AutomationProperties.AutomationId="EmployeesPage.EndService" Click="EndService_Click" x:Name="EndServiceButton"/>
-                    <Button Content="إعادة تفعيل" Style="{StaticResource HeaderButtonStyle}" Background="#16A085" AutomationProperties.AutomationId="EmployeesPage.Reactivate" Click="Reactivate_Click" x:Name="ReactivateButton"/>
-                    <Button Content="حذف موظف" Style="{StaticResource HeaderButtonStyle}" Background="#E74C3C" AutomationProperties.AutomationId="EmployeesPage.DeleteEmployee" Click="DeleteEmployee_Click" x:Name="DeleteEmployeeButton"/>
-                    <Button Content="💵 رواتب الشهر" Style="{StaticResource HeaderButtonStyle}" Background="#8E44AD" AutomationProperties.AutomationId="EmployeesPage.SalaryDraft" Click="SalaryDraft_Click" x:Name="SalaryDraftButton" ToolTip="معاينة رواتب الموظفين الحاليين بصافيهم مع علامة من دُفع هذا الشهر، قبل أي إدخال"/>
-                    <Button Content="تحديث" Style="{StaticResource HeaderButtonStyle}" Background="#3498DB" AutomationProperties.AutomationId="EmployeesPage.Refresh" Click="Refresh_Click" x:Name="RefreshButton"/>
+                    <Button Content="إضافة موظف" Style="{StaticResource HeaderButtonStyle}" Background="{DynamicResource UiSuccessBrush}" AutomationProperties.AutomationId="EmployeesPage.AddEmployee" Click="AddEmployee_Click" x:Name="AddEmployeeButton"/>
+                    <Button Content="تعديل بيانات" Style="{StaticResource HeaderButtonStyle}" Background="{DynamicResource UiWarningBrush}" AutomationProperties.AutomationId="EmployeesPage.EditEmployee" Click="EditEmployee_Click" x:Name="EditEmployeeButton"/>
+                    <Button Content="إنهاء الخدمة" Style="{StaticResource HeaderButtonStyle}" Background="{DynamicResource UiPurpleBrush}" AutomationProperties.AutomationId="EmployeesPage.EndService" Click="EndService_Click" x:Name="EndServiceButton"/>
+                    <Button Content="إعادة تفعيل" Style="{StaticResource HeaderButtonStyle}" Background="{DynamicResource UiTealBrush}" AutomationProperties.AutomationId="EmployeesPage.Reactivate" Click="Reactivate_Click" x:Name="ReactivateButton"/>
+                    <Button Content="حذف موظف" Style="{StaticResource HeaderButtonStyle}" Background="{DynamicResource UiDangerBrush}" AutomationProperties.AutomationId="EmployeesPage.DeleteEmployee" Click="DeleteEmployee_Click" x:Name="DeleteEmployeeButton"/>
+                    <Button Content="💵 رواتب الشهر" Style="{StaticResource HeaderButtonStyle}" Background="{DynamicResource UiPurpleBrush}" AutomationProperties.AutomationId="EmployeesPage.SalaryDraft" Click="SalaryDraft_Click" x:Name="SalaryDraftButton" ToolTip="معاينة رواتب الموظفين الحاليين بصافيهم مع علامة من دُفع هذا الشهر، قبل أي إدخال"/>
+                    <Button Content="تحديث" Style="{StaticResource HeaderButtonStyle}" Background="{DynamicResource UiPrimaryBrush}" AutomationProperties.AutomationId="EmployeesPage.Refresh" Click="Refresh_Click" x:Name="RefreshButton"/>
                 </StackPanel>
             </Grid>
 
@@ -200,28 +208,28 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <!-- صورة الموظف -->
-                                <Border Grid.Column="0" Width="110" Height="110" CornerRadius="55" Background="#2C3E50" BorderBrush="#3498DB" BorderThickness="2">
+                                <Border Grid.Column="0" Width="110" Height="110" CornerRadius="55" Background="{DynamicResource UiInfoSoftBrush}" BorderBrush="{DynamicResource UiPrimaryBrush}" BorderThickness="2">
                                     <Grid>
                                         <Image x:Name="EmployeePhotoImage" Stretch="UniformToFill">
                                             <Image.Clip>
                                                 <EllipseGeometry Center="55,55" RadiusX="55" RadiusY="55"/>
                                             </Image.Clip>
                                         </Image>
-                                        <TextBlock Text="لا توجد صورة" Foreground="#566573" HorizontalAlignment="Center" VerticalAlignment="Center" x:Name="NoPhotoText"/>
+                                        <TextBlock Text="لا توجد صورة" Foreground="{DynamicResource UiTextSecondaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" x:Name="NoPhotoText"/>
                                     </Grid>
                                 </Border>
                                 <StackPanel Grid.Column="1" Margin="20,0" VerticalAlignment="Center">
-                                    <TextBlock Text="{Binding ElementName=NameTextBox, Path=Text}" Foreground="White" FontSize="18" FontWeight="Bold" x:Name="DisplayNameText"/>
-                                    <TextBlock Text="{Binding ElementName=JobTitleTextBox, Path=Text}" Foreground="#BDC3C7" FontSize="13" Margin="0,4,0,0" x:Name="DisplayJobText"/>
+                                    <TextBlock Text="{Binding ElementName=NameTextBox, Path=Text}" Foreground="{DynamicResource UiTextBrush}" FontSize="18" FontWeight="Bold" x:Name="DisplayNameText"/>
+                                    <TextBlock Text="{Binding ElementName=JobTitleTextBox, Path=Text}" Foreground="{DynamicResource UiTextSecondaryBrush}" FontSize="13" Margin="0,4,0,0" x:Name="DisplayJobText"/>
                                     <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                        <Border x:Name="StatusBadgeBorder" Background="#27AE60" CornerRadius="10" Padding="8,2"><TextBlock x:Name="StatusBadgeText" Text="نشط" Foreground="White" FontSize="11"/></Border>
-                                        <TextBlock Text=" • تم التعيين: " Foreground="#566573" FontSize="11" Margin="8,0,0,0"/>
-                                        <TextBlock Text="{Binding ElementName=HireDateTextBox, Path=Text}" Foreground="#566573" FontSize="11"/>
+                                        <Border x:Name="StatusBadgeBorder" Background="{DynamicResource UiSuccessBrush}" CornerRadius="10" Padding="8,2"><TextBlock x:Name="StatusBadgeText" Text="نشط" Foreground="{DynamicResource UiOnColorBrush}" FontSize="12"/></Border>
+                                        <TextBlock Text=" • تم التعيين: " Foreground="{DynamicResource UiTextSecondaryBrush}" FontSize="12" Margin="8,0,0,0"/>
+                                        <TextBlock Text="{Binding ElementName=HireDateTextBox, Path=Text}" Foreground="{DynamicResource UiTextSecondaryBrush}" FontSize="12"/>
                                     </StackPanel>
                                 </StackPanel>
                                 <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                                    <Button Content="📷 تغيير الصورة" Style="{StaticResource DocButtonStyle}" Background="#3498DB" Width="120" x:Name="ChangePhotoButton" AutomationProperties.AutomationId="EmployeesPage.ChangePhoto" Click="ChangePhoto_Click"/>
-                                    <Button Content="🗑️ حذف الصورة" Style="{StaticResource DocButtonStyle}" Background="#4A5F73" Width="120" x:Name="RemovePhotoButton" AutomationProperties.AutomationId="EmployeesPage.RemovePhoto" Click="RemovePhoto_Click" Margin="4,6,4,0"/>
+                                    <Button Content="📷 تغيير الصورة" Style="{StaticResource DocButtonStyle}" Background="{DynamicResource UiPrimaryBrush}" Foreground="{DynamicResource UiOnColorBrush}" Width="120" x:Name="ChangePhotoButton" AutomationProperties.AutomationId="EmployeesPage.ChangePhoto" Click="ChangePhoto_Click"/>
+                                    <Button Content="🗑️ حذف الصورة" Style="{StaticResource DocButtonStyle}" Background="{DynamicResource UiNeutralButtonBrush}" Foreground="{DynamicResource UiOnColorBrush}" Width="120" x:Name="RemovePhotoButton" AutomationProperties.AutomationId="EmployeesPage.RemovePhoto" Click="RemovePhoto_Click" Margin="4,6,4,0"/>
                                 </StackPanel>
                             </Grid>
                         </Border>
@@ -376,7 +384,7 @@
                             </Grid>
                         </Border>
 
-                        <Button Content="💾 حفظ البيانات" Background="#2ECC71" Style="{StaticResource BottomButtonStyle}" Width="220" Height="45" FontSize="15" HorizontalAlignment="Center" x:Name="SaveButton" AutomationProperties.AutomationId="EmployeesPage.Save" Click="Save_Click"/>
+                        <Button Content="💾 حفظ البيانات" Background="{DynamicResource UiSuccessBrush}" Foreground="{DynamicResource UiOnColorBrush}" Style="{StaticResource BottomButtonStyle}" Width="220" Height="45" FontSize="15" HorizontalAlignment="Center" x:Name="SaveButton" AutomationProperties.AutomationId="EmployeesPage.Save" Click="Save_Click"/>
                     </StackPanel>
                 </ScrollViewer>
 
@@ -390,24 +398,24 @@
 
                     <Border Grid.Row="0" Style="{StaticResource CardStyle}">
                         <StackPanel>
-                            <TextBlock Text="قائمة العاملين" Foreground="White" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,0,0,10"/>
+                            <TextBlock Text="قائمة العاملين" Foreground="{DynamicResource UiTextBrush}" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,0,0,10"/>
                             <ComboBox x:Name="EmployeeFilterComboBox" Height="32" Margin="0,0,0,10" FontSize="14" SelectionChanged="EmployeeFilter_SelectionChanged" Style="{StaticResource ComboBoxStyle}">
                                 <ComboBoxItem Content="النشطون" IsSelected="True"/>
                                 <ComboBoxItem Content="السابقون"/>
                                 <ComboBoxItem Content="الكل"/>
                             </ComboBox>
-                            <TextBox x:Name="SearchEmployeesTextBox" Background="#2C3E50" BorderBrush="#4A5F73" Foreground="#ECF0F1" Height="32" Padding="8,0" BorderThickness="1" Margin="0,0,0,6"
+                            <TextBox x:Name="SearchEmployeesTextBox" Background="{DynamicResource UiInputBackgroundBrush}" BorderBrush="{DynamicResource UiBorderStrongBrush}" Foreground="{DynamicResource UiTextBrush}" CaretBrush="{DynamicResource UiPrimaryTextBrush}" Height="32" Padding="8,0" BorderThickness="1" Margin="0,0,0,6"
                                      VerticalContentAlignment="Center"
                                      ToolTip="ابحث بالاسم أو الوظيفة أو الهاتف أو البريد الإلكتروني"
                                      TextChanged="SearchEmployeesTextBox_TextChanged"/>
-                            <TextBlock x:Name="EmployeeSearchCountText" Foreground="#BDC3C7" FontSize="12" HorizontalAlignment="Center" Margin="0,0,0,6"/>
-                            <ListBox x:Name="EmployeesListBox" Background="Transparent" BorderThickness="0" Foreground="#ECF0F1" MinHeight="220" MaxHeight="300" SelectionChanged="EmployeesListBox_SelectionChanged">
+                            <TextBlock x:Name="EmployeeSearchCountText" Foreground="{DynamicResource UiTextSecondaryBrush}" FontSize="12" HorizontalAlignment="Center" Margin="0,0,0,6"/>
+                            <ListBox x:Name="EmployeesListBox" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource UiTextBrush}" MinHeight="220" MaxHeight="300" SelectionChanged="EmployeesListBox_SelectionChanged">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
                                         <StackPanel Orientation="Horizontal">
                                             <TextBlock Text="{Binding Name}" FontWeight="Bold" FontSize="14"/>
-                                            <Border Background="#4A5F73" CornerRadius="8" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding StatusDisplay}" Foreground="White" FontSize="10"/>
+                                            <Border Background="{DynamicResource UiNeutralButtonBrush}" CornerRadius="8" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding StatusDisplay}" Foreground="{DynamicResource UiOnColorBrush}" FontSize="12"/>
                                             </Border>
                                         </StackPanel>
                                     </DataTemplate>
@@ -419,15 +427,16 @@
                                         <Setter Property="Template">
                                             <Setter.Value>
                                                 <ControlTemplate TargetType="ListBoxItem">
-                                                    <Border x:Name="Bd" Background="#2C3E50" CornerRadius="8" Padding="10,8" Margin="0,2">
+                                                    <Border x:Name="Bd" Background="{DynamicResource UiSurfaceAltBrush}" BorderBrush="{DynamicResource UiBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,2">
                                                         <ContentPresenter/>
                                                     </Border>
                                                     <ControlTemplate.Triggers>
                                                         <Trigger Property="IsSelected" Value="True">
-                                                            <Setter TargetName="Bd" Property="Background" Value="#3498DB"/>
+                                                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource UiPrimaryBrush}"/>
+                                                            <Setter Property="Foreground" Value="{DynamicResource UiOnColorBrush}"/>
                                                         </Trigger>
                                                         <Trigger Property="IsMouseOver" Value="True">
-                                                            <Setter TargetName="Bd" Property="Background" Value="#3D566E"/>
+                                                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource UiHoverBrush}"/>
                                                         </Trigger>
                                                     </ControlTemplate.Triggers>
                                                 </ControlTemplate>
@@ -436,7 +445,7 @@
                                     </Style>
                                 </ListBox.ItemContainerStyle>
                             </ListBox>
-                            <TextBlock x:Name="NoEmployeesText" Text="لا يوجد موظفون ضمن هذا الفلتر" Foreground="#BDC3C7" FontSize="13" HorizontalAlignment="Center" Margin="0,8,0,0" Visibility="Collapsed"/>
+                            <TextBlock x:Name="NoEmployeesText" Text="لا يوجد موظفون ضمن هذا الفلتر" Foreground="{DynamicResource UiTextSecondaryBrush}" FontSize="13" HorizontalAlignment="Center" Margin="0,8,0,0" Visibility="Collapsed"/>
                         </StackPanel>
                     </Border>
 
@@ -448,21 +457,21 @@
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="*"/>
                             </Grid.RowDefinitions>
-                            <TextBlock Text="📁 مرفقات الموظف (داخل قاعدة البيانات)" Foreground="White" FontSize="15" FontWeight="Bold" Margin="0,0,0,10"/>
+                            <TextBlock Text="📁 مرفقات الموظف (داخل قاعدة البيانات)" Foreground="{DynamicResource UiTextBrush}" FontSize="15" FontWeight="Bold" Margin="0,0,0,10"/>
 
                             <!-- أزرار رفع سريعة -->
                             <UniformGrid Grid.Row="1" Columns="2" Margin="0,0,0,10">
-                                <Button Content="🪪 البطاقة" Style="{StaticResource DocButtonStyle}" Background="#4A5F73" x:Name="UploadIdCardButton" AutomationProperties.AutomationId="EmployeesPage.UploadIdCard" Click="UploadIdCard_Click"/>
-                                <Button Content="🎓 المؤهل" Style="{StaticResource DocButtonStyle}" Background="#4A5F73" x:Name="UploadCertificateButton" AutomationProperties.AutomationId="EmployeesPage.UploadCertificate" Click="UploadCertificate_Click"/>
-                                <Button Content="📄 عقد العمل" Style="{StaticResource DocButtonStyle}" Background="#4A5F73" x:Name="UploadContractButton" AutomationProperties.AutomationId="EmployeesPage.UploadContract" Click="UploadContract_Click"/>
-                                <Button Content="📎 ملف آخر" Style="{StaticResource DocButtonStyle}" Background="#3498DB" x:Name="UploadOtherFileButton" AutomationProperties.AutomationId="EmployeesPage.UploadOtherFile" Click="UploadOtherFile_Click"/>
+                                <Button Content="🪪 البطاقة" Style="{StaticResource DocButtonStyle}" Background="{DynamicResource UiNeutralButtonBrush}" Foreground="{DynamicResource UiOnColorBrush}" x:Name="UploadIdCardButton" AutomationProperties.AutomationId="EmployeesPage.UploadIdCard" Click="UploadIdCard_Click"/>
+                                <Button Content="🎓 المؤهل" Style="{StaticResource DocButtonStyle}" Background="{DynamicResource UiNeutralButtonBrush}" Foreground="{DynamicResource UiOnColorBrush}" x:Name="UploadCertificateButton" AutomationProperties.AutomationId="EmployeesPage.UploadCertificate" Click="UploadCertificate_Click"/>
+                                <Button Content="📄 عقد العمل" Style="{StaticResource DocButtonStyle}" Background="{DynamicResource UiNeutralButtonBrush}" Foreground="{DynamicResource UiOnColorBrush}" x:Name="UploadContractButton" AutomationProperties.AutomationId="EmployeesPage.UploadContract" Click="UploadContract_Click"/>
+                                <Button Content="📎 ملف آخر" Style="{StaticResource DocButtonStyle}" Background="{DynamicResource UiPrimaryBrush}" Foreground="{DynamicResource UiOnColorBrush}" x:Name="UploadOtherFileButton" AutomationProperties.AutomationId="EmployeesPage.UploadOtherFile" Click="UploadOtherFile_Click"/>
                             </UniformGrid>
 
                             <!-- قائمة الملفات -->
-                            <Border Grid.Row="2" Background="#2C3E50" CornerRadius="8" Padding="5">
+                            <Border Grid.Row="2" Background="{DynamicResource UiSurfaceAltBrush}" BorderBrush="{DynamicResource UiBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="5">
                                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                                     <StackPanel x:Name="FilesPanel">
-                                        <ListView x:Name="EmployeeFilesListView" Background="Transparent" BorderThickness="0" Foreground="#BDC3C7" MinHeight="150">
+                                        <ListView x:Name="EmployeeFilesListView" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource UiTextBrush}" MinHeight="150">
                                             <ListView.ItemTemplate>
                                                 <DataTemplate>
                                                     <Grid Margin="0,3">
@@ -473,19 +482,19 @@
                                                         </Grid.ColumnDefinitions>
                                                         <TextBlock Text="{Binding Icon}" FontSize="14" Margin="0,0,6,0"/>
                                                         <StackPanel Grid.Column="1">
-                                                            <TextBlock Text="{Binding FileName}" Foreground="White" FontSize="12" FontWeight="SemiBold"/>
-                                                            <TextBlock Text="{Binding DetailsDisplay}" Foreground="#566573" FontSize="10"/>
+                                                            <TextBlock Text="{Binding FileName}" Foreground="{DynamicResource UiTextBrush}" FontSize="12" FontWeight="SemiBold"/>
+                                                            <TextBlock Text="{Binding DetailsDisplay}" Foreground="{DynamicResource UiTextSecondaryBrush}" FontSize="12"/>
                                                         </StackPanel>
                                                         <StackPanel Grid.Column="2" Orientation="Horizontal">
                                                             <Button Content="👁️" Style="{StaticResource DocButtonStyle}" Width="28" Background="Transparent" Tag="{Binding Id}" AutomationProperties.AutomationId="EmployeesPage.ViewFile" Click="ViewFile_Click" ToolTip="فتح المرفق"/>
                                                             <Button Content="⬇️" Style="{StaticResource DocButtonStyle}" Width="28" Background="Transparent" Tag="{Binding Id}" AutomationProperties.AutomationId="EmployeesPage.DownloadFile" Click="DownloadFile_Click" ToolTip="تنزيل المرفق"/>
-                                                            <Button Content="🗑️" Style="{StaticResource DocButtonStyle}" Width="28" Background="Transparent" Foreground="#E74C3C" Tag="{Binding Id}" AutomationProperties.AutomationId="EmployeesPage.DeleteFile" Click="DeleteFile_Click" IsEnabled="{Binding CanDelete}" ToolTip="حذف المرفق (للمدير فقط)"/>
+                                                            <Button Content="🗑️" Style="{StaticResource DocButtonStyle}" Width="28" Background="Transparent" Foreground="{DynamicResource UiDangerTextBrush}" Tag="{Binding Id}" AutomationProperties.AutomationId="EmployeesPage.DeleteFile" Click="DeleteFile_Click" IsEnabled="{Binding CanDelete}" ToolTip="حذف المرفق (للمدير فقط)"/>
                                                         </StackPanel>
                                                     </Grid>
                                                 </DataTemplate>
                                             </ListView.ItemTemplate>
                                         </ListView>
-                                        <TextBlock x:Name="NoFilesText" Text="لا توجد مرفقات لهذا الموظف" Foreground="#566573" FontSize="12" HorizontalAlignment="Center" Margin="0,20"/>
+                                        <TextBlock x:Name="NoFilesText" Text="لا توجد مرفقات لهذا الموظف" Foreground="{DynamicResource UiTextSecondaryBrush}" FontSize="12" HorizontalAlignment="Center" Margin="0,20"/>
                                     </StackPanel>
                                 </ScrollViewer>
                             </Border>
@@ -495,7 +504,7 @@
                     <StackPanel Grid.Row="2" HorizontalAlignment="Stretch">
                         <Button Content="الواجهة السابقة" Style="{StaticResource BottomButtonStyle}" Height="38" Margin="0,4" x:Name="PreviousPageButton" AutomationProperties.AutomationId="EmployeesPage.PreviousPage" Click="PreviousPage_Click"/>
                         <Button Content="الرئيسية" Style="{StaticResource BottomButtonStyle}" Height="38" Margin="0,4" x:Name="HomeBottomButton" AutomationProperties.AutomationId="EmployeesPage.HomePage" Click="HomeButton_Click"/>
-                        <Button Content="الخروج" Style="{StaticResource BottomButtonStyle}" Height="38" Margin="0,4" Background="#4A5F73" x:Name="BottomExitButton" AutomationProperties.AutomationId="EmployeesPage.Exit" Click="Exit_Click"/>
+                        <Button Content="الخروج" Style="{StaticResource BottomButtonStyle}" Height="38" Margin="0,4" Background="{DynamicResource UiNeutralButtonBrush}" Foreground="{DynamicResource UiOnColorBrush}" x:Name="BottomExitButton" AutomationProperties.AutomationId="EmployeesPage.Exit" Click="Exit_Click"/>
                     </StackPanel>
                 </Grid>
             </Grid>

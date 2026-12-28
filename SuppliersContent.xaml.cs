@@ -1,12 +1,11 @@
 ﻿using Microsoft.EntityFrameworkCore;
-using System;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Runtime.CompilerServices;
 using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Views.Ui;
 
 namespace SimpleAccountingAppNew
 {
@@ -216,7 +215,7 @@ namespace SimpleAccountingAppNew
             }
             else
             {
-                MessageBox.Show("الرجاء تحديد مورد لتعديله.", "تعديل مورد", MessageBoxButton.OK, MessageBoxImage.Information);
+                AppDialogs.Show("الرجاء تحديد مورد لتعديله.", "تعديل مورد", MessageBoxButton.OK, MessageBoxImage.Information);
             }
         }
 
@@ -232,7 +231,7 @@ namespace SimpleAccountingAppNew
                 var links = PeopleDeletionGuard.SupplierLinks(_context, SelectedSupplier.ID);
                 if (links.Any)
                 {
-                    MessageBox.Show(
+                    AppDialogs.Show(
                         $"لا يمكن حذف المورد {SelectedSupplier.Name} لوجود سجلات مرتبطة به:\n" +
                         links.Describe() + "\n" +
                         "حذفه سيترك سجلات يتيمة. احذف أو انقل السجلات المرتبطة أولاً، أو اترك المورد كما هو.",
@@ -251,7 +250,7 @@ namespace SimpleAccountingAppNew
                         SelectedSupplier = new SupplierOrContractor(); // إعادة تهيئة
                         _isEditingOrAdding = false;
                         SetInputFieldsReadOnly(true);
-                        MessageBox.Show("تم حذف المورد بنجاح.", "حذف", MessageBoxButton.OK, MessageBoxImage.Information);
+                        AppDialogs.Show("تم حذف المورد بنجاح.", "حذف", MessageBoxButton.OK, MessageBoxImage.Information);
                     }
                     catch (Exception ex)
                     {
@@ -261,7 +260,7 @@ namespace SimpleAccountingAppNew
             }
             else
             {
-                MessageBox.Show("الرجاء تحديد مورد لحذفه.", "حذف مورد", MessageBoxButton.OK, MessageBoxImage.Information);
+                AppDialogs.Show("الرجاء تحديد مورد لحذفه.", "حذف مورد", MessageBoxButton.OK, MessageBoxImage.Information);
             }
         }
 
@@ -280,14 +279,14 @@ namespace SimpleAccountingAppNew
                 return false;
             if (SelectedSupplier == null || string.IsNullOrWhiteSpace(SelectedSupplier.Name) || string.IsNullOrWhiteSpace(SelectedSupplier.Type))
             {
-                MessageBox.Show("اسم المورد ونوعه مطلوبان.", "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppDialogs.Show("اسم المورد ونوعه مطلوبان.", "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return false;
             }
 
             if (!string.IsNullOrWhiteSpace(SelectedSupplier.Email) &&
                 !System.Text.RegularExpressions.Regex.IsMatch(SelectedSupplier.Email.Trim(), @"^[^@\s]+@[^@\s]+\.[^@\s]+$"))
             {
-                MessageBox.Show("البريد الإلكتروني غير صحيح.", "بيانات غير صحيحة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppDialogs.Show("البريد الإلكتروني غير صحيح.", "بيانات غير صحيحة", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return false;
             }
 
@@ -323,7 +322,7 @@ namespace SimpleAccountingAppNew
                 LoadSuppliers(SearchTextBox.Text);
                 SetInputFieldsReadOnly(true);
                 ReselectSupplier(savedSupplierId);
-                MessageBox.Show("تم حفظ بيانات المورد بنجاح.", "حفظ", MessageBoxButton.OK, MessageBoxImage.Information);
+                AppDialogs.Show("تم حفظ بيانات المورد بنجاح.", "حفظ", MessageBoxButton.OK, MessageBoxImage.Information);
                 return true;
             }
             catch (Exception ex)

@@ -1,13 +1,9 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
-using System;
-using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.Linq;
 using System.Runtime.CompilerServices;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -154,7 +150,7 @@ namespace SimpleAccountingAppNew.Views
         public TreasuryHistoryContent()
         {
             InitializeComponent();
-            _dbContext = new AppDbContext();
+            _dbContext = AppDbContextFactory.Default.CreateDbContext();
             DataContext = this;
 
             // تهيئة قوائم الـ ComboBoxes

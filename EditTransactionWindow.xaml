@@ -5,11 +5,15 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:SimpleAccountingAppNew"
         mc:Ignorable="d"
-        Title="تعديل معاملة" Height="350" Width="400"
+        Title="تعديل معاملة" Height="470" Width="440"
         FlowDirection="RightToLeft"
-        WindowStartupLocation="CenterScreen">
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource UiContentBackgroundBrush}">
     <Grid Margin="15">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
@@ -26,20 +30,31 @@
         <Label Content="البند:" Grid.Row="0" Grid.Column="0" Margin="0,5"/>
         <TextBox x:Name="ItemTextBox" Grid.Row="0" Grid.Column="1" Margin="5"/>
 
-        <Label Content="المبلغ:" Grid.Row="1" Grid.Column="0" Margin="0,5"/>
+        <Label x:Name="AmountLabel" Content="المبلغ (ج.م):" Grid.Row="1" Grid.Column="0" Margin="0,5"/>
         <TextBox x:Name="AmountTextBox" Grid.Row="1" Grid.Column="1" Margin="5" PreviewTextInput="AmountTextBox_PreviewTextInput"/>
 
-        <Label Content="التاريخ:" Grid.Row="2" Grid.Column="0" Margin="0,5"/>
-        <DatePicker x:Name="DatePicker" Grid.Row="2" Grid.Column="1" Margin="5" SelectedDateFormat="Short"/>
+        <!-- دفع بعملة أخرى: يظهر فقط إن كانت الحركة أجنبية؛ المعادل أعلاه محسوب مقفل -->
+        <Label x:Name="CurrencyLabel" Content="عملة الدفع:" Grid.Row="2" Grid.Column="0" Margin="0,5" Visibility="Collapsed"/>
+        <TextBox x:Name="CurrencyTextBox" Grid.Row="2" Grid.Column="1" Margin="5" IsReadOnly="True" Visibility="Collapsed"/>
+        <Label x:Name="OriginalAmountLabel" Content="المبلغ الأصلي:" Grid.Row="3" Grid.Column="0" Margin="0,5" Visibility="Collapsed"/>
+        <TextBox x:Name="OriginalAmountTextBox" Grid.Row="3" Grid.Column="1" Margin="5" Visibility="Collapsed"
+                 PreviewTextInput="AmountTextBox_PreviewTextInput" TextChanged="ForeignCurrencyInput_TextChanged"/>
+        <Label x:Name="ExchangeRateLabel" Content="سعر الصرف (ج.م/وحدة):" Grid.Row="4" Grid.Column="0" Margin="0,5" Visibility="Collapsed"/>
+        <TextBox x:Name="ExchangeRateTextBox" Grid.Row="4" Grid.Column="1" Margin="5" Visibility="Collapsed"
+                 PreviewTextInput="AmountTextBox_PreviewTextInput" TextChanged="ForeignCurrencyInput_TextChanged"
+                 ToolTip="سعر الصرف الصريح الذي تمت به الدفعة"/>
 
-        <Label Content="الملاحظات:" Grid.Row="3" Grid.Column="0" Margin="0,5"/>
-        <TextBox x:Name="NotesTextBox" Grid.Row="3" Grid.Column="1" Margin="5" AcceptsReturn="True" TextWrapping="Wrap" Height="60"/>
+        <Label Content="التاريخ:" Grid.Row="5" Grid.Column="0" Margin="0,5"/>
+        <DatePicker x:Name="DatePicker" Grid.Row="5" Grid.Column="1" Margin="5" SelectedDateFormat="Short"/>
 
-        <Label Content="النوع:" Grid.Row="4" Grid.Column="0" Margin="0,5"/>
-        <ComboBox x:Name="TransactionTypeComboBox" Grid.Row="4" Grid.Column="1" Margin="5" Style="{StaticResource ComboBoxStyle}"/>
+        <Label Content="الملاحظات:" Grid.Row="6" Grid.Column="0" Margin="0,5"/>
+        <TextBox x:Name="NotesTextBox" Grid.Row="6" Grid.Column="1" Margin="5" AcceptsReturn="True" TextWrapping="Wrap" Height="60"/>
+
+        <Label Content="النوع:" Grid.Row="7" Grid.Column="0" Margin="0,5"/>
+        <ComboBox x:Name="TransactionTypeComboBox" Grid.Row="7" Grid.Column="1" Margin="5" Style="{StaticResource ComboBoxStyle}"/>
         <!-- تم حذف ComboBoxItems من هنا -->
 
-        <StackPanel Orientation="Horizontal" Grid.Row="6" Grid.Column="0" Grid.ColumnSpan="2" HorizontalAlignment="Right" Margin="0,15,0,0">
+        <StackPanel Orientation="Horizontal" Grid.Row="9" Grid.Column="0" Grid.ColumnSpan="2" HorizontalAlignment="Right" Margin="0,15,0,0">
             <Button Content="حفظ" IsDefault="True" Click="SaveButton_Click" Margin="0,0,10,0" Padding="15,5"/>
             <Button Content="إلغاء" IsCancel="True" Click="CancelButton_Click" Padding="15,5"/>
         </StackPanel>

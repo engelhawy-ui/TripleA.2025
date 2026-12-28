@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- بروفة 45/46 وحدها خارج بناء المشروع (لا بناء WPF):
+       تربط كيانات Plan4 وتهيئتها وحارس RowVersion وملفات
+       ترحيلات Plan4 غير المنشورة نفسها، وتشغّل الـdiffer
+       الحقيقي وقاعدة SQLite وهمية. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite"
+                      Version="9.0.8" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../../../Models/Plan4/*.cs"
+             Link="Plan4/%(Filename)%(Extension)" />
+    <Compile Include="../../../Services/Plan4/Persistence/Plan4OwnersModelConfiguration.cs"
+             Link="Plan4/Plan4OwnersModelConfiguration.cs" />
+    <Compile Include="../../../Services/Plan4/Persistence/RowVersionBump.cs"
+             Link="Plan4/RowVersionBump.cs" />
+    <Compile Include="../../../Migrations/20261227010000_AddServiceProvider*.cs"
+             Link="Migrations/%(Filename)%(Extension)" />
+    <Compile Include="../../../Migrations/20261228*.cs"
+             Link="Migrations/%(Filename)%(Extension)" />
+    <Compile Include="../../../Migrations/AppDbContextModelSnapshot.cs"
+             Link="Migrations/AppDbContextModelSnapshot.cs" />
+  </ItemGroup>
+</Project>

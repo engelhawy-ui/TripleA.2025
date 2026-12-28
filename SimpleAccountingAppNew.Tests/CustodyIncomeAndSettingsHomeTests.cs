@@ -22,6 +22,58 @@ namespace SimpleAccountingAppNew.Tests
     /// </summary>
     public class CustodyIncomeAndSettingsHomeTests
     {
+
+        // صنف مفكك إلى partials مرقمة (موجة الشاشات الكبيرة
+        // 2026-12-26/27): مصدره مجموع أجزائه بترتيبها، النواة
+        // أولًا ثم الأجزاء المرقمة وبقية partials، لا ملف واحد
+        // بعينه. ملف بلا أجزاء مرقمة يُقرأ كما هو حرفيًا.
+        private static string ReadPartialAware(
+            string root, params string[] parts)
+        {
+            string path = Path.Combine(
+                new[] { root }.Concat(parts).ToArray());
+            string name = Path.GetFileName(path);
+            string? baseName =
+                name.EndsWith(".xaml.cs", StringComparison.Ordinal)
+                    ? name[..^".xaml.cs".Length]
+                : name.EndsWith(".cs", StringComparison.Ordinal)
+                    && !name[..^3].Contains('.')
+                    ? name[..^3]
+                    : null;
+            if (baseName == null)
+                return File.ReadAllText(path).Replace("\r\n", "\n");
+            string? dirName = Path.GetDirectoryName(path);
+            string dir = string.IsNullOrEmpty(dirName)
+                ? "." : dirName;
+            if (!Directory.Exists(dir))
+                return File.ReadAllText(path).Replace("\r\n", "\n");
+            string[] siblings = Directory.GetFiles(
+                dir, baseName + ".*.cs");
+            bool split = siblings.Any(f =>
+            {
+                string rest = Path.GetFileName(f)
+                    [(baseName.Length + 1)..];
+                return rest.Length > 2
+                    && char.IsDigit(rest[0])
+                    && char.IsDigit(rest[1]);
+            });
+            if (!split)
+                return File.ReadAllText(path).Replace("\r\n", "\n");
+            string fullPath = Path.GetFullPath(path);
+            return string.Concat(siblings
+                .Concat(File.Exists(path)
+                    ? new[] { path }
+                    : Array.Empty<string>())
+                .GroupBy(f => Path.GetFullPath(f),
+                    StringComparer.OrdinalIgnoreCase)
+                .Select(g => g.First())
+                .OrderBy(f => string.Equals(
+                    Path.GetFullPath(f), fullPath,
+                    StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+                .ThenBy(f => f, StringComparer.Ordinal)
+                .Select(f => File.ReadAllText(f)
+                    .Replace("\r\n", "\n")));
+        }
         private const string EmployeeName = "موظف تجريبي";
         private const string CustodyAccount = "عهدة موظف تجريبي";
         private const string ClientName = "عميل تجريبي";
@@ -247,8 +299,8 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Contains("<ComboBoxItem Content=\"بنك\"/>", incomeCombo);
             Assert.Contains("<ComboBoxItem Content=\"عهدة\"/>", incomeCombo);
 
-            string code = File.ReadAllText(
-                Path.Combine(root, "AccountsContent.xaml.cs")).Replace("\r\n", "\n");
+            string code = ReadPartialAware(
+                root, "AccountsContent.xaml.cs");
             // اختيار العهدة واردًا يظهر قائمة الموظف كالمصروف
             Assert.Contains(
                 "UpdateEmployeeVisibilityForPaymentMethod(\n                IncomePaymentMethodComboBox)",
@@ -274,8 +326,8 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void AccountsForm_EditDeleteDuplicateReceipt_WorkWithCustody()
         {
-            string code = File.ReadAllText(Path.Combine(
-                RepoRoot(), "AccountsContent.xaml.cs"));
+            string code = ReadPartialAware(
+                RepoRoot(), "AccountsContent.xaml.cs");
 
             string edit = ExtractMethod(code, "EditTransaction_Click");
             Assert.Contains("ClientCustodyPaymentLogic.ApplyMirror(", edit);
@@ -327,8 +379,8 @@ namespace SimpleAccountingAppNew.Tests
         public void ManageSubpages_NoHomeExitSidebar_BackToSettingsStays(
             string page)
         {
-            string code = File.ReadAllText(
-                Path.Combine(RepoRoot(), page + ".xaml.cs"));
+            string code = ReadPartialAware(
+                RepoRoot(), page + ".xaml.cs");
             string xaml = File.ReadAllText(
                 Path.Combine(RepoRoot(), page + ".xaml"));
             Assert.DoesNotContain("HomeButton_Click", code);
@@ -347,8 +399,8 @@ namespace SimpleAccountingAppNew.Tests
         public void SettingsAndSubpages_HomeUsesShellRoute(
             string file)
         {
-            string code = File.ReadAllText(
-                Path.Combine(RepoRoot(), file));
+            string code = ReadPartialAware(
+                RepoRoot(), file);
             string home = ExtractMethod(code, "HomeButton_Click");
             Assert.Contains("ShellRoutes.Home", home);
             // لا بحث عن رئيسية كلاسيكية ولا زر صامت عند غيابها
@@ -383,8 +435,8 @@ namespace SimpleAccountingAppNew.Tests
             // Shell (IUnsavedChangesSource) هو الحارس. أما رجوع
             // المهندسين/تكاليف التراخيص فله حارس تجاهل لأن
             // اتساخهما كان يضيع صامتًا عند تبديل الإطار.
-            string settingsHome = ExtractMethod(File.ReadAllText(
-                Path.Combine(root, "SettingsPage.xaml.cs")),
+            string settingsHome = ExtractMethod(ReadPartialAware(
+                root, "SettingsPage.xaml.cs"),
                 "HomeButton_Click");
             Assert.DoesNotContain("غير محفوظة", settingsHome);
             Assert.DoesNotContain("ConfirmDiscard", settingsHome);
@@ -404,8 +456,8 @@ namespace SimpleAccountingAppNew.Tests
             // رجوع فرعية داخل إطار الإعدادات يغلق الفرعية نفسها
             // (لا تنقل Shell إلى وجهة الإعدادات الحالية صامتًا)،
             // والفرعية المستقلة تطلب مسار الإعدادات.
-            string settings = File.ReadAllText(Path.Combine(
-                root, "SettingsPage.xaml.cs"));
+            string settings = ReadPartialAware(
+                root, "SettingsPage.xaml.cs");
             Assert.Contains("OnSubPageRouteRequested", settings);
             Assert.Contains("CloseSubPage();", settings);
             Assert.Contains("ShellRoutes.Settings", settings);

@@ -1,14 +1,8 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Threading;
-using System.Threading.Tasks;
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
 using SimpleAccountingAppNew.Services;
-using SimpleAccountingAppNew.Views.SiteManagement;
-using SimpleAccountingAppNew.Views.Workflow;
 
 namespace SimpleAccountingAppNew.Views
 {
@@ -64,7 +58,7 @@ namespace SimpleAccountingAppNew.Views
             }
             try
             {
-                using var db = new AppDbContext();
+                using var db = AppDbContextFactory.Default.CreateDbContext();
                 var result = await GlobalSearchService.SearchAsync(db, query);
                 if (_closed.IsCancellationRequested) return;
                 if (sequence != _searchSequence) return; // نتيجة قديمة — تجاهلها

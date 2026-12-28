@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:views="clr-namespace:SimpleAccountingAppNew.Views"
         FlowDirection="RightToLeft"
-        Background="#F5F5F5"
+        Background="{DynamicResource UiSurfaceAltBrush}"
         AutomationProperties.AutomationId="W2.DashboardPage">
 
     <views:ReportsAdminContentBase.Resources>
@@ -13,13 +13,14 @@
             </ResourceDictionary.MergedDictionaries>
 
             <Style x:Key="CardStyle" TargetType="Border">
-                <Setter Property="Background" Value="White"/>
+                <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/>
                 <Setter Property="CornerRadius" Value="10"/>
                 <Setter Property="Padding" Value="20"/>
                 <Setter Property="Margin" Value="10"/>
                 <Setter Property="Effect">
                     <Setter.Value>
-                        <DropShadowEffect Color="#000000" Direction="270" ShadowDepth="3" BlurRadius="10" Opacity="0.1"/>
+                        <!-- لون الظل مركزي: مفاتيح *BrushColor لا يبدّلها الثيم فتبقى داكنة في الوضعين كالظل الطبيعي -->
+                        <DropShadowEffect Color="{DynamicResource ShellNavyDeepBrushColor}" Direction="270" ShadowDepth="3" BlurRadius="10" Opacity="0.1"/>
                     </Setter.Value>
                 </Setter>
             </Style>
@@ -27,13 +28,13 @@
             <Style x:Key="HeaderStyle" TargetType="TextBlock">
                 <Setter Property="FontSize" Value="18"/>
                 <Setter Property="FontWeight" Value="Bold"/>
-                <Setter Property="Foreground" Value="#2C3E50"/>
+                <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
                 <Setter Property="Margin" Value="0,0,0,15"/>
             </Style>
 
             <Style x:Key="ModernButtonStyle" TargetType="Button">
-                <Setter Property="Background" Value="#3498DB"/>
-                <Setter Property="Foreground" Value="White"/>
+                <Setter Property="Background" Value="{DynamicResource UiPrimaryBrush}"/>
+                <Setter Property="Foreground" Value="{DynamicResource UiOnColorBrush}"/>
                 <Setter Property="BorderThickness" Value="0"/>
                 <Setter Property="Padding" Value="15,8"/>
                 <Setter Property="FontWeight" Value="SemiBold"/>
@@ -49,7 +50,7 @@
                 </Setter>
                 <Style.Triggers>
                     <Trigger Property="IsMouseOver" Value="True">
-                        <Setter Property="Background" Value="#2980B9"/>
+                        <Setter Property="Background" Value="{DynamicResource UiPrimaryBrush}"/>
                     </Trigger>
                 </Style.Triggers>
             </Style>
@@ -63,7 +64,7 @@
             </Style>
             <Style x:Key="CardTitleStyle" TargetType="TextBlock">
                 <Setter Property="FontSize" Value="15"/>
-                <Setter Property="Foreground" Value="#5D6D7E"/>
+                <Setter Property="Foreground" Value="{DynamicResource UiTextSecondaryBrush}"/>
                 <Setter Property="HorizontalAlignment" Value="Center"/>
             </Style>
             <Style x:Key="CardValueStyle" TargetType="TextBlock">
@@ -74,7 +75,7 @@
             </Style>
             <Style x:Key="CardDetailStyle" TargetType="TextBlock">
                 <Setter Property="FontSize" Value="12"/>
-                <Setter Property="Foreground" Value="#5D6D7E"/>
+                <Setter Property="Foreground" Value="{DynamicResource UiTextSecondaryBrush}"/>
                 <Setter Property="HorizontalAlignment" Value="Center"/>
                 <Setter Property="Margin" Value="0,6,0,0"/>
                 <Setter Property="TextWrapping" Value="Wrap"/>
@@ -98,7 +99,7 @@
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <Border Grid.Row="0" Background="#2C3E50" CornerRadius="10" Padding="20" Margin="0,0,0,20">
+                <Border Grid.Row="0" Background="{DynamicResource UiHeaderBrush}" CornerRadius="10" Padding="20" Margin="0,0,0,20">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto"/>
@@ -118,9 +119,9 @@
                         <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center">
                             <TextBlock Text="☀️" FontSize="24" VerticalAlignment="Center" Margin="0,0,15,0"/>
                             <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="لوحة صباح المكتب" FontSize="24" FontWeight="Bold" Foreground="White"/>
+                                <TextBlock Text="لوحة صباح المكتب" FontSize="24" FontWeight="Bold" Foreground="{DynamicResource UiOnColorBrush}"/>
                                 <TextBlock x:Name="BoardDateText" Text="حالة المكتب اليوم — أرصدة قائمة لحظة الفتح"
-                                           FontSize="12" Foreground="#BDC3C7" Margin="0,5,0,0"/>
+                                           FontSize="12" Foreground="{DynamicResource ShellSidebarMutedBrush}" Margin="0,5,0,0"/>
                             </StackPanel>
                         </StackPanel>
 
@@ -146,57 +147,57 @@
 
                 <!-- [بند 14] بطاقات الحالة: نقر ينقل للشاشة المختصة -->
                 <UniformGrid Grid.Row="2" Columns="3" Rows="2" Margin="0,0,0,10">
-                    <Button Style="{StaticResource MorningCardButtonStyle}" Background="#EBF5FF" BorderBrush="#AED6F1"
+                    <Button Style="{StaticResource MorningCardButtonStyle}" Background="{DynamicResource UiInfoSoftBrush}" BorderBrush="{DynamicResource UiPrimaryBrush}"
                             Click="TreasuryCard_Click"
                             ToolTip="رصيد الخزينة الرسمي (كاش + بنك + محفظة + عهد) — انقر لفتح الخزينة">
                         <StackPanel>
                             <TextBlock Text="🏦 رصيد الخزينة الرسمي" Style="{StaticResource CardTitleStyle}"/>
-                            <TextBlock x:Name="TreasuryTotalText" Text="—" Foreground="#1A5276" Style="{StaticResource CardValueStyle}"/>
+                            <TextBlock x:Name="TreasuryTotalText" Text="—" Foreground="{DynamicResource UiPrimaryTextBrush}" Style="{StaticResource CardValueStyle}"/>
                             <TextBlock x:Name="TreasuryDetailText" Style="{StaticResource CardDetailStyle}"/>
                         </StackPanel>
                     </Button>
-                    <Button Style="{StaticResource MorningCardButtonStyle}" Background="#FEF9E7" BorderBrush="#F9E79F"
+                    <Button Style="{StaticResource MorningCardButtonStyle}" Background="{DynamicResource UiWarningSoftBrush}" BorderBrush="{DynamicResource UiWarningBrush}"
                             Click="ClientsCard_Click"
                             ToolTip="مجموع أرصدة العملاء السالبة بتعريف ملخص الأرصدة — انقر لفتح ملخص أرصدة العملاء">
                         <StackPanel>
                             <TextBlock Text="🧾 مستحقات العملاء" Style="{StaticResource CardTitleStyle}"/>
-                            <TextBlock x:Name="ClientsTotalText" Text="—" Foreground="#7D6608" Style="{StaticResource CardValueStyle}"/>
+                            <TextBlock x:Name="ClientsTotalText" Text="—" Foreground="{DynamicResource UiWarningTextBrush}" Style="{StaticResource CardValueStyle}"/>
                             <TextBlock x:Name="ClientsDetailText" Style="{StaticResource CardDetailStyle}"/>
                         </StackPanel>
                     </Button>
-                    <Button Style="{StaticResource MorningCardButtonStyle}" Background="#FDEDEC" BorderBrush="#F5B7B1"
+                    <Button Style="{StaticResource MorningCardButtonStyle}" Background="{DynamicResource UiDangerSoftBrush}" BorderBrush="{DynamicResource UiDangerBrush}"
                             Click="SuppliersCard_Click"
                             ToolTip="موجب رصيد كل مورد (فواتير المكتب ناقص دفعاته) — انقر لفتح كشف حساب الموردين">
                         <StackPanel>
                             <TextBlock Text="🏢 مستحق الموردين" Style="{StaticResource CardTitleStyle}"/>
-                            <TextBlock x:Name="SuppliersTotalText" Text="—" Foreground="#922B21" Style="{StaticResource CardValueStyle}"/>
+                            <TextBlock x:Name="SuppliersTotalText" Text="—" Foreground="{DynamicResource UiDangerTextBrush}" Style="{StaticResource CardValueStyle}"/>
                             <TextBlock x:Name="SuppliersDetailText" Style="{StaticResource CardDetailStyle}"/>
                         </StackPanel>
                     </Button>
-                    <Button Style="{StaticResource MorningCardButtonStyle}" Background="#F4ECF7" BorderBrush="#D2B4DE"
+                    <Button Style="{StaticResource MorningCardButtonStyle}" Background="{DynamicResource UiPurpleSoftBrush}" BorderBrush="{DynamicResource UiPurpleBrush}"
                             Click="CustodyCard_Click"
                             ToolTip="عهد لدى الأفراد — داخلة في رصيد الخزينة الرسمي لا فوقه — انقر لفتح الخزينة">
                         <StackPanel>
                             <TextBlock Text="🤲 العهد المفتوحة" Style="{StaticResource CardTitleStyle}"/>
-                            <TextBlock x:Name="CustodyTotalText" Text="—" Foreground="#6C3483" Style="{StaticResource CardValueStyle}"/>
+                            <TextBlock x:Name="CustodyTotalText" Text="—" Foreground="{DynamicResource UiPurpleTextBrush}" Style="{StaticResource CardValueStyle}"/>
                             <TextBlock x:Name="CustodyDetailText" Style="{StaticResource CardDetailStyle}"/>
                         </StackPanel>
                     </Button>
-                    <Button Style="{StaticResource MorningCardButtonStyle}" Background="#FEF5E7" BorderBrush="#FAD7A0"
+                    <Button Style="{StaticResource MorningCardButtonStyle}" Background="{DynamicResource UiWarningSoftBrush}" BorderBrush="{DynamicResource UiWarningBrush}"
                             Click="LicensesCard_Click"
                             ToolTip="طلبات ترخيص واقفة بحدود التنبيهات الذكية — انقر لفتح سير العمل">
                         <StackPanel>
                             <TextBlock Text="📋 تراخيص متوقفة" Style="{StaticResource CardTitleStyle}"/>
-                            <TextBlock x:Name="LicensesTotalText" Text="—" Foreground="#935116" Style="{StaticResource CardValueStyle}"/>
+                            <TextBlock x:Name="LicensesTotalText" Text="—" Foreground="{DynamicResource UiWarningTextBrush}" Style="{StaticResource CardValueStyle}"/>
                             <TextBlock x:Name="LicensesDetailText" Style="{StaticResource CardDetailStyle}"/>
                         </StackPanel>
                     </Button>
-                    <Button Style="{StaticResource MorningCardButtonStyle}" Background="#EAFAF1" BorderBrush="#A9DFBF"
+                    <Button Style="{StaticResource MorningCardButtonStyle}" Background="{DynamicResource UiSuccessSoftBrush}" BorderBrush="{DynamicResource UiSuccessBrush}"
                             Click="ContractsCard_Click"
                             ToolTip="عقود انتهت حديثًا أو تنتهي خلال 30 يومًا — انقر لفتح العقود">
                         <StackPanel>
                             <TextBlock Text="📝 عقود تنتهي" Style="{StaticResource CardTitleStyle}"/>
-                            <TextBlock x:Name="ContractsTotalText" Text="—" Foreground="#1E8449" Style="{StaticResource CardValueStyle}"/>
+                            <TextBlock x:Name="ContractsTotalText" Text="—" Foreground="{DynamicResource UiSuccessTextBrush}" Style="{StaticResource CardValueStyle}"/>
                             <TextBlock x:Name="ContractsDetailText" Style="{StaticResource CardDetailStyle}"/>
                         </StackPanel>
                     </Button>
@@ -206,22 +207,22 @@
                     <StackPanel>
                         <TextBlock Text="⚠️ التنبيهات الحية — مستحقات وعقود وتراخيص" Style="{StaticResource HeaderStyle}"/>
                         <TextBlock x:Name="NoAlertsText" Text="لا توجد تنبيهات حاليًا: لا مستحقات، ولا عقود قربت تنتهي، ولا تراخيص واقفة."
-                                   FontSize="13" Foreground="#5D6D7E" Visibility="Collapsed"/>
+                                   FontSize="13" Foreground="{DynamicResource UiTextSecondaryBrush}" Visibility="Collapsed"/>
                         <ItemsControl x:Name="AlertsItemsControl">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Border Background="#FEF9E7" CornerRadius="5" Padding="12,8" Margin="0,0,0,6">
+                                    <Border Background="{DynamicResource UiWarningSoftBrush}" CornerRadius="5" Padding="12,8" Margin="0,0,0,6">
                                         <StackPanel>
-                                            <TextBlock FontSize="14" FontWeight="SemiBold" Foreground="#7D6608" TextWrapping="Wrap">
+                                            <TextBlock FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource UiWarningTextBrush}" TextWrapping="Wrap">
                                                 <Run Text="{Binding KindLabel, Mode=OneWay}"/>
                                                 <Run Text=" • "/>
                                                 <Run Text="{Binding PriorityLabel, Mode=OneWay}"/>
                                                 <Run Text=" — "/>
                                                 <Run Text="{Binding Title, Mode=OneWay}"/>
                                             </TextBlock>
-                                            <TextBlock Text="{Binding Detail}" FontSize="12" Foreground="#5D6D7E"
+                                            <TextBlock Text="{Binding Detail}" FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}"
                                                        Margin="0,3,0,0" TextWrapping="Wrap"/>
-                                            <TextBlock Text="{Binding DueText}" FontSize="12" Foreground="#5D6D7E"
+                                            <TextBlock Text="{Binding DueText}" FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}"
                                                        Margin="0,2,0,0"/>
                                             <Button Content="{Binding OpenLabel}"
                                                     HorizontalAlignment="Right" Margin="0,6,0,0"

@@ -1,4 +1,3 @@
-using System;
 using SimpleAccountingAppNew.Services;
 
 namespace tritriple.Services
@@ -19,6 +18,5 @@ namespace tritriple.Services
         public static void LogInfo(string source, string message) =>
             RotatingLogService.WriteInfo(source, message);
 
-        public static string GetLogFilePath() => RotatingLogService.DefaultFilePath;
     }
 }

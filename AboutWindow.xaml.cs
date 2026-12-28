@@ -1,8 +1,5 @@
-﻿using System;
-using SimpleAccountingAppNew.Services;
+﻿using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Views;
-using System.IO;
-using System.Text.Json;
 using System.Windows;
 
 namespace SimpleAccountingAppNew
@@ -21,6 +18,20 @@ namespace SimpleAccountingAppNew
             Version = AppVersion.Display;
             EmailTextBlock.Text = OfficeContact.ReportEmail(
                 SettingsManager.CurrentSettings?.CompanyEmail);
+            // المكان الفعلي المختار الذي تقرأ منه كل الصفحات،
+            // لا افتراضي مكتوب سلفًا قد لا يطابق اختيار المستخدم
+            try
+            {
+                DatabaseLocationTextBlock.Text = DataMigration.GetDatabasePath();
+            }
+            catch
+            {
+                DatabaseLocationTextBlock.Text =
+                    SettingsManager.CurrentSettings == null
+                        ? DataMigration.DefaultDatabasePath
+                        : DatabaseLocationService.EffectivePath(
+                            SettingsManager.CurrentSettings);
+            }
             CopyrightTextBlock.Text =
                 $"جميع الحقوق محفوظة © {DateTime.Now.Year} — مكتب تريبل إيه للاستشارات الهندسية";
         }

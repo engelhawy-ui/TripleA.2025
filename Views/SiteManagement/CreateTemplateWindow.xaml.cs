@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models.SiteManagement;
 using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Views.Ui;
 using SimpleAccountingAppNew.Services.SiteManagement;
 using System.Windows;
 
@@ -14,7 +15,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         public CreateTemplateWindow()
         {
             InitializeComponent();
-            _context = new AppDbContext();
+            _context = AppDbContextFactory.Default.CreateDbContext();
             _templateService = new SiteTemplateService(_context);
 
             Loaded += CreateTemplateWindow_Loaded;
@@ -55,13 +56,13 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             // التحقق من الحقول المطلوبة
             if (string.IsNullOrWhiteSpace(TemplateNameTextBox.Text))
             {
-                MessageBox.Show("يرجى إدخال اسم القالب", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppDialogs.Warning("يرجى إدخال اسم القالب", "تنبيه");
                 return;
             }
 
             if (ProjectTypeComboBox.SelectedItem == null)
             {
-                MessageBox.Show("يرجى اختيار نوع المشروع", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppDialogs.Warning("يرجى اختيار نوع المشروع", "تنبيه");
                 return;
             }
 
@@ -78,7 +79,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
                 await _templateService.CreateTemplateAsync(template);
 
-                MessageBox.Show("تم إنشاء القالب بنجاح — أضف مراحله الآن", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                AppDialogs.Success("تم إنشاء القالب بنجاح — أضف مراحله الآن", "نجاح");
                 new EditTemplateWindow(template.Id).ShowDialog();
                 DialogResult = true;
                 Close();

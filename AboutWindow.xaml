@@ -9,7 +9,7 @@
         Width="600"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
-        Background="#F5F5F5"
+        Background="{DynamicResource UiContentBackgroundBrush}"
         FlowDirection="RightToLeft"
         FontFamily="Segoe UI">
 </Window>

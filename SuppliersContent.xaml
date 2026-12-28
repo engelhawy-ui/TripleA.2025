@@ -8,14 +8,13 @@
         xmlns:converters="clr-namespace:SimpleAccountingAppNew.Converters"
         mc:Ignorable="d"
         FlowDirection="RightToLeft"
-        Background="{StaticResource PrimaryBackgroundColor}">
+        Background="{DynamicResource UiContentBackgroundBrush}">
     <UserControl.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="Styles/CommonStyles.xaml"/>
             </ResourceDictionary.MergedDictionaries>
             <local:EnumValuesExtension x:Key="SupplierTypes" EnumType="{x:Type local:SupplierType}"/>
-            <local:EnumDisplayNamesExtension x:Key="SupplierTypeNames" EnumType="{x:Type local:SupplierType}"/>
             <converters:EnumDisplayConverter x:Key="EnumDisplayConverter"/>
         </ResourceDictionary>
     </UserControl.Resources>
@@ -72,8 +71,8 @@
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
                     <StackPanel Grid.Row="0" Orientation="Vertical" Margin="0,0,0,12">
-                        <TextBlock Text="🔍 البحث الشامل" FontWeight="Bold" FontSize="14" Margin="0,0,0,5" Foreground="#212121"/>
-                        <TextBlock Text="بحث (الاسم - الهاتف - العنوان)" FontSize="11" Margin="0,0,0,5" Foreground="#595959"/>
+                        <TextBlock Text="🔍 البحث الشامل" FontWeight="Bold" FontSize="14" Margin="0,0,0,5" Foreground="{DynamicResource UiTextBrush}"/>
+                        <TextBlock Text="بحث (الاسم - الهاتف - العنوان)" FontSize="12" Margin="0,0,0,5" Foreground="{DynamicResource UiTextSecondaryBrush}"/>
                         <TextBox x:Name="SearchTextBox" Height="32" Margin="0,0,0,10" TextChanged="SearchTextBox_TextChanged" Style="{StaticResource TextBoxStyle}"/>
 
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
@@ -127,7 +126,7 @@
             <Border Grid.Column="1" Grid.Row="1" Style="{StaticResource BorderStyle}">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="10">
-                        <TextBlock Text="تفاصيل المورد/المقاول" FontWeight="Bold" FontSize="16" Margin="0,0,0,10" Foreground="{StaticResource DarkTextColor}"/>
+                        <TextBlock Text="تفاصيل المورد/المقاول" FontWeight="Bold" FontSize="16" Margin="0,0,0,10" Foreground="{DynamicResource DarkTextColor}"/>
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto"/>

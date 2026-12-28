@@ -1,8 +1,7 @@
-using System;
 using System.IO;
-using System.Text.Json;
 using System.Windows; // لـ MessageBox
 using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Views.Ui;
 
 namespace SimpleAccountingAppNew
 {
@@ -10,7 +9,6 @@ namespace SimpleAccountingAppNew
     {
         private static readonly string SettingsFolderPath = AppProfile.RoamingPath("SimpleAccountingAppNew");
         private static readonly string SettingsFilePath = Path.Combine(SettingsFolderPath, "appsettings.json");
-        private static readonly JsonSerializerOptions _jsonOptions = new() { WriteIndented = true };
 
         public static AppSettings CurrentSettings { get; private set; } = new(); // تهيئة مبدئية بقيم افتراضية
 
@@ -74,7 +72,7 @@ namespace SimpleAccountingAppNew
                 // أي نقل يجب أن يتم بقرار صريح من المستخدم.
                 if (!string.IsNullOrEmpty(CurrentSettings.DatabasePath) && !IsDatabasePathValid(CurrentSettings.DatabasePath))
                 {
-                    MessageBox.Show("مسار قاعدة البيانات المخزن غير معتاد وسيُستخدم كما هو دون نقله:\n" + CurrentSettings.DatabasePath,
+                    AppDialogs.Show("مسار قاعدة البيانات المخزن غير معتاد وسيُستخدم كما هو دون نقله:\n" + CurrentSettings.DatabasePath,
                         "مسار قاعدة بيانات مخصص", MessageBoxButton.OK, MessageBoxImage.Information);
                 }
             }
@@ -104,16 +102,7 @@ namespace SimpleAccountingAppNew
         /// اعتماد إعدادات كُتبت عبر الواجهة القديمة (Settings.SettingsManager)
         /// حتى تبقى CurrentSettings هي نفس ما على القرص دائمًا.
         /// </summary>
-        public static void ApplyExternalSettings(AppSettings settings)
-        {
-            CurrentSettings = settings;
-            _loadFailure = null;
-            EnsureDefaultPathsExist();
-            PushOfficeContact();
-            SettingsChanged?.Invoke(null, EventArgs.Empty);
-        }
-
-        // دفع واتساب/موقع المكتب لخدمة معلومات الشركة حتى تقرأهما
+         // دفع واتساب/موقع المكتب لخدمة معلومات الشركة حتى تقرأهما
         // مخرجات النواة دون لمس ملف الإعدادات عند كل تصدير/طباعة.
         private static void PushOfficeContact()
             => Services.CompanyInfoService.SetOfficeContact(
@@ -161,9 +150,25 @@ namespace SimpleAccountingAppNew
             {
                 // ⚠️ استخدام LocalAppData بدلاً من ApplicationData
                 // LocalAppData هو المسار الصحيح لأنه لا يتم مزامنته عبر الشبكة
-                string localAppDataPath = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-                string appSpecificFolderPath = Path.Combine(localAppDataPath, AppProfile.LocalRootName);
-                CurrentSettings.DatabasePath = Path.Combine(appSpecificFolderPath, "database.db");
+                CurrentSettings.DatabasePath = AppProfile.DefaultDatabasePath;
+            }
+
+            // عزل التجريبي قبل إنشاء أي مجلد: مسار داخل
+            // بيانات المكتب الحقيقي (ولو عبر رابط) يُرفض
+            // هنا، لا تُنشأ مجلداته ثم يرفضه حارس بدء
+            // التشغيل بعد الكتابة
+            if (AppProfile.IsTrial
+                && (DataMigration.IsRealOfficeDatabasePath(
+                        CurrentSettings.DatabasePath)
+                    || (!string.IsNullOrEmpty(
+                            CurrentSettings.ClientFilesSavePath)
+                        && DataMigration.IsRealOfficeDatabasePath(
+                            CurrentSettings.ClientFilesSavePath))))
+            {
+                throw new InvalidOperationException(
+                    "النسخة التجريبية معزولة ولا تستخدم قاعدة بيانات المكتب الحقيقية أو مجلداتها:\n"
+                    + CurrentSettings.DatabasePath
+                    + "\nلم يُنشأ أي مجلد. اختر للتجربة مكانًا جديدًا خارج مجلد بيانات المكتب، أو شغّل النسخة الحقيقية.");
             }
 
             // تأكد من وجود مجلد قاعدة البيانات
@@ -184,7 +189,7 @@ namespace SimpleAccountingAppNew
         {
             if (!TrySaveSettings(out string? error))
             {
-                MessageBox.Show(
+                AppDialogs.Show(
                     "حدث خطأ أثناء حفظ الإعدادات: " + error,
                     "خطأ في حفظ الإعدادات", MessageBoxButton.OK, MessageBoxImage.Error);
             }
@@ -254,13 +259,16 @@ namespace SimpleAccountingAppNew
         //   إعادة التشغيل جزء صريح من إتمام التغيير لا تلميح.
         public static bool ChangeDatabasePath(string newPath)
         {
+            // تغيير المكان من الإعدادات يسري على كل النسخ حتى
+            // البرتابل/التجريبية، وينعكس على البرنامج كله لأنه
+            // يغيّر مصدر المسار الواحد الذي تقرأ منه كل الصفحات.
             string? previousStoredPath = CurrentSettings.DatabasePath;
             bool previousAllowCustom = CurrentSettings.AllowCustomDatabasePath;
             try
             {
                 if (string.IsNullOrWhiteSpace(newPath) || !IsDatabasePathValid(newPath.Trim()))
                 {
-                    MessageBox.Show(
+                    AppDialogs.Show(
                         "مسار قاعدة البيانات الجديد غير صالح: يجب أن يكون مسارًا محليًا مطلقًا ينتهي بـ .db، لا مسار شبكة.",
                         "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                     return false;
@@ -284,7 +292,7 @@ namespace SimpleAccountingAppNew
                     {
                         CurrentSettings.DatabasePath = previousStoredPath;
                         CurrentSettings.AllowCustomDatabasePath = previousAllowCustom;
-                        MessageBox.Show(
+                        AppDialogs.Show(
                             "تعذر حفظ مسار قاعدة البيانات في الإعدادات: " + sameError,
                             "تغيير مسار قاعدة البيانات", MessageBoxButton.OK, MessageBoxImage.Error);
                         return false;
@@ -294,9 +302,21 @@ namespace SimpleAccountingAppNew
 
                 if (!File.Exists(oldPath))
                 {
-                    MessageBox.Show(
+                    AppDialogs.Show(
                         "قاعدة البيانات الحالية غير موجودة في مسارها الحي:\n" + oldPath +
                         "\nلن يُغيَّر المسار ولن تُنشأ قاعدة فارغة في الموقع الجديد.",
+                        "تغيير مسار قاعدة البيانات", MessageBoxButton.OK, MessageBoxImage.Error);
+                    return false;
+                }
+
+                // لا نقل إلى داخل مجلد تثبيت البرنامج (نفس قاعدة
+                // اختيار أول تشغيل): التحديث قد يستبدل ملفاته.
+                // البقاء على المسار الحي نفسه عولج أعلاه ولا يُمنع.
+                string? newFolder = Path.GetDirectoryName(newPath);
+                if (!Services.DatabaseLocationService.TryResolveFolderChoice(
+                        newFolder, out _, out string folderError))
+                {
+                    AppDialogs.Show(folderError,
                         "تغيير مسار قاعدة البيانات", MessageBoxButton.OK, MessageBoxImage.Error);
                     return false;
                 }
@@ -304,7 +324,7 @@ namespace SimpleAccountingAppNew
                 string? targetSafetyPath = null;
                 if (File.Exists(newPath))
                 {
-                    var overwrite = MessageBox.Show(
+                    var overwrite = AppDialogs.Show(
                         "توجد قاعدة بيانات أصلًا في الموقع الجديد:\n" + newPath +
                         "\n\nهل تريد استبدالها بنسخة من القاعدة الحالية؟ " +
                         "ستُحفظ نسخة أمان من قاعدة الهدف بجانبها قبل الاستبدال.",
@@ -314,7 +334,7 @@ namespace SimpleAccountingAppNew
                 }
                 else
                 {
-                    var copy = MessageBox.Show(
+                    var copy = AppDialogs.Show(
                         "هل تريد نسخ البيانات من قاعدة البيانات الحالية إلى الموقع الجديد؟\n" +
                         "اختيار «لا» يلغي تغيير المسار حتى لا يبدأ البرنامج بقاعدة فارغة هناك.",
                         "نسخ البيانات", MessageBoxButton.YesNo, MessageBoxImage.Question);
@@ -350,7 +370,7 @@ namespace SimpleAccountingAppNew
                     // ملفًا عاديًا لا قاعدة حية معتمدة
                     CurrentSettings.DatabasePath = previousStoredPath;
                     CurrentSettings.AllowCustomDatabasePath = previousAllowCustom;
-                    MessageBox.Show(
+                    AppDialogs.Show(
                         "نُسخت القاعدة إلى الموقع الجديد لكن تعذر اعتماد المسار في الإعدادات: " +
                         (saveError ?? "إعادة قراءة الإعدادات لم تطابق المسار الجديد") +
                         "\nلم يتغير المسار الحي؛ أصلح سبب الحفظ ثم أعد المحاولة.",
@@ -362,7 +382,7 @@ namespace SimpleAccountingAppNew
                 Services.DbContextManager.DisposeSharedContext();
                 Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
 
-                MessageBox.Show(
+                AppDialogs.Show(
                     "تم تغيير مسار قاعدة البيانات إلى:\n" + newPath +
                     (targetSafetyPath != null
                         ? "\nنسخة أمان قاعدة الهدف السابقة:\n" + targetSafetyPath
@@ -376,7 +396,7 @@ namespace SimpleAccountingAppNew
             {
                 CurrentSettings.DatabasePath = previousStoredPath;
                 CurrentSettings.AllowCustomDatabasePath = previousAllowCustom;
-                MessageBox.Show($"حدث خطأ أثناء تغيير مسار قاعدة البيانات: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                AppDialogs.Show($"حدث خطأ أثناء تغيير مسار قاعدة البيانات: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                 return false;
             }
         }
@@ -425,7 +445,7 @@ namespace SimpleAccountingAppNew
                     // المسارات التي تبدأ بـ \\ هي مسارات شبكة - خطير جداً
                     if (directory.StartsWith("\\\\"))
                     {
-                        MessageBox.Show("لا يمكن استخدام مسارات الشبكة لقاعدة البيانات.\nقاعدة البيانات يجب أن تكون على القرص المحلي فقط.",
+                        AppDialogs.Show("لا يمكن استخدام مسارات الشبكة لقاعدة البيانات.\nقاعدة البيانات يجب أن تكون على القرص المحلي فقط.",
                             "مسار غير مسموح", MessageBoxButton.OK, MessageBoxImage.Error);
                         return false;
                     }

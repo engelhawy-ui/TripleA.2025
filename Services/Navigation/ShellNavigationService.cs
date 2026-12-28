@@ -8,9 +8,6 @@
 // ترتيب الحراس مقصود: وجهة مجهولة، ثم صلاحية، ثم «أنت هنا»،
 // ثم حارس التغييرات غير المحفوظة، ثم التفعيل. فشل أي خطوة
 // يبقي الوجهة الحالية والتاريخ كما هما تمامًا.
-using System;
-using System.Collections.Generic;
-using System.Threading.Tasks;
 
 namespace SimpleAccountingAppNew.Services.Navigation
 {
@@ -89,9 +86,6 @@ namespace SimpleAccountingAppNew.Services.Navigation
                 routeKey,
                 parameters ?? NavigationParameters.Empty,
                 historyMove: 0);
-
-        public Task<NavigationResult> GoHomeAsync() =>
-            NavigateAsync(ShellRoutes.Home);
 
         public async Task<NavigationResult> GoBackAsync()
         {

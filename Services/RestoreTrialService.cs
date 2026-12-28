@@ -1,8 +1,5 @@
-using System;
-using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
-using System.Linq;
 using System.Security.Cryptography;
 using Microsoft.Data.Sqlite;
 
@@ -404,7 +401,7 @@ namespace SimpleAccountingAppNew.Services
                 stopwatch.Stop();
                 if (decryptedIsTemp && decryptedTemp != null)
                 {
-                    try { File.Delete(decryptedTemp); } catch { }
+                    try { File.Delete(decryptedTemp); } catch (Exception ex) { System.Diagnostics.Trace.WriteLine($"RestoreTrial temp cleanup: {ex.Message}"); }
                 }
                 try
                 {

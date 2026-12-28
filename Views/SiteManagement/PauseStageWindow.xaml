@@ -4,7 +4,7 @@
         Title="توقف المرحلة" Height="330" Width="520"
         WindowStartupLocation="CenterOwner"
         FlowDirection="RightToLeft"
-        Background="#F5F6FA">
+        Background="{DynamicResource UiContentBackgroundBrush}">
     <Grid Margin="20">
         <Grid.RowDefinitions>
             <RowDefinition Height="*"/>
@@ -12,21 +12,21 @@
         </Grid.RowDefinitions>
         <StackPanel Grid.Row="0">
             <TextBlock Text="سبب التوقف *" FontSize="14" FontWeight="Bold"
-                       Foreground="#2C3E50" Margin="0,0,0,5"/>
+                       Foreground="{DynamicResource UiTextBrush}" Margin="0,0,0,5"/>
             <TextBox x:Name="ReasonTextBox" Height="80" Padding="10" FontSize="14"
-                     TextWrapping="Wrap" AcceptsReturn="True" BorderBrush="#BDC3C7"/>
+                     TextWrapping="Wrap" AcceptsReturn="True" BorderBrush="{DynamicResource UiBorderStrongBrush}"/>
             <CheckBox x:Name="ShowReasonCheckBox"
                       Content="إظهار سبب التوقف للعميل في تقرير المتابعة"
-                      Margin="0,15,0,0" FontSize="14" Foreground="#2C3E50"
+                      Margin="0,15,0,0" FontSize="14" Foreground="{DynamicResource UiTextBrush}"
                       ToolTip="بلا علامة لا يظهر السبب للعميل؛ مدة التوقف وحالته تظهران في التقرير على أي حال. علّم فقط إن كان السبب صالحًا للإعلان بوصفه الكامل."/>
         </StackPanel>
         <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right"
                     Margin="0,20,0,0">
             <Button Content="إلغاء" Width="100" Height="40" Margin="10,0,10,0"
-                    Background="#5D6D7E" Foreground="White" FontSize="14"
+                    Background="{DynamicResource UiNeutralButtonBrush}" Foreground="{DynamicResource UiOnColorBrush}" FontSize="14"
                     FontWeight="Bold" Click="CancelButton_Click"/>
             <Button Content="تسجيل التوقف" Width="140" Height="40" Margin="10,0,0,0"
-                    Background="#E74C3C" Foreground="White" FontSize="14"
+                    Background="{DynamicResource UiDangerBrush}" Foreground="{DynamicResource UiOnColorBrush}" FontSize="14"
                     FontWeight="Bold" Click="SaveButton_Click"/>
         </StackPanel>
     </Grid>

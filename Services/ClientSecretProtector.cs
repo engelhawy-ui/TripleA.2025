@@ -1,6 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
@@ -196,6 +193,15 @@ namespace SimpleAccountingAppNew.Services
             return newKey;
         }
 
+        private static bool IsPostgres(AppDbContext context) =>
+            (context.Database.ProviderName ?? string.Empty)
+                .Contains("Npgsql", StringComparison.OrdinalIgnoreCase);
+
+        private static string MetaTableSql(AppDbContext context) =>
+            IsPostgres(context)
+                ? "triplea.\"" + MetaTable + "\""
+                : "\"" + MetaTable + "\"";
+
         private static string? ReadMeta(AppDbContext context, string key)
         {
             var connection = context.Database.GetDbConnection();
@@ -204,8 +210,10 @@ namespace SimpleAccountingAppNew.Services
             try
             {
                 using var check = connection.CreateCommand();
-                check.CommandText =
-                    "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=@name";
+                check.CommandText = IsPostgres(context)
+                    ? "SELECT COUNT(*) FROM information_schema.tables "
+                      + "WHERE table_schema='triplea' AND table_name=@name"
+                    : "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=@name";
                 var p = check.CreateParameter();
                 p.ParameterName = "@name";
                 p.Value = MetaTable;
@@ -213,7 +221,7 @@ namespace SimpleAccountingAppNew.Services
                 if (Convert.ToInt64(check.ExecuteScalar()) == 0) return null;
 
                 using var command = connection.CreateCommand();
-                command.CommandText = $"SELECT \"Value\" FROM \"{MetaTable}\" WHERE \"Key\" = @key";
+                command.CommandText = $"SELECT \"Value\" FROM {MetaTableSql(context)} WHERE \"Key\" = @key";
                 var kp = command.CreateParameter();
                 kp.ParameterName = "@key";
                 kp.Value = key;
@@ -233,14 +241,20 @@ namespace SimpleAccountingAppNew.Services
             if (openedHere) connection.Open();
             try
             {
-                using var create = connection.CreateCommand();
-                create.CommandText =
-                    $"CREATE TABLE IF NOT EXISTS \"{MetaTable}\" (\"Key\" TEXT PRIMARY KEY, \"Value\" TEXT)";
-                create.ExecuteNonQuery();
+                if (!IsPostgres(context))
+                {
+                    using var create = connection.CreateCommand();
+                    create.CommandText =
+                        $"CREATE TABLE IF NOT EXISTS \"{MetaTable}\" (\"Key\" TEXT PRIMARY KEY, \"Value\" TEXT)";
+                    create.ExecuteNonQuery();
+                }
+                // PostgreSQL: الجدول يُنشأ إداريًا مع ترقية المخطط
+                // على السيرفر المُدار؛ جهاز العميل لا يملك DDL.
 
                 using var insert = connection.CreateCommand();
-                insert.CommandText =
-                    $"INSERT OR IGNORE INTO \"{MetaTable}\" (\"Key\", \"Value\") VALUES (@key, @value)";
+                insert.CommandText = IsPostgres(context)
+                    ? $"INSERT INTO {MetaTableSql(context)} (\"Key\", \"Value\") VALUES (@key, @value) ON CONFLICT (\"Key\") DO NOTHING"
+                    : $"INSERT OR IGNORE INTO \"{MetaTable}\" (\"Key\", \"Value\") VALUES (@key, @value)";
                 var kp = insert.CreateParameter();
                 kp.ParameterName = "@key";
                 kp.Value = key;

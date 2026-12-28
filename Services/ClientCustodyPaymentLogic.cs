@@ -10,7 +10,6 @@
 // هنا قواعد الطريقة والحساب وبناء المرآة نقيةً بلا واجهة وبلا
 // قاعدة بيانات، حتى يستعملها الإضافة والتعديل والإيصال معًا
 // فلا تتباعد تسمية الحساب بين مسار وآخر.
-using System;
 using SimpleAccountingAppNew.Models;
 
 namespace SimpleAccountingAppNew.Services

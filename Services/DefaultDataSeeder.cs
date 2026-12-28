@@ -1,6 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
 
@@ -126,7 +123,7 @@ namespace SimpleAccountingAppNew.Services
             // المدن والبنود والأسعار: نفس SQL ترحيل v02.18.10
             // idempotent وغير الطاغي، فيكتمل زرع الجديد حتى لو
             // فاتته الترحيلات لسبب ما، وإعادة التشغيل لا تكرر.
-            db.Database.ExecuteSqlRaw(LicensePricingSeedService.SeedSql);
+            RawSqlGateway.Run(db, LicensePricingSeedService.SeedSql);
             return added;
         }
     }

@@ -7,28 +7,38 @@ namespace SimpleAccountingAppNew.Migrations
     /// <inheritdoc />
     public partial class UpdateUserPasswords : Migration
     {
+        // مُحيَّد أمنيًا (2026-12-26): كان هذا الترحيل يعيد تعيين
+        // كلمات مرور حسابات قائمة إلى قيم ثابتة معروفة (وبعض
+        // السلسلة كان يعيد تسمية المستخدم Id=1 أيضًا)، فيدمّر
+        // كلمة مرور غيّرها صاحبها أصلًا عند ترقية قاعدة لم تطبّق
+        // السلسلة بعد، ويترك حسابًا معروف كلمة المرور على قاعدة
+        // جديدة. لا عملية الآن في Up ولا Down (الرجوع لا يُحيي
+        // قيمًا معروفة قديمة).
+        //
+        // لماذا لا يكسر هذا قواعد مطبَّقة؟ EF Core يطابق سجل
+        // __EFMigrationsHistory بمعرّف الترحيل فقط (لا بصمة
+        // لمحتوى الجسم)، والمعرّف واسم الصنف وملف Designer
+        // والنموذج الهدف لم تتغير، فلا يُعاد تشغيله على قاعدة
+        // طبّقته، ولا يتغير مخطط أي قاعدة. أثره فقط: قاعدة لم
+        // تطبّقه بعد تحتفظ بأسماء مستخدميها وكلمات مرورهم كما
+        // هي عند الترقية.
+        //
+        // قاعدة جديدة تبدأ بلا مستخدمين (أُزيل زرع InitialCreate)
+        // ومديرها الأول يُنشأ من شاشة أول تشغيل بالاسم وكلمة
+        // المرور اللذين يختارهما صاحب البرنامج
+        // (FirstRunAdminService). قاعدة طبّقت السلسلة تاريخيًا
+        // وما زال فيها هاش افتراضي معروف يبطله DefaultAccountGuard
+        // عند بدء التشغيل (تعطيل/فرض تغيير ببصمة أحادية الاتجاه).
+        // انظر docs/SECURITY-DEFAULT-ACCOUNTS.md.
+
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            // fix6 (🔴-1): تحديث كلمات المرور إلى الهاشات الموثقة بصيغة v2
-            migrationBuilder.Sql(
-                "UPDATE Users SET PasswordHash = 'v2:600000:xuD04OsD5xLZr89CNAp4Uw==:3D8K+RLAODa4u669iY6YOd47vxhGX0AI+PXvQlhh4Vg=' WHERE Username = 'admin'");
-            migrationBuilder.Sql(
-                "UPDATE Users SET PasswordHash = 'v2:600000:PSXfGm5bJtbCO0sbAAZm6g==:btIWwdXgAzZnooU3bJp67/Y+9Xk5vpGoqYpdeTzFHA0=' WHERE Username = 'accountant'");
-            migrationBuilder.Sql(
-                "UPDATE Users SET PasswordHash = 'v2:600000:6LpI3RntUf1zgLU+92o9mA==:1UVSqjJtlzWJItGUqIUi3RlcOJXh+z7/zGNwk9+c9fE=' WHERE Username = 'viewer'");
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            // استعادة كلمات المرور القديمة
-            migrationBuilder.Sql(
-                "UPDATE Users SET PasswordHash = 'DzZJdzqzEh/VUTBsWiPw/zCllCRX8HXIaLNPUOhkyU2Y/gV+wHp1d93euzLzaVa7' WHERE Username = 'admin'");
-            migrationBuilder.Sql(
-                "UPDATE Users SET PasswordHash = 'AQAAAAEAACcQAAAAEPx6U/0+wUqWf8nJgV1Y1H+yB/x0p7zJ5jB1jL0jD7lJ0lT5jU8b5Q+lD1dY5jH1lA==' WHERE Username = 'accountant'");
-            migrationBuilder.Sql(
-                "UPDATE Users SET PasswordHash = 'AQAAAAEAACcQAAAAEPx6U/0+wUqWf8nJgV1Y1H+yB/x0p7zJ5jB1jL0jD7lJ0lT5jU8b5Q+lD1dY5jH1lA==' WHERE Username = 'viewer'");
         }
     }
 }

@@ -1,14 +1,8 @@
-using System;
-using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
-using System.Linq;
 using System.Text.RegularExpressions;
-using System.Threading;
-using System.Threading.Tasks;
 using System.Windows;
 using Microsoft.Win32;
-using SimpleAccountingAppNew.Services;
 
 namespace SimpleAccountingAppNew.Services.Export
 {
@@ -51,7 +45,7 @@ namespace SimpleAccountingAppNew.Services.Export
     /// مركزيًا هنا (إن لم يعبّئهما الباني)، فيظهران سطر تواصل واحدًا
     /// في كل مخرجات النواة عند وجود قيمة فقط.
     /// </summary>
-    public sealed class ExportService
+    public sealed class ExportService : IExportService
     {
         private readonly Dictionary<ExportFormat, IReportWriter> _writers = new();
         private readonly Action<string, Exception>? _logger;

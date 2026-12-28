@@ -1,9 +1,5 @@
-using System;
-using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
-using System.Linq;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -117,10 +113,7 @@ namespace SimpleAccountingAppNew.Services
                         AuditDirectoryEnvironmentVariable);
                 if (!string.IsNullOrWhiteSpace(overrideDir))
                     return overrideDir;
-                return Path.Combine(
-                    Environment.GetFolderPath(
-                        Environment.SpecialFolder.LocalApplicationData),
-                    AppProfile.LocalRootName, "Audit");
+                return AppProfile.LocalPath("Audit");
             }
         }
 
@@ -511,22 +504,27 @@ namespace SimpleAccountingAppNew.Services
         internal static string GenesisHash(string deviceId, string segmentId) =>
             $"GENESIS:{deviceId}:{segmentId}";
 
-        internal static string ComputeHash(DeviceAuditEntry entry)
-        {
-            var canonical = string.Join("\u001f",
+        private static string?[] HashFields(DeviceAuditEntry entry)
+            => new[]
+            {
                 entry.PrevHash, entry.Id,
                 entry.Timestamp.UtcDateTime.ToString("o", CultureInfo.InvariantCulture),
                 entry.DeviceId, entry.SegmentId,
                 entry.Sequence.ToString(CultureInfo.InvariantCulture),
                 entry.Category.ToString(), entry.EventType, entry.Summary,
-                entry.Username ?? string.Empty,
-                entry.UserRole ?? string.Empty,
-                entry.Outcome, entry.Reference ?? string.Empty,
-                entry.MachineName);
-            return Convert.ToHexString(
-                SHA256.HashData(Encoding.UTF8.GetBytes(canonical)))
-                .ToLowerInvariant();
-        }
+                entry.Username,
+                entry.UserRole,
+                entry.Outcome, entry.Reference,
+                entry.MachineName,
+            };
+
+        internal static string ComputeHash(DeviceAuditEntry entry) =>
+            AuditHashChain.Compute(
+                "TRIPLEA-DEVICE-AUDIT-V2", HashFields(entry));
+
+        internal static bool HashMatches(DeviceAuditEntry entry) =>
+            AuditHashChain.Matches(entry.Hash,
+                "TRIPLEA-DEVICE-AUDIT-V2", HashFields(entry));
 
         private DeviceAuditEntry? ReadLastInSegment(string segmentId)
         {
@@ -591,8 +589,7 @@ namespace SimpleAccountingAppNew.Services
                         return (false, entries.Count,
                             $"انكسرت سلسلة مقطع سجل الجهاز عند التسلسل " +
                             $"{entry.Sequence} ({entry.TimestampText}).");
-                    if (!string.Equals(entry.Hash, ComputeHash(entry),
-                            StringComparison.Ordinal))
+                    if (!HashMatches(entry))
                         return (false, entries.Count,
                             $"بصمة سطر سجل الجهاز {entry.Sequence} " +
                             $"({entry.TimestampText}) لا تطابق محتواه — عُدّل بعد تسجيله.");

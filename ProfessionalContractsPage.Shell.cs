@@ -7,7 +7,6 @@
 // يحدّدان العقد عند التحميل. لا حارس تغييرات على الصفحة:
 // التحرير في حوارات License/SupervisionContractForm
 // بحارسها المسجل على نافذتها هي.
-using System;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.Navigation;
 

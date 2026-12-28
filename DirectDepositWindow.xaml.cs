@@ -1,30 +1,15 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
-using System;
-using System.Collections.Generic;
 using System.Collections.ObjectModel;
-using System.ComponentModel;
-using System.Linq;
-using System.Runtime.CompilerServices;
-using System.Threading.Tasks;
 using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Input;
+using SimpleAccountingAppNew.Views.Ui;
 
 namespace SimpleAccountingAppNew.Views
 {
-    public partial class DirectDepositWindow : Window, INotifyPropertyChanged
+    public partial class DirectDepositWindow : DirectMoneyWindowBase
     {
         private readonly AppDbContext _dbContext;
-        private bool _isSaving;
-
-        public event PropertyChangedEventHandler? PropertyChanged;
-
-        protected virtual void OnPropertyChanged([CallerMemberName] string? propertyName = null)
-        {
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
-        }
 
         // خصائص لربط حقول الإدخال في الواجهة الأمامية
         private decimal _depositAmount;
@@ -105,7 +90,7 @@ namespace SimpleAccountingAppNew.Views
         public DirectDepositWindow()
         {
             InitializeComponent();
-            _dbContext = new AppDbContext();
+            _dbContext = AppDbContextFactory.Default.CreateDbContext();
             this.DataContext = this;
 
             DepositDate = DateTime.Today; // تعيين التاريخ الافتراضي لليوم
@@ -136,64 +121,30 @@ namespace SimpleAccountingAppNew.Views
             SelectedTreasuryAccount = TreasuryAccounts.FirstOrDefault(); // تحديد قيمة افتراضية
         }
 
-        private async void SaveDepositButton_Click(object sender, RoutedEventArgs e)
-        {
-            // حارس الانشغال يُضبط قبل أي await (فحص الرصيد مثلًا)
-            // ويُصفَّر في finally، مع تعطيل زري الحفظ والإلغاء
-            // أثناء الحفظ فلا يُحفظ مرتين ولا تُغلق النافذة منتصفه
-            if (_isSaving) return;
-            _isSaving = true;
-            SaveDepositButton.IsEnabled = false;
-            CancelButton.IsEnabled = false;
-            try
-            {
-                await SaveDepositCoreAsync();
-            }
-            finally
-            {
-                _isSaving = false;
-                SaveDepositButton.IsEnabled = true;
-                CancelButton.IsEnabled = true;
-            }
-        }
+        private async void SaveDepositButton_Click(object sender, RoutedEventArgs e) =>
+            await RunSaveGuardedAsync(
+                SaveDepositButton, CancelButton, SaveDepositCoreAsync);
 
         private async Task SaveDepositCoreAsync()
         {
-            // مسح خانة مربوطة لا يصفّر القيمة في النموذج (المبلغ
-            // decimal والتاريخ DateTime غير قابلين للفراغ) فيبقى
-            // الرقم/التاريخ القديم: افحص نص الخانة وSelectedDate
-            // الفعليين قبل أي حفظ حتى لا تُحفظ قيمة سابقة صامتة
-            if (string.IsNullOrWhiteSpace(AmountTextBox.Text)
-                || Validation.GetHasError(AmountTextBox))
-            {
-                MessageBox.Show("خانة المبلغ فارغة أو غير صحيحة؛ أدخل المبلغ قبل الحفظ حتى لا يُحفظ بمبلغ سابق.", "خطأ في الإدخال", MessageBoxButton.OK, MessageBoxImage.Warning);
-                AmountTextBox.Focus();
-                return;
-            }
-            if (DepositDatePicker.SelectedDate == null
-                || Validation.GetHasError(DepositDatePicker))
-            {
-                MessageBox.Show("خانة تاريخ الإيداع فارغة أو غير صحيحة؛ أدخل التاريخ قبل الحفظ حتى لا يُحفظ بتاريخ سابق.", "خطأ في الإدخال", MessageBoxButton.OK, MessageBoxImage.Warning);
-                DepositDatePicker.Focus();
-                return;
-            }
-            if (DepositDate.Date > DateTime.Today &&
-                !SimpleAccountingAppNew.Services.SafeConfirm.Ask("التاريخ المختار في المستقبل. هل تريد المتابعة؟", "تأكيد التاريخ"))
+            if (!ValidateAmountAndDate(
+                    AmountTextBox, DepositDatePicker,
+                    "الإيداع", DepositDate))
                 return;
             // التحقق من صحة المدخلات
             if (DepositAmount <= 0)
             {
-                MessageBox.Show("الرجاء إدخال مبلغ صحيح أكبر من الصفر.", "خطأ في الإدخال", MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppDialogs.Show("الرجاء إدخال مبلغ صحيح أكبر من الصفر.", "خطأ في الإدخال", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
             if (string.IsNullOrWhiteSpace(SelectedDepositSource))
             {
-                MessageBox.Show("الرجاء تحديد مصدر الإيداع.", "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppDialogs.Show("الرجاء تحديد مصدر الإيداع.", "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
             if (string.IsNullOrWhiteSpace(SelectedTreasuryAccount))
             {
-                MessageBox.Show("الرجاء تحديد حساب الوجهة (حساب الخزينة).", "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppDialogs.Show("الرجاء تحديد حساب الوجهة (حساب الخزينة).", "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
@@ -219,7 +170,7 @@ namespace SimpleAccountingAppNew.Views
                 // إرسال إشعار بتحديث المعاملات لتحديث صفحة الخزينة الرئيسية
                 SharedServices.TreasuryEvents.RaiseTransactionUpdated();
 
-                MessageBox.Show("تم حفظ الإيداع بنجاح.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                AppDialogs.Show("تم حفظ الإيداع بنجاح.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
                 this.Close(); // إغلاق النافذة بعد الحفظ الناجح
             }
             catch (Exception ex)
@@ -228,17 +179,5 @@ namespace SimpleAccountingAppNew.Views
             }
         }
 
-        private void CancelButton_Click(object sender, RoutedEventArgs e)
-        {
-            this.Close(); // إغلاق النافذة دون حفظ
-        }
-
-
-
-        // دالة للتحقق من أن الإدخال في مربع النص للمبلغ هو رقم فقط
-        private void AmountTextBox_PreviewTextInput(object sender, TextCompositionEventArgs e)
-        {
-            e.Handled = !e.Text.All(c => char.IsDigit(c) || (c == '.' && !((TextBox)sender).Text.Contains('.')));
-        }
     }
 }

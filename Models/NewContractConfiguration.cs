@@ -1,6 +1,5 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using SimpleAccountingAppNew.Models;
 
 namespace SimpleAccountingAppNew.Models
 {

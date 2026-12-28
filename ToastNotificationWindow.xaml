@@ -23,13 +23,14 @@
         </Storyboard>
     </Window.Resources>
 
-    <Border Background="#2C3E50"
+    <Border Background="{DynamicResource UiHeaderBrush}"
             CornerRadius="10"
             Padding="20"
-            BorderBrush="#3498DB"
+            BorderBrush="{DynamicResource UiPrimaryBrush}"
             BorderThickness="2">
         <Border.Effect>
-            <DropShadowEffect Color="#000000" Opacity="0.3" BlurRadius="20" ShadowDepth="0"/>
+            <!-- لون الظل مركزي: مفاتيح *BrushColor لا يبدّلها الثيم فتبقى داكنة في الوضعين كالظل الطبيعي -->
+            <DropShadowEffect Color="{DynamicResource ShellNavyDeepBrushColor}" Opacity="0.3" BlurRadius="20" ShadowDepth="0"/>
         </Border.Effect>
         
         <Grid>
@@ -52,12 +53,12 @@
                            Text="إشعار جديد" 
                            FontSize="16" 
                            FontWeight="Bold" 
-                           Foreground="White"
+                           Foreground="{DynamicResource UiOnColorBrush}"
                            TextWrapping="Wrap"/>
                 <TextBlock x:Name="MessageText"
                            Text="رسالة الإشعار"
                            FontSize="14"
-                           Foreground="#ECF0F1"
+                           Foreground="{DynamicResource ShellSidebarMutedBrush}"
                            TextWrapping="Wrap"
                            Margin="0,5,0,0"/>
                 <!-- زر إجراء اختياري (مثل «طباعة إيصال») يظهر فقط
@@ -71,8 +72,8 @@
                         Padding="14,5"
                         FontSize="14"
                         FontWeight="Bold"
-                        Background="#27AE60"
-                        Foreground="White"
+                        Background="{DynamicResource UiSuccessBrush}"
+                        Foreground="{DynamicResource UiOnColorBrush}"
                         BorderThickness="0"
                         Cursor="Hand"
                         Click="ActionButton_Click"/>
@@ -82,7 +83,7 @@
             <Button Grid.Column="2" 
                     Content="✕" 
                     Background="Transparent" 
-                    Foreground="White" 
+                    Foreground="{DynamicResource UiOnColorBrush}" 
                     BorderThickness="0"
                     FontSize="18"
                     Padding="5"

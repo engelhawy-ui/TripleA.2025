@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models.Quantity;
+using SimpleAccountingAppNew.Services.Navigation;
+using SimpleAccountingAppNew.Services.Plan4.Modules;
 
 namespace SimpleAccountingAppNew.Services.Quantity
 {
@@ -20,6 +22,12 @@ namespace SimpleAccountingAppNew.Services.Quantity
         /// </summary>
         public QuantityTakeoff CreateTakeoff(QuantityTakeoff takeoff)
         {
+            // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل الكتابة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Sites, "takeoff",
+                (takeoff.Id).ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                RecordAction.Create);
             _context.QuantityTakeoffs.Add(takeoff);
             _context.SaveChanges();
             return takeoff;
@@ -28,18 +36,17 @@ namespace SimpleAccountingAppNew.Services.Quantity
         /// <summary>
         /// تحديث حصر موجود
         /// </summary>
-        public QuantityTakeoff UpdateTakeoff(QuantityTakeoff takeoff)
-        {
-            _context.QuantityTakeoffs.Update(takeoff);
-            _context.SaveChanges();
-            return takeoff;
-        }
-
-        /// <summary>
+         /// <summary>
         /// حذف حصر
         /// </summary>
         public void DeleteTakeoff(int takeoffId)
         {
+            // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل الكتابة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Sites, "takeoff",
+                takeoffId.ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                RecordAction.Delete);
             var takeoff = _context.QuantityTakeoffs.Include(t => t.Walls)
                 .ThenInclude(w => w.Deductions)
                 .FirstOrDefault(t => t.Id == takeoffId);
@@ -56,6 +63,12 @@ namespace SimpleAccountingAppNew.Services.Quantity
         /// </summary>
         public QuantityTakeoff? GetTakeoff(int takeoffId)
         {
+            // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل القراءة الحساسة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Sites, "takeoff",
+                (takeoffId).ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                RecordAction.View, AppPermission.Create);
             return _context.QuantityTakeoffs
                 .Include(t => t.Walls)
                 .ThenInclude(w => w.Deductions)
@@ -65,19 +78,17 @@ namespace SimpleAccountingAppNew.Services.Quantity
         /// <summary>
         /// الحصول على جميع الحوائط لحصر معين
         /// </summary>
-        public List<Wall> GetWallsByTakeoff(int takeoffId)
-        {
-            return _context.Walls
-                .Include(w => w.Deductions)
-                .Where(w => w.QuantityTakeoffId == takeoffId)
-                .ToList();
-        }
-
-        /// <summary>
+         /// <summary>
         /// إضافة حائط لحصر
         /// </summary>
         public Wall AddWall(Wall wall)
         {
+            // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل الكتابة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Sites, "takeoff",
+                (wall.Id).ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                RecordAction.Create);
             _context.Walls.Add(wall);
             _context.SaveChanges();
             return wall;
@@ -86,33 +97,20 @@ namespace SimpleAccountingAppNew.Services.Quantity
         /// <summary>
         /// تحديث حائط
         /// </summary>
-        public Wall UpdateWall(Wall wall)
-        {
-            _context.Walls.Update(wall);
-            _context.SaveChanges();
-            return wall;
-        }
-
-        /// <summary>
+         /// <summary>
         /// حذف حائط
         /// </summary>
-        public void DeleteWall(int wallId)
-        {
-            var wall = _context.Walls.Include(w => w.Deductions)
-                .FirstOrDefault(w => w.Id == wallId);
-            
-            if (wall != null)
-            {
-                _context.Walls.Remove(wall);
-                _context.SaveChanges();
-            }
-        }
-
-        /// <summary>
+         /// <summary>
         /// إضافة خصم لحائط
         /// </summary>
         public WallDeduction AddDeduction(WallDeduction deduction)
         {
+            // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل الكتابة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Sites, "takeoff",
+                (deduction.Id).ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                RecordAction.Create);
             _context.WallDeductions.Add(deduction);
             _context.SaveChanges();
             return deduction;
@@ -121,52 +119,17 @@ namespace SimpleAccountingAppNew.Services.Quantity
         /// <summary>
         /// تحديث خصم
         /// </summary>
-        public WallDeduction UpdateDeduction(WallDeduction deduction)
-        {
-            _context.WallDeductions.Update(deduction);
-            _context.SaveChanges();
-            return deduction;
-        }
-
-        /// <summary>
+         /// <summary>
         /// حذف خصم
         /// </summary>
-        public void DeleteDeduction(int deductionId)
-        {
-            var deduction = _context.WallDeductions.FirstOrDefault(d => d.Id == deductionId);
-            if (deduction != null)
-            {
-                _context.WallDeductions.Remove(deduction);
-                _context.SaveChanges();
-            }
-        }
-
-        /// <summary>
+         /// <summary>
         /// الحصول على مواد الطوب
         /// </summary>
-        public List<BrickMaterial> GetBrickMaterials()
-        {
-            return _context.BrickMaterials.Where(b => b.IsActive).ToList();
-        }
-
-        /// <summary>
+         /// <summary>
         /// إضافة مادة طوب
         /// </summary>
-        public BrickMaterial AddBrickMaterial(BrickMaterial material)
-        {
-            _context.BrickMaterials.Add(material);
-            _context.SaveChanges();
-            return material;
-        }
-
-        /// <summary>
+         /// <summary>
         /// تحديث مادة طوب
         /// </summary>
-        public BrickMaterial UpdateBrickMaterial(BrickMaterial material)
-        {
-            _context.BrickMaterials.Update(material);
-            _context.SaveChanges();
-            return material;
-        }
-    }
+     }
 }

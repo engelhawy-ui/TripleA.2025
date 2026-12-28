@@ -6,7 +6,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
         FlowDirection="RightToLeft"
-        Background="#F8F9FA"
+        Background="{DynamicResource UiSurfaceBrush}"
         AutomationProperties.AutomationId="W6.ExportAuditWindow">
 
     <views:ReportsAdminContentBase.Resources>
@@ -26,7 +26,7 @@
         </Grid.RowDefinitions>
 
         <!-- Header -->
-        <Border Grid.Row="0" Background="#2C3E50" Padding="20,15" CornerRadius="8" Margin="0,0,0,16">
+        <Border Grid.Row="0" Background="{DynamicResource UiHeaderBrush}" Padding="20,15" CornerRadius="8" Margin="0,0,0,16">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
@@ -36,10 +36,10 @@
                 <TextBlock Text="🧾" FontSize="24" VerticalAlignment="Center" Margin="0,0,15,0"/>
                 <StackPanel>
                     <TextBlock Text="سجل تدقيق التصدير والطباعة والإيصالات"
-                               FontSize="20" FontWeight="Bold" Foreground="White"/>
+                               FontSize="20" FontWeight="Bold" Foreground="{DynamicResource UiOnColorBrush}"/>
                     <TextBlock x:Name="SubtitleText"
                                Text="كل عملية تصدير أو طباعة أو إيصال: الوقت والمستخدم والمستند والطرف والصيغة والوجهة والنتيجة — الأحدث أولًا"
-                               FontSize="12" Foreground="#BDC3C7" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                               FontSize="12" Foreground="{DynamicResource ShellSidebarMutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap"/>
                 </StackPanel>
                 </StackPanel>
                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,40,0">
@@ -50,44 +50,44 @@
         </Border>
 
         <!-- Filters -->
-        <Border Grid.Row="1" Background="White" BorderBrush="#E5E7EB" BorderThickness="1"
+        <Border Grid.Row="1" Background="{DynamicResource UiSurfaceBrush}" BorderBrush="{DynamicResource UiBorderBrush}" BorderThickness="1"
                 CornerRadius="8" Padding="14" Margin="0,0,0,14">
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <TextBlock Text="بحث:" FontSize="13" FontWeight="SemiBold"
-                           Foreground="#374151" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                           Foreground="{DynamicResource UiTextBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                 <TextBox x:Name="SearchBox" Width="260" Height="34" FontSize="13"
                          VerticalContentAlignment="Center" Padding="8,0"
                          ToolTip="مستخدم أو طرف أو مستند أو ملف أو مرجع"/>
                 <TextBlock Text="العملية:" FontSize="13" FontWeight="SemiBold"
-                           Foreground="#374151" VerticalAlignment="Center" Margin="18,0,8,0"/>
+                           Foreground="{DynamicResource UiTextBrush}" VerticalAlignment="Center" Margin="18,0,8,0"/>
                 <ComboBox x:Name="ActionCombo" Width="150" Height="34" FontSize="13"
                           VerticalContentAlignment="Center" Style="{StaticResource ComboBoxStyle}"/>
                 <TextBlock Text="النتيجة:" FontSize="13" FontWeight="SemiBold"
-                           Foreground="#374151" VerticalAlignment="Center" Margin="18,0,8,0"/>
+                           Foreground="{DynamicResource UiTextBrush}" VerticalAlignment="Center" Margin="18,0,8,0"/>
                 <ComboBox x:Name="OutcomeCombo" Width="130" Height="34" FontSize="13"
                           VerticalContentAlignment="Center" Style="{StaticResource ComboBoxStyle}"/>
                 <Button Content="تحديث" Width="100" Height="34" Margin="18,0,0,0"
-                        Background="#3498DB" Foreground="White" BorderThickness="0"
+                        Background="{DynamicResource UiPrimaryBrush}" Foreground="{DynamicResource UiOnColorBrush}" BorderThickness="0"
                         FontSize="13" FontWeight="SemiBold" Cursor="Hand"
                         AutomationProperties.AutomationId="ExportAudit.RefreshButton" Click="RefreshButton_Click"/>
                 <Button Content="تصدير السجل" Width="120" Height="34" Margin="10,0,0,0"
-                        Background="#27AE60" Foreground="White" BorderThickness="0"
+                        Background="{DynamicResource UiSuccessBrush}" Foreground="{DynamicResource UiOnColorBrush}" BorderThickness="0"
                         FontSize="13" FontWeight="SemiBold" Cursor="Hand"
                         AutomationProperties.AutomationId="ExportAudit.ExportButton" Click="ExportButton_Click"/>
                 <Button Content="التحقق من السلامة" Width="140" Height="34" Margin="10,0,0,0"
-                        Background="#566573" Foreground="White" BorderThickness="0"
+                        Background="{DynamicResource UiNeutralButtonBrush}" Foreground="{DynamicResource UiOnColorBrush}" BorderThickness="0"
                         FontSize="13" FontWeight="SemiBold" Cursor="Hand"
                         AutomationProperties.AutomationId="ExportAudit.VerifyButton" Click="VerifyButton_Click"/>
             </StackPanel>
         </Border>
 
         <!-- Log -->
-        <Border Grid.Row="2" Background="White" BorderBrush="#E5E7EB" BorderThickness="1" CornerRadius="8">
+        <Border Grid.Row="2" Background="{DynamicResource UiSurfaceBrush}" BorderBrush="{DynamicResource UiBorderBrush}" BorderThickness="1" CornerRadius="8">
             <DataGrid x:Name="AuditGrid" AutoGenerateColumns="False" IsReadOnly="True"
                       CanUserAddRows="False" CanUserDeleteRows="False"
                       HeadersVisibility="Column" GridLinesVisibility="Horizontal"
                       RowHeight="30" FontSize="12.5" BorderThickness="0"
-                      AlternatingRowBackground="#F2F4F7" Background="White">
+                      AlternatingRowBackground="{DynamicResource UiSurfaceBrush}" Background="{DynamicResource UiSurfaceBrush}">
                 <DataGrid.Columns>
                     <DataGridTextColumn Header="الوقت" Binding="{Binding TimestampText}" Width="150"/>
                     <DataGridTextColumn Header="المستخدم" Binding="{Binding UserText}" Width="150"/>
@@ -106,7 +106,7 @@
         </Border>
 
         <!-- Footer -->
-        <TextBlock x:Name="StatusText" Grid.Row="3" FontSize="12" Foreground="#6B7280"
+        <TextBlock x:Name="StatusText" Grid.Row="3" FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}"
                    Margin="0,12,0,0" TextWrapping="Wrap"/>
     </Grid>
 </views:ReportsAdminContentBase>

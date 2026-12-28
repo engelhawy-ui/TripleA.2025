@@ -1,12 +1,11 @@
-using System;
-using System.Collections.Generic;
 using System.IO;
-using System.Linq;
-using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Models.SiteManagement;
 using SimpleAccountingAppNew.Services.Export;
+using SimpleAccountingAppNew.Services.Navigation;
+using SimpleAccountingAppNew.Services.Plan4.Modules;
+using SimpleAccountingAppNew.Services.Plan4.Persistence;
 
 namespace SimpleAccountingAppNew.Services.SiteManagement
 {
@@ -158,11 +157,16 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             ValidateInput(input);
             await ValidateReferencesAsync(input);
 
-            int nextNumber = (await _context.ChangeOrders
+            int floor = (await _context.ChangeOrders
                     .Where(o => o.ProjectId == input.ProjectId)
                     .Select(o => (int?)o.Number)
                     .ToListAsync())
                 .DefaultIfEmpty(0).Max()!.Value + 1;
+            int nextNumber = checked((int)
+                await NumberSequenceAllocator.ReserveAsync(
+                    _context, 0,
+                    $"legacy:change-order:project:{input.ProjectId}",
+                    0, floor));
 
             var order = new ChangeOrder
             {
@@ -401,10 +405,15 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     "إعادة الإصدار برقم جديد من مقترح أو مرفوض فقط؛ " +
                     $"حالة هذا الأمر «{derived.State}».");
             var lines = await LinesAsync(source.Id);
-            int nextNumber = (await _context.ChangeOrders
+            int floor = (await _context.ChangeOrders
                     .Where(o => o.ProjectId == source.ProjectId)
                     .Select(o => (int?)o.Number).ToListAsync())
                 .DefaultIfEmpty(0).Max()!.Value + 1;
+            int nextNumber = checked((int)
+                await NumberSequenceAllocator.ReserveAsync(
+                    _context, 0,
+                    $"legacy:change-order:project:{source.ProjectId}",
+                    0, floor));
 
             var order = new ChangeOrder
             {
@@ -1519,6 +1528,12 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 && permission == AppPermission.ApproveChangeOrders)
                 throw new PermissionDeniedException(permission,
                     PermissionService.DeniedMessage(null, permission));
+            // خطة 4 مهمة 39: أمر التغيير سجل مديول المواقع
+            // بسياسة صلاحية السجل فوق صلاحية الفاعل القائمة.
+            RecordAccessGate.RequireForActor(
+                ShellRoutes.Sites, "change-order", "record",
+                permission, actor.UserKey, actor.Username,
+                actor.Role);
         }
 
         private static void ValidateInput(ChangeOrderInput input)

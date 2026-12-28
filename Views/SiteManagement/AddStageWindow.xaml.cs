@@ -1,10 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models.SiteManagement;
 using SimpleAccountingAppNew.Services.SiteManagement;
-using System;
-using System.Linq;
 using System.Windows;
 using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Views.Ui;
 
 namespace SimpleAccountingAppNew.Views.SiteManagement
 {
@@ -18,7 +17,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         public AddStageWindow(int projectId)
         {
             InitializeComponent();
-            _context = new AppDbContext();
+            _context = AppDbContextFactory.Default.CreateDbContext();
             _stageService = new SiteStageService(_context);
             _projectId = projectId;
 
@@ -50,7 +49,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 // التحقق من الحقول المطلوبة
                 if (string.IsNullOrWhiteSpace(StageNameTextBox.Text))
                 {
-                    MessageBox.Show("اسم المرحلة مطلوب", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    AppDialogs.Show("اسم المرحلة مطلوب", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
 
@@ -60,7 +59,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 {
                     if (!decimal.TryParse(FixedFeeShareTextBox.Text, out decimal shareOverride) || shareOverride < 0)
                     {
-                        MessageBox.Show("نصيب الأتعاب اليدوي يجب أن يكون رقمًا صحيحًا (أو اتركه فارغًا للتوزيع بالوزن)", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        AppDialogs.Show("نصيب الأتعاب اليدوي يجب أن يكون رقمًا صحيحًا (أو اتركه فارغًا للتوزيع بالوزن)", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
                         return;
                     }
                     fixedFeeShareOverride = shareOverride;
@@ -72,7 +71,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 {
                     if (!decimal.TryParse(EstimatedBudgetTextBox.Text, out decimal budget) || budget < 0)
                     {
-                        MessageBox.Show("الميزانية التقديرية يجب أن تكون رقمًا صحيحًا غير سالب (أو اتركها فارغة بلا ميزانية)", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        AppDialogs.Show("الميزانية التقديرية يجب أن تكون رقمًا صحيحًا غير سالب (أو اتركها فارغة بلا ميزانية)", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
                         return;
                     }
                     estimatedBudget = budget;
@@ -84,7 +83,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 {
                     if (!int.TryParse(SortOrderTextBox.Text, out int so) || so < 1)
                     {
-                        MessageBox.Show("ترتيب المرحلة يجب أن يكون رقمًا صحيحًا موجبًا (أو اتركه فارغًا ليُضاف في النهاية)", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        AppDialogs.Show("ترتيب المرحلة يجب أن يكون رقمًا صحيحًا موجبًا (أو اتركه فارغًا ليُضاف في النهاية)", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
                         return;
                     }
                     sortOrder = so;
@@ -94,7 +93,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 {
                     if (!int.TryParse(PlannedDurationTextBox.Text, out int d) || d < 1)
                     {
-                        MessageBox.Show("المدة المخططة يجب أن تكون عدد أيام موجبًا (أو اتركها فارغة)", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        AppDialogs.Show("المدة المخططة يجب أن تكون عدد أيام موجبًا (أو اتركها فارغة)", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
                         return;
                     }
                     duration = d;
@@ -104,7 +103,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                     || !decimal.TryParse(WeightTextBox.Text, out decimal weight)
                     || weight <= 0)
                 {
-                    MessageBox.Show("وزن المرحلة مطلوب ويجب أن يكون رقمًا موجبًا — اكتب الوزن صراحة", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    AppDialogs.Show("وزن المرحلة مطلوب ويجب أن يكون رقمًا موجبًا — اكتب الوزن صراحة", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
                 if (sortOrder == null)
@@ -136,25 +135,29 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                     LastUpdatedAt = DateTime.UtcNow
                 };
 
-                _context.SiteProjectStages.Add(stage);
-                await _context.SaveChangesAsync();
-
                 // مرحلة جديدة بنسبة 0% تخفّض نسبة إنجاز المشروع —
-                // تُعاد حسابها فورًا من المراحل النهائية فقط
-                // بالمنطق الموحد الوحيد (بندا 3 و5): إضافة مرحلة
-                // لمشروع مكتمل تخرجه من الإكمال وتمسح CompletedAt.
+                // تُعاد حسابها من المراحل النهائية فقط بالمنطق
+                // الموحد الوحيد (بندا 3 و5): إضافة مرحلة لمشروع
+                // مكتمل تخرجه من الإكمال وتمسح CompletedAt.
+                // المرحلة وإعادة الحساب في حفظ واحد ذري: حفظان
+                // كانا يتركان مرحلة محفوظة بنسبة مشروع قديمة لو
+                // فشل الثاني. المرحلة الجديدة تُضم لقائمة الحساب
+                // صراحة لأنها لم تُحفظ بعد فلا تظهر في الاستعلام.
                 var project = await _context.SiteProjects
                     .Include(p => p.Stages)
                     .FirstOrDefaultAsync(p => p.Id == _projectId);
+                _context.SiteProjectStages.Add(stage);
                 if (project != null)
                 {
                     SiteProjectService.ApplyLeafProgressAndStatus(
-                        project, project.Stages, DateTime.UtcNow);
+                        project,
+                        project.Stages.Concat(new[] { stage }).ToList(),
+                        DateTime.UtcNow);
                     project.UpdatedAt = DateTime.UtcNow;
-                    await _context.SaveChangesAsync();
                 }
+                await _context.SaveChangesAsync();
 
-                MessageBox.Show("تم إضافة المرحلة بنجاح", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                AppDialogs.Show("تم إضافة المرحلة بنجاح", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
                 DialogResult = true;
                 Close();
             }

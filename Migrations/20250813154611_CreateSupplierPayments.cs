@@ -14,6 +14,23 @@ namespace SimpleAccountingAppNew.Migrations
                 name: "FK_SupplierPayments_Clients_CustomerId",
                 table: "SupplierPayments");
 
+            // حفظ قبل الإسقاط: أسماء الموظف/العميل النصية تُنقل
+            // إلى الملاحظات بدل محوها من سجلات قائمة.
+            migrationBuilder.Sql(@"
+UPDATE Transactions
+SET Notes = TRIM(COALESCE(Notes, '') ||
+        ' [موظف مسجل قبل الترقية: ' || Employee || ']')
+WHERE Employee IS NOT NULL AND TRIM(Employee) <> '';
+UPDATE SupplierPayments
+SET Notes = TRIM(COALESCE(Notes, '') ||
+        CASE WHEN TRIM(COALESCE(CustomerName, '')) <> ''
+             THEN ' [عميل مسجل قبل الترقية: ' || CustomerName || ']' ELSE '' END ||
+        CASE WHEN TRIM(COALESCE(EmployeeName, '')) <> ''
+             THEN ' [موظف مسجل قبل الترقية: ' || EmployeeName || ']' ELSE '' END)
+WHERE TRIM(COALESCE(CustomerName, '')) <> ''
+   OR TRIM(COALESCE(EmployeeName, '')) <> '';
+");
+
             migrationBuilder.DropColumn(
                 name: "Employee",
                 table: "Transactions");

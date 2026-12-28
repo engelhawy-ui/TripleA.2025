@@ -11,8 +11,6 @@
 // لحظة التنقل، والتطبيق على الوجهة قبل Show، مع شبكة أمان عند Loaded
 // للمسارات التي لم تمر بالمساعد، وحفظ في الإعدادات الموحدة عند
 // التنقل/الإغلاق فقط (لا عند كل Resize).
-using System;
-using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using System.Windows;
 

@@ -7,7 +7,7 @@
         xmlns:views="clr-namespace:SimpleAccountingAppNew.Views"
         mc:Ignorable="d"
         FlowDirection="RightToLeft"
-        Background="#F5F5F5">
+        Background="{DynamicResource UiContentBackgroundBrush}">
 
     <UserControl.Resources>
         <ResourceDictionary>
@@ -16,8 +16,8 @@
             </ResourceDictionary.MergedDictionaries>
             <!-- Modern Button Style -->
         <Style x:Key="ActionButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="#3B82F6"/>
-            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Background" Value="{DynamicResource UiPrimaryBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiOnColorBrush}"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Padding" Value="14,6"/>
         <Setter Property="MinHeight" Value="34"/>
@@ -35,7 +35,7 @@
             </Setter>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#2563EB"/>
+                    <Setter Property="Background" Value="{DynamicResource UiPrimaryBrush}"/>
                 </Trigger>
             </Style.Triggers>
         </Style>
@@ -48,17 +48,17 @@
 
         <!-- DataGrid Style -->
         <Style x:Key="ModernDataGridStyle" TargetType="DataGrid">
-            <Setter Property="Background" Value="White"/>
-            <Setter Property="BorderBrush" Value="#E5E7EB"/>
+            <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiBorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="GridLinesVisibility" Value="Horizontal"/>
-            <Setter Property="HorizontalGridLinesBrush" Value="#E5E7EB"/>
+            <Setter Property="HorizontalGridLinesBrush" Value="{DynamicResource UiBorderBrush}"/>
             <Setter Property="HeadersVisibility" Value="Column"/>
             <Setter Property="AutoGenerateColumns" Value="False"/>
             <Setter Property="IsReadOnly" Value="True"/>
             <Setter Property="SelectionMode" Value="Single"/>
-            <Setter Property="AlternatingRowBackground" Value="#F9FAFB"/>
-            <Setter Property="RowBackground" Value="White"/>
+            <Setter Property="AlternatingRowBackground" Value="{DynamicResource UiSurfaceBrush}"/>
+            <Setter Property="RowBackground" Value="{DynamicResource UiSurfaceBrush}"/>
             <Setter Property="FontSize" Value="13"/>
         </Style>
         </ResourceDictionary>
@@ -82,14 +82,14 @@
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="1" Text="ملخص أرصدة العملاء" FontSize="20" FontWeight="Bold" Foreground="#2C3E50" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="1" Text="ملخص أرصدة العملاء" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Grid>
 
             <!-- فلتر البحث -->
             <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,12">
-                <Label Content="بحث (الاسم / الكود / القطعة / الحي / المجاورة):" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="#374151"/>
+                <Label Content="بحث (الاسم / الكود / القطعة / الحي / المجاورة):" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{DynamicResource UiTextBrush}"/>
                 <TextBox x:Name="SearchTextBox" Width="240" Height="34" VerticalContentAlignment="Center" TextChanged="SearchTextBox_TextChanged" Padding="8,0" Margin="8,0,0,0"/>
-                <TextBlock x:Name="DisplayedCountText" VerticalAlignment="Center" Margin="15,0,0,0" Foreground="#6B7280" FontSize="12"/>
+                <TextBlock x:Name="DisplayedCountText" VerticalAlignment="Center" Margin="15,0,0,0" Foreground="{DynamicResource UiTextSecondaryBrush}" FontSize="12"/>
             </StackPanel>
 
             <!-- DataGrid للعملاء -->
@@ -111,23 +111,23 @@
             </DataGrid>
 
             <!-- الإجماليات -->
-            <Border Grid.Row="3" Background="White" CornerRadius="6" Padding="12" Margin="0,0,0,15" BorderBrush="#E5E7EB" BorderThickness="1">
+            <Border Grid.Row="3" Background="{DynamicResource UiSurfaceBrush}" CornerRadius="6" Padding="12" Margin="0,0,0,15" BorderBrush="{DynamicResource UiBorderBrush}" BorderThickness="1">
                 <WrapPanel HorizontalAlignment="Left">
-                    <Label Content="إجمالي الوارد:" FontWeight="Bold" Foreground="#059669"/>
-                    <TextBlock x:Name="TotalIncomeText" Text="0.00" FontWeight="Bold" VerticalAlignment="Center" Margin="2,0,15,0" Foreground="#059669"/>
+                    <Label Content="إجمالي الوارد:" FontWeight="Bold" Foreground="{DynamicResource UiSuccessTextBrush}"/>
+                    <TextBlock x:Name="TotalIncomeText" Text="0.00" FontWeight="Bold" VerticalAlignment="Center" Margin="2,0,15,0" Foreground="{DynamicResource UiSuccessTextBrush}"/>
 
-                    <Label Content="إجمالي المنصرف:" FontWeight="Bold" Foreground="#DC2626"/>
-                    <TextBlock x:Name="TotalExpenseText" Text="0.00" FontWeight="Bold" VerticalAlignment="Center" Margin="2,0,15,0" Foreground="#DC2626"/>
+                    <Label Content="إجمالي المنصرف:" FontWeight="Bold" Foreground="{DynamicResource UiDangerTextBrush}"/>
+                    <TextBlock x:Name="TotalExpenseText" Text="0.00" FontWeight="Bold" VerticalAlignment="Center" Margin="2,0,15,0" Foreground="{DynamicResource UiDangerTextBrush}"/>
 
-                    <Label Content="الرصيد الكلي:" FontWeight="Bold" Foreground="#2563EB"/>
-                    <TextBlock x:Name="TotalBalanceText" Text="0.00" FontWeight="Bold" VerticalAlignment="Center" Margin="2,0,0,0" Foreground="#2563EB"/>
+                    <Label Content="الرصيد الكلي:" FontWeight="Bold" Foreground="{DynamicResource UiPrimaryTextBrush}"/>
+                    <TextBlock x:Name="TotalBalanceText" Text="0.00" FontWeight="Bold" VerticalAlignment="Center" Margin="2,0,0,0" Foreground="{DynamicResource UiPrimaryTextBrush}"/>
                 </WrapPanel>
             </Border>
 
             <!-- الأزرار -->
             <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,5,0,0">
-                <Button Content="طباعة" ToolTip="معاينة الملخص وطباعته أو حفظه من نافذة الطباعة" Click="PrintButton_Click" Style="{StaticResource ActionButtonStyle}" Background="#10B981" Width="110" Height="38" Margin="5,0"/>
-                <Button Content="تصدير" ToolTip="Excel / HTML / PDF / CSV — بنفس فلاتر وترتيب الشاشة لحظة الضغط" Click="ExportButton_Click" Style="{StaticResource ActionButtonStyle}" Background="#F59E0B" Width="120" Height="38" Margin="5,0"/>
+                <Button Content="طباعة" ToolTip="معاينة الملخص وطباعته أو حفظه من نافذة الطباعة" Click="PrintButton_Click" Style="{StaticResource ActionButtonStyle}" Background="{DynamicResource UiSuccessBrush}" Width="110" Height="38" Margin="5,0"/>
+                <Button Content="تصدير" ToolTip="Excel / HTML / PDF / CSV — بنفس فلاتر وترتيب الشاشة لحظة الضغط" Click="ExportButton_Click" Style="{StaticResource ActionButtonStyle}" Background="{DynamicResource UiWarningBrush}" Width="120" Height="38" Margin="5,0"/>
             </StackPanel>
         </Grid>
 

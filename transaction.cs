@@ -1,6 +1,5 @@
 ﻿// Transaction.cs
 using SimpleAccountingAppNew.Models;
-using System;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 
@@ -17,9 +16,27 @@ namespace SimpleAccountingAppNew
 
         public string Item { get; set; } = string.Empty;
 
+        // المبلغ المعتمد بالجنيه دائمًا (وارد/منصرف/رصيد/كشف):
+        // إن دفع العميل بعملة أخرى فهذا معادلها بالجنيه محسوبًا
+        // من الحقول الأصلية أدناه ومقربًا لقرشين، لا المبلغ
+        // الأصلي نفسه — فلا يتغير معنى أي رصيد قائم.
         [Required]
         [Column(TypeName = "decimal(18, 2)")]
         public decimal Amount { get; set; }
+
+        // دفع عميل بعملة أخرى (وارد فقط من واجهة التسجيل):
+        // كود العملة ISO والمبلغ الأصلي كما دُفع وسعر الصرف
+        // الصريح الذي أدخله المستخدم (جنيه لكل وحدة عملة).
+        // الثلاثة معًا أو null كلها (جنيه/حركة قديمة)؛ الحساب
+        // والتحقق والوصف في ForeignCurrencyPaymentLogic.
+        [MaxLength(3)]
+        public string? OriginalCurrency { get; set; }
+
+        [Column(TypeName = "decimal(18, 4)")]
+        public decimal? OriginalAmount { get; set; }
+
+        [Column(TypeName = "decimal(18, 6)")]
+        public decimal? ExchangeRateToEgp { get; set; }
 
         [Required]
         public DateTime Date { get; set; }

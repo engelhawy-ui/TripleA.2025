@@ -418,12 +418,67 @@ namespace SimpleAccountingAppNew.Tests
             => Assert.Equal(expected, UpdateService.IsStaleOldFileName(name));
 
         [Fact]
-        public void NormalizeDisplayVersion_Pads()
+        public void NormalizeDisplayVersion_UnifiedUnpadded()
         {
-            Assert.Equal("v02.18.00",
-                DeltaUpdate.NormalizeDisplayVersion("v2.18.0"));
-            Assert.Equal("v02.18.00",
-                DeltaUpdate.NormalizeDisplayVersion("02.18.00"));
+            // الصيغة الموحدة v3.1.5 في كل مكان؛ المبطّنة القديمة
+            // بديل قراءة تاريخي فقط لا تُنتج
+            Assert.Equal("v3.1.5",
+                DeltaUpdate.NormalizeDisplayVersion("v3.1.5"));
+            Assert.Equal("v3.1.5",
+                DeltaUpdate.NormalizeDisplayVersion("03.01.05"));
+            Assert.Equal("v2.18.0",
+                DeltaUpdate.NormalizeDisplayVersion("v02.18.00"));
+            Assert.Equal("v02.18.61",
+                DeltaUpdate.LegacyPaddedDisplayVersion("v2.18.61"));
+            Assert.Equal(
+                new[]
+                {
+                    "triplea.v3.1.5.delta.zip",
+                    "triplea.v03.01.05.delta.zip",
+                },
+                DeltaUpdate.DeltaAssetNameCandidates("v3.1.5"));
+        }
+
+        [Fact]
+        public void Manifest_UnifiedDeltaName_Parses_LegacyPaddedStillAccepted()
+        {
+            var unified = Manifest(BaseFiles(), new(), "v3.1.5");
+            Assert.Equal("triplea.v3.1.5.delta.zip", unified.DeltaAsset);
+            Assert.True(DeltaUpdate.TryParseManifest(
+                ToJson(unified), "v3.1.5", out _, out string error), error);
+
+            // بيان إصدار قديم مبطّن الاسم يظل مقبولًا
+            var legacy = Manifest(BaseFiles(), new(), "v02.18.61");
+            Assert.True(DeltaUpdate.TryParseManifest(
+                ToJson(legacy), "v02.18.61", out _, out error), error);
+
+            // اسم لا يوافق أيًّا من الصيغتين مرفوض
+            var wrong = Manifest(BaseFiles(), new(), "v3.1.5");
+            wrong.DeltaAsset = "triplea.v3.1.6.delta.zip";
+            Assert.False(DeltaUpdate.TryParseManifest(
+                ToJson(wrong), "v3.1.5", out _, out _));
+        }
+
+        [Fact]
+        public void FindDeltaAssets_UnifiedName_Found()
+        {
+            var release = new GitHubRelease
+            {
+                TagName = "v3.1.5",
+                Assets = new[]
+                {
+                    new GitHubAsset { Name = "triplea.v3.1.5.exe" },
+                    new GitHubAsset { Name = "manifest.json" },
+                    new GitHubAsset { Name = "manifest.json.sha256" },
+                    new GitHubAsset { Name = "triplea.v3.1.5.delta.zip" },
+                    new GitHubAsset { Name = "triplea.v3.1.5.delta.zip.sha256" },
+                },
+            };
+            Assert.True(DeltaUpdate.TryFindDeltaAssets(release,
+                out _, out _, out GitHubAsset? delta, out GitHubAsset? deltaSha,
+                out string reason), reason);
+            Assert.Equal("triplea.v3.1.5.delta.zip", delta!.Name);
+            Assert.Equal("triplea.v3.1.5.delta.zip.sha256", deltaSha!.Name);
         }
     }
 }

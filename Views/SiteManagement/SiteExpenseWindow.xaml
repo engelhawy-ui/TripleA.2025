@@ -4,7 +4,7 @@
         Title="مصروف مشروع" Height="640" Width="560"
         WindowStartupLocation="CenterScreen"
         FlowDirection="RightToLeft"
-        Background="#F5F6FA">
+        Background="{DynamicResource UiContentBackgroundBrush}">
 
     <Grid Margin="20">
         <Grid.RowDefinitions>
@@ -14,11 +14,11 @@
 
         <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto">
             <StackPanel>
-                <TextBlock Text="التاريخ *" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,0,0,5"/>
+                <TextBlock Text="التاريخ *" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}" Margin="0,0,0,5"/>
                 <DatePicker x:Name="DatePicker" Height="35" FontSize="14"/>
 
-                <TextBlock Text="البيان *" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,5"/>
-                <TextBox x:Name="DescriptionTextBox" Height="35" Padding="10" FontSize="14" BorderBrush="#BDC3C7"/>
+                <TextBlock Text="البيان *" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}" Margin="0,15,0,5"/>
+                <TextBox x:Name="DescriptionTextBox" Height="35" Padding="10" FontSize="14" BorderBrush="{DynamicResource UiBorderStrongBrush}"/>
 
                 <Grid Margin="0,15,0,0">
                     <Grid.ColumnDefinitions>
@@ -26,7 +26,7 @@
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
                     <StackPanel Grid.Column="0">
-                        <TextBlock Text="الفئة" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,0,0,5"/>
+                        <TextBlock Text="الفئة" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}" Margin="0,0,0,5"/>
                         <ComboBox x:Name="CategoryComboBox" Height="35" FontSize="14" IsEditable="True" Style="{StaticResource ComboBoxStyle}">
                             <ComboBoxItem Content="خامات"/>
                             <ComboBoxItem Content="مصنعيات"/>
@@ -38,38 +38,38 @@
                         </ComboBox>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Margin="20,0,0,0">
-                        <TextBlock Text="المبلغ *" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,0,0,5"/>
-                        <TextBox x:Name="AmountTextBox" Height="35" Padding="10" FontSize="14" BorderBrush="#BDC3C7"/>
+                        <TextBlock Text="المبلغ *" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}" Margin="0,0,0,5"/>
+                        <TextBox x:Name="AmountTextBox" Height="35" Padding="10" FontSize="14" BorderBrush="{DynamicResource UiBorderStrongBrush}"/>
                     </StackPanel>
                 </Grid>
 
-                <TextBlock Text="نوع المصروف *" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,5"/>
+                <TextBlock Text="نوع المصروف *" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}" Margin="0,15,0,5"/>
                 <ComboBox x:Name="KindComboBox" Height="35" FontSize="14" SelectionChanged="KindComboBox_SelectionChanged" Style="{StaticResource ComboBoxStyle}">
                     <ComboBoxItem Content="تكلفة مشروع (تدخل في أساس أتعاب الإشراف)"/>
                     <ComboBoxItem Content="مبالغ نيابةً عن العميل (رسوم/طباعة/مشتريات — تستحق أتعاب بندها إن اخترته)"/>
                 </ComboBox>
 
-                <CheckBox x:Name="IncludeInFeeBaseCheckBox" Content="يدخل في أساس احتساب أتعاب بنده" FontSize="13" Foreground="#2C3E50" Margin="0,10,0,0" IsChecked="True"/>
+                <CheckBox x:Name="IncludeInFeeBaseCheckBox" Content="يدخل في أساس احتساب أتعاب بنده" FontSize="13" Foreground="{DynamicResource UiTextBrush}" Margin="0,10,0,0" IsChecked="True"/>
 
                 <StackPanel x:Name="FeeItemPanel">
-                    <TextBlock Text="بند الأتعاب" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,5"/>
+                    <TextBlock Text="بند الأتعاب" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}" Margin="0,15,0,5"/>
                     <ComboBox x:Name="FeeItemComboBox" Height="35" FontSize="14" DisplayMemberPath="DisplayName" SelectedValuePath="Id" Style="{StaticResource ComboBoxStyle}" SelectionChanged="FeeItemComboBox_SelectionChanged"/>
-                    <TextBlock x:Name="FeeItemBasisText" FontSize="12" Foreground="#6B7280" TextWrapping="Wrap" Margin="0,5,0,0" Visibility="Collapsed"
+                    <TextBlock x:Name="FeeItemBasisText" FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}" TextWrapping="Wrap" Margin="0,5,0,0" Visibility="Collapsed"
                                Text="أساس نسبة الفرش: إجمالي الفاتورة كما هو مسجل."/>
                 </StackPanel>
 
-                <TextBlock Text="دفعه" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,5"/>
+                <TextBlock Text="دفعه" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}" Margin="0,15,0,5"/>
                 <ComboBox x:Name="PaidByComboBox" Height="35" FontSize="14" Style="{StaticResource ComboBoxStyle}">
                     <ComboBoxItem Content="المكتب"/>
                     <ComboBoxItem Content="العميل بنفسه (خامات اشتراها بنفسه)"/>
                 </ComboBox>
 
                 <StackPanel x:Name="StagePanel">
-                    <TextBlock Text="المرحلة *" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,5"/>
+                    <TextBlock Text="المرحلة *" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}" Margin="0,15,0,5"/>
                     <ComboBox x:Name="StageComboBox" Height="35" FontSize="14" DisplayMemberPath="StageName" SelectedValuePath="Id" Style="{StaticResource ComboBoxStyle}"/>
                 </StackPanel>
 
-                <TextBlock Text="طريقة الدفع" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,5"/>
+                <TextBlock Text="طريقة الدفع" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}" Margin="0,15,0,5"/>
                 <ComboBox x:Name="PaymentMethodComboBox" Height="35" FontSize="14" IsEditable="True" Style="{StaticResource ComboBoxStyle}">
                     <ComboBoxItem Content="كاش"/>
                     <ComboBoxItem Content="حساب بنكي"/>
@@ -77,17 +77,17 @@
                     <ComboBoxItem Content="فيزا"/>
                 </ComboBox>
 
-                <TextBlock Text="ملاحظات" FontSize="14" FontWeight="Bold" Foreground="#2C3E50" Margin="0,15,0,5"/>
-                <TextBox x:Name="NotesTextBox" Height="60" Padding="10" FontSize="14" TextWrapping="Wrap" AcceptsReturn="True" BorderBrush="#BDC3C7"/>
+                <TextBlock Text="ملاحظات" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}" Margin="0,15,0,5"/>
+                <TextBox x:Name="NotesTextBox" Height="60" Padding="10" FontSize="14" TextWrapping="Wrap" AcceptsReturn="True" BorderBrush="{DynamicResource UiBorderStrongBrush}"/>
             </StackPanel>
         </ScrollViewer>
 
         <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
             <Button Content="إلغاء" Width="100" Height="40" Margin="10,0,10,0"
-                    Background="#5D6D7E" Foreground="White" FontSize="14" FontWeight="Bold"
+                    Background="{DynamicResource UiNeutralButtonBrush}" Foreground="{DynamicResource UiOnColorBrush}" FontSize="14" FontWeight="Bold"
                     Click="CancelButton_Click"/>
             <Button Content="حفظ" Width="120" Height="40" Margin="10,0,0,0"
-                    Background="#27AE60" Foreground="White" FontSize="14" FontWeight="Bold"
+                    Background="{DynamicResource UiSuccessBrush}" Foreground="{DynamicResource UiOnColorBrush}" FontSize="14" FontWeight="Bold"
                     Click="SaveButton_Click"/>
         </StackPanel>
     </Grid>

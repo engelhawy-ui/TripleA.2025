@@ -1,6 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using SimpleAccountingAppNew.Models;
 
 namespace SimpleAccountingAppNew.Services
@@ -188,6 +185,12 @@ namespace SimpleAccountingAppNew.Services
                 ClientId = source.ClientId,
                 Item = source.Item.Trim(),
                 Amount = source.Amount,
+                // دفعة أجنبية تُكرَّر بحقولها الأصلية كما هي
+                // (عملة/أصلي/سعر) فيعيد مسار الإضافة حساب
+                // معادلها نفسه؛ بلا حقول تبقى جنيهًا.
+                OriginalCurrency = source.OriginalCurrency,
+                OriginalAmount = source.OriginalAmount,
+                ExchangeRateToEgp = source.ExchangeRateToEgp,
                 Date = today.Date,
                 Notes = source.Notes,
                 Type = source.Type,

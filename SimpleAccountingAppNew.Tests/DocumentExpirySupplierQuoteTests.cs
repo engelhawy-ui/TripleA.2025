@@ -622,7 +622,10 @@ namespace SimpleAccountingAppNew.Tests
                 new[]
                 {
                     ShellRoutes.Treasury, ShellRoutes.Suppliers,
-                    ShellRoutes.PurchaseInvoices, ShellRoutes.OfficeExpenses
+                    ShellRoutes.ServiceProvider,
+                    ShellRoutes.PurchaseInvoices,
+                    ShellRoutes.SupplierPayments,
+                    ShellRoutes.OfficeExpenses, ShellRoutes.OwnersUnion
                 },
                 ShellRouteRegistry.SidebarRoutes(ShellGroups.Accounts)
                     .Select(r => r.Key).ToArray());

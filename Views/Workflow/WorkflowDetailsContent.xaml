@@ -7,7 +7,7 @@
         xmlns:converters="clr-namespace:SimpleAccountingAppNew.Converters"
         mc:Ignorable="d"
         FlowDirection="RightToLeft"
-        Background="#F5F6FA">
+        Background="{DynamicResource UiContentBackgroundBrush}">
     <UserControl.Resources>
         <local:CompletedStatusConverter x:Key="CompletedStatusConverter"/>
         <converters:GanttWidthConverter x:Key="GanttWidthConverter"/>
@@ -26,7 +26,7 @@
         </Grid.RowDefinitions>
 
         <!-- الرأس (العنوان) -->
-        <Border Grid.Column="0" Grid.ColumnSpan="3" Grid.Row="0" Background="#2C3E50" Padding="15,10" CornerRadius="8" Margin="0,0,0,15">
+        <Border Grid.Column="0" Grid.ColumnSpan="3" Grid.Row="0" Background="{DynamicResource UiHeaderBrush}" Padding="15,10" CornerRadius="8" Margin="0,0,0,15">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
@@ -34,32 +34,32 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0">
-                    <TextBlock x:Name="TitleText" FontSize="18" Foreground="White" FontWeight="Bold"/>
-                    <TextBlock x:Name="ClientText" FontSize="14" Foreground="#BDC3C7" Margin="0,3,0,0"/>
+                    <TextBlock x:Name="TitleText" FontSize="18" Foreground="{DynamicResource UiOnColorBrush}" FontWeight="Bold"/>
+                    <TextBlock x:Name="ClientText" FontSize="14" Foreground="{DynamicResource ShellSidebarMutedBrush}" Margin="0,3,0,0"/>
                 </StackPanel>
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal">
                     <Button x:Name="BackButton" AutomationProperties.AutomationId="WorkflowDetailsBackButton" AutomationProperties.Name="رجوع" Content="رجوع" Width="90" Height="32" Margin="0,0,8,0"
-                            Background="#3498DB" Foreground="White" FontWeight="Bold" Click="BackButton_Click"/>
+                            Background="{DynamicResource UiPrimaryBrush}" Foreground="{DynamicResource UiOnColorBrush}" FontWeight="Bold" Click="BackButton_Click"/>
                     <Button x:Name="CloseWorkflowButton" AutomationProperties.AutomationId="WorkflowDetailsCloseButton" AutomationProperties.Name="إغلاق المعاملة" Content="إغلاق المعاملة" Width="130" Height="32" Margin="0,0,8,0"
-                            Background="#E74C3C" Foreground="White" FontWeight="Bold" Click="CloseWorkflowButton_Click" Loaded="GateEditButton_Loaded"/>
+                            Background="{DynamicResource UiDangerBrush}" Foreground="{DynamicResource UiOnColorBrush}" FontWeight="Bold" Click="CloseWorkflowButton_Click" Loaded="GateEditButton_Loaded"/>
                     <Button x:Name="ReopenWorkflowButton" AutomationProperties.AutomationId="WorkflowDetailsReopenButton" AutomationProperties.Name="إعادة فتح المعاملة" Content="إعادة فتح" Width="100" Height="32"
-                            Background="#F39C12" Foreground="White" FontWeight="Bold" Click="ReopenWorkflowButton_Click" Loaded="GateEditButton_Loaded" Visibility="Collapsed"/>
+                            Background="{DynamicResource UiWarningBrush}" Foreground="{DynamicResource UiOnColorBrush}" FontWeight="Bold" Click="ReopenWorkflowButton_Click" Loaded="GateEditButton_Loaded" Visibility="Collapsed"/>
                 </StackPanel>
             </Grid>
         </Border>
 
         <!-- العمود الأيسر: سجل الحركات + تفاصيل الخطوة -->
-        <Border Grid.Column="0" Grid.Row="1" Grid.RowSpan="2" Background="white" CornerRadius="10" Padding="20" Margin="0,0,10,0">
+        <Border Grid.Column="0" Grid.Row="1" Grid.RowSpan="2" Background="{DynamicResource UiSurfaceBrush}" CornerRadius="10" Padding="20" Margin="0,0,10,0">
             <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <StackPanel>
-                    <TextBlock Text="سجل الحركات" FontSize="18" FontWeight="Bold" Foreground="#2C3E50" Margin="0,0,0,15"/>
+                    <TextBlock Text="سجل الحركات" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}" Margin="0,0,0,15"/>
 
                     <ItemsControl x:Name="MovementsItemsControl">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border Background="#F8F9FA" CornerRadius="6" Padding="12" Margin="0,0,0,10"
-                                        BorderBrush="#E0E0E0" BorderThickness="1">
+                                <Border Background="{DynamicResource UiSurfaceBrush}" CornerRadius="6" Padding="12" Margin="0,0,0,10"
+                                        BorderBrush="{DynamicResource UiBorderStrongBrush}" BorderThickness="1">
                                     <StackPanel>
                                         <Grid Margin="0,0,0,8">
                                             <Grid.ColumnDefinitions>
@@ -67,38 +67,38 @@
                                                 <ColumnDefinition Width="Auto"/>
                                             </Grid.ColumnDefinitions>
 
-                                            <TextBlock Grid.Column="0" Text="{Binding MovementType}" FontSize="13" FontWeight="Bold" Foreground="#2C3E50"/>
-                                            <TextBlock Grid.Column="1" Text="{Binding OccurredAt, StringFormat=yyyy-MM-dd}" FontSize="11" Foreground="#566573" FlowDirection="LeftToRight"/>
+                                            <TextBlock Grid.Column="0" Text="{Binding MovementType}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding OccurredAt, StringFormat=yyyy-MM-dd}" FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}" FlowDirection="LeftToRight"/>
                                         </Grid>
 
-                                        <TextBlock FontSize="11" Foreground="#3498DB" FontWeight="Bold" Margin="0,0,0,5">
+                                        <TextBlock FontSize="12" Foreground="{DynamicResource UiPrimaryTextBrush}" FontWeight="Bold" Margin="0,0,0,5">
                                             <Run Text="المرحلة: "/>
                                             <Run Text="{Binding Step.Stage.Name}" FontWeight="Normal"/>
                                         </TextBlock>
 
-                                        <TextBlock FontSize="11" Foreground="#27AE60" FontWeight="Bold" Margin="0,0,0,5">
+                                        <TextBlock FontSize="12" Foreground="{DynamicResource UiSuccessTextBrush}" FontWeight="Bold" Margin="0,0,0,5">
                                             <Run Text="الخطوة: "/>
                                             <Run Text="{Binding Step.Name}" FontWeight="Normal"/>
                                         </TextBlock>
 
-                                        <TextBlock Text="{Binding AuthorityName}" FontSize="12" Foreground="#34495E" Margin="0,0,0,5"/>
+                                        <TextBlock Text="{Binding AuthorityName}" FontSize="12" Foreground="{DynamicResource UiTextBrush}" Margin="0,0,0,5"/>
 
-                                        <TextBlock Text="{Binding ReferenceNumber}" FontSize="11" Foreground="#566573" Margin="0,0,0,5"/>
+                                        <TextBlock Text="{Binding ReferenceNumber}" FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}" Margin="0,0,0,5"/>
 
-                                        <TextBlock Text="{Binding ResponsiblePerson}" FontSize="11" Foreground="#566573" Margin="0,0,0,5"/>
+                                        <TextBlock Text="{Binding ResponsiblePerson}" FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}" Margin="0,0,0,5"/>
 
-                                        <TextBlock Text="{Binding Notes}" FontSize="11" Foreground="#5D6D7E" TextWrapping="Wrap" Margin="0,5,0,0"/>
+                                        <TextBlock Text="{Binding Notes}" FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}" TextWrapping="Wrap" Margin="0,5,0,0"/>
                                     </StackPanel>
                                 </Border>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
 
-                    <TextBlock Text="تفاصيل الخطوة" FontSize="18" FontWeight="Bold" Foreground="#2C3E50" Margin="0,20,0,15"/>
+                    <TextBlock Text="تفاصيل الخطوة" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}" Margin="0,20,0,15"/>
 
-                    <Border Background="#F8F9FA" CornerRadius="6" Padding="15" BorderBrush="#E0E0E0" BorderThickness="1">
+                    <Border Background="{DynamicResource UiSurfaceBrush}" CornerRadius="6" Padding="15" BorderBrush="{DynamicResource UiBorderStrongBrush}" BorderThickness="1">
                         <StackPanel x:Name="StepDetailsPanel">
-                            <TextBlock Text="حدد خطوة لعرض التفاصيل" FontSize="12" Foreground="#566573" FontStyle="Italic"/>
+                            <TextBlock Text="حدد خطوة لعرض التفاصيل" FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}" FontStyle="Italic"/>
                         </StackPanel>
                     </Border>
                 </StackPanel>
@@ -116,30 +116,30 @@
                 </Grid.ColumnDefinitions>
 
                 <!-- بطاقة نسبة الإنجاز -->
-                <Border Grid.Column="0" Background="White" CornerRadius="10" Padding="20" Margin="0,0,10,0">
+                <Border Grid.Column="0" Background="{DynamicResource UiSurfaceBrush}" CornerRadius="10" Padding="20" Margin="0,0,10,0">
                     <StackPanel>
-                        <TextBlock Text="نسبة الإنجاز" FontSize="14" Foreground="#566573" FontWeight="Bold"/>
-                        <TextBlock x:Name="ProgressPercentageText" Text="0%" FontSize="32" Foreground="#27AE60" FontWeight="Bold" Margin="0,10,0,0" TextAlignment="Right" FlowDirection="LeftToRight"/>
+                        <TextBlock Text="نسبة الإنجاز" FontSize="14" Foreground="{DynamicResource UiTextSecondaryBrush}" FontWeight="Bold"/>
+                        <TextBlock x:Name="ProgressPercentageText" Text="0%" FontSize="32" Foreground="{DynamicResource UiSuccessTextBrush}" FontWeight="Bold" Margin="0,10,0,0" TextAlignment="Right" FlowDirection="LeftToRight"/>
                         <ProgressBar x:Name="ProgressBar" Height="6" Minimum="0" Maximum="100" Value="0"
-                                     Background="#ECF0F1" Foreground="#27AE60" Margin="0,10,0,0"/>
-                        <TextBlock x:Name="ProgressCountText" Text="0/0" FontSize="12" Foreground="#5D6D7E" Margin="0,5,0,0" FlowDirection="LeftToRight" TextAlignment="Right"/>
+                                     Background="{DynamicResource UiSurfaceAltBrush}" Foreground="{DynamicResource UiSuccessTextBrush}" Margin="0,10,0,0"/>
+                        <TextBlock x:Name="ProgressCountText" Text="0/0" FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}" Margin="0,5,0,0" FlowDirection="LeftToRight" TextAlignment="Right"/>
                     </StackPanel>
                 </Border>
 
                 <!-- بطاقة أيام المعاملة -->
-                <Border Grid.Column="1" Background="White" CornerRadius="10" Padding="20" Margin="0,0,10,0">
+                <Border Grid.Column="1" Background="{DynamicResource UiSurfaceBrush}" CornerRadius="10" Padding="20" Margin="0,0,10,0">
                     <StackPanel>
-                        <TextBlock Text="أيام المعاملة (يوم)" FontSize="14" Foreground="#566573" FontWeight="Bold"/>
-                        <TextBlock x:Name="WorkflowDaysText" Text="0" FontSize="32" Foreground="#3498DB" FontWeight="Bold" Margin="0,10,0,0" FlowDirection="LeftToRight" TextAlignment="Right"/>
+                        <TextBlock Text="أيام المعاملة (يوم)" FontSize="14" Foreground="{DynamicResource UiTextSecondaryBrush}" FontWeight="Bold"/>
+                        <TextBlock x:Name="WorkflowDaysText" Text="0" FontSize="32" Foreground="{DynamicResource UiPrimaryTextBrush}" FontWeight="Bold" Margin="0,10,0,0" FlowDirection="LeftToRight" TextAlignment="Right"/>
                     </StackPanel>
                 </Border>
 
                 <!-- بطاقة الخطوة الحالية (ذهبية مميزة) -->
-                <Border Grid.Column="2" Background="#FFD700" CornerRadius="10" Padding="20">
+                <Border Grid.Column="2" Background="{DynamicResource UiWarningSoftBrush}" BorderBrush="{DynamicResource UiWarningBrush}" BorderThickness="1" CornerRadius="10" Padding="20">
                     <StackPanel>
-                        <TextBlock Text="الخطوة الحالية" FontSize="14" Foreground="#8B4513" FontWeight="Bold"/>
-                        <TextBlock x:Name="CurrentStepText" Text="لم تبدأ" FontSize="16" Foreground="#8B4513" FontWeight="Bold" Margin="0,10,0,0" TextWrapping="Wrap"/>
-                        <TextBlock x:Name="CurrentStepStatusText" Text="" FontSize="12" Foreground="#8B4513" Margin="0,5,0,0"/>
+                        <TextBlock Text="الخطوة الحالية" FontSize="14" Foreground="{DynamicResource UiWarningTextBrush}" FontWeight="Bold"/>
+                        <TextBlock x:Name="CurrentStepText" Text="لم تبدأ" FontSize="16" Foreground="{DynamicResource UiWarningTextBrush}" FontWeight="Bold" Margin="0,10,0,0" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="CurrentStepStatusText" Text="" FontSize="12" Foreground="{DynamicResource UiWarningTextBrush}" Margin="0,5,0,0"/>
                     </StackPanel>
                 </Border>
             </Grid>
@@ -156,9 +156,9 @@
                 <ComboBox Grid.Column="1" x:Name="StageSelectorComboBox" Width="200" Height="35" Margin="0,0,10,0"
                           DisplayMemberPath="Name" SelectedValuePath="Id" FontSize="13" Style="{StaticResource ComboBoxStyle}"/>
                 <Button Grid.Column="2" x:Name="AddStepButton" AutomationProperties.AutomationId="WorkflowDetailsAddStepButton" AutomationProperties.Name="إضافة خطوة" Content="إضافة خطوة" Width="150" Height="35"
-                        Background="#3498DB" Foreground="White" FontWeight="Bold" Click="AddStepButton_Click" Loaded="GateCreateButton_Loaded" Margin="0,0,10,0"/>
+                        Background="{DynamicResource UiPrimaryBrush}" Foreground="{DynamicResource UiOnColorBrush}" FontWeight="Bold" Click="AddStepButton_Click" Loaded="GateCreateButton_Loaded" Margin="0,0,10,0"/>
                 <TextBlock Grid.Column="3" Text="التغييرات تُحفظ تلقائيًا" VerticalAlignment="Center"
-                           FontSize="12" Foreground="#566573"/>
+                           FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}"/>
             </Grid>
         </StackPanel>
 
@@ -169,7 +169,7 @@
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
                                 <Expander IsExpanded="True" Margin="0,0,0,15"
-                                         Background="White" BorderBrush="#E0E0E0" BorderThickness="1"
+                                         Background="{DynamicResource UiSurfaceBrush}" BorderBrush="{DynamicResource UiBorderStrongBrush}" BorderThickness="1"
                                          ExpandDirection="Down">
                                     <Expander.Header>
                                         <Grid>
@@ -178,20 +178,20 @@
                                                 <ColumnDefinition Width="Auto"/>
                                             </Grid.ColumnDefinitions>
 
-                                            <TextBlock Grid.Column="0" Text="{Binding Name}" FontSize="16" FontWeight="Bold" Foreground="#2C3E50" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="0" Text="{Binding Name}" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}" VerticalAlignment="Center"/>
 
                                             <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="10,0,0,0">
                                                 <Button Content="▲" AutomationProperties.Name="تحريك لأعلى" ToolTip="تحريك لأعلى" Width="35" Height="28" Margin="0,0,5,0"
-                                                        Background="#3498DB" Foreground="White" FontSize="12" FontWeight="Bold"
+                                                        Background="{DynamicResource UiPrimaryBrush}" Foreground="{DynamicResource UiOnColorBrush}" FontSize="12" FontWeight="Bold"
                                                         Click="MoveStageUpButton_Click" Loaded="GateEditButton_Loaded" Tag="{Binding}"/>
                                                 <Button Content="▼" AutomationProperties.Name="تحريك لأسفل" ToolTip="تحريك لأسفل" Width="35" Height="28" Margin="0,0,5,0"
-                                                        Background="#3498DB" Foreground="White" FontSize="12" FontWeight="Bold"
+                                                        Background="{DynamicResource UiPrimaryBrush}" Foreground="{DynamicResource UiOnColorBrush}" FontSize="12" FontWeight="Bold"
                                                         Click="MoveStageDownButton_Click" Loaded="GateEditButton_Loaded" Tag="{Binding}"/>
                                                 <Button Content="تعديل" Width="70" Height="28" Margin="0,0,5,0"
-                                                        Background="#F39C12" Foreground="White" FontSize="11"
+                                                        Background="{DynamicResource UiWarningBrush}" Foreground="{DynamicResource UiOnColorBrush}" FontSize="12"
                                                         Click="EditStageButton_Click" Loaded="GateEditButton_Loaded" Tag="{Binding}"/>
                                                 <Button Content="حذف" Width="70" Height="28"
-                                                        Background="#E74C3C" Foreground="White" FontSize="11"
+                                                        Background="{DynamicResource UiDangerBrush}" Foreground="{DynamicResource UiOnColorBrush}" FontSize="12"
                                                         Click="DeleteStageButton_Click" Loaded="GateDeleteButton_Loaded" Tag="{Binding}"/>
                                             </StackPanel>
                                         </Grid>
@@ -209,14 +209,14 @@
 
                                                     <!-- Timeline الرأسي -->
                                                     <Grid Grid.Column="0">
-                                                        <Rectangle Width="2" Fill="#D5DBDB" HorizontalAlignment="Center" VerticalAlignment="Stretch"/>
+                                                        <Rectangle Width="2" Fill="{DynamicResource UiTextMutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Stretch"/>
                                                         <Ellipse Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,22,0,0"
                                                                     Fill="{Binding Status, Converter={StaticResource StatusColorConverter}}"/>
                                                     </Grid>
 
                                                     <!-- بطاقة الخطوة -->
-                                                    <Border Grid.Column="1" Background="White" CornerRadius="8" Padding="20"
-                                                            BorderBrush="#E0E0E0" BorderThickness="1" Margin="10,0,0,20"
+                                                    <Border Grid.Column="1" Background="{DynamicResource UiSurfaceBrush}" CornerRadius="8" Padding="20"
+                                                            BorderBrush="{DynamicResource UiBorderStrongBrush}" BorderThickness="1" Margin="10,0,0,20"
                                                             Cursor="Hand" MouseLeftButtonUp="StepCard_MouseLeftButtonUp" Tag="{Binding}">
                                                         <Grid>
                                                             <Grid.RowDefinitions>
@@ -232,13 +232,10 @@
                                                                     <ColumnDefinition Width="Auto"/>
                                                                 </Grid.ColumnDefinitions>
 
-                                                                <TextBlock Grid.Column="0" Text="{Binding Name}" FontSize="16" FontWeight="Bold" Foreground="#2C3E50"/>
-                                                                <Border Grid.Column="1" Background="#F8F9FA" CornerRadius="4" Padding="8,4" Margin="10,0,0,0">
-                                                                    <TextBlock Text="{Binding Status}" FontSize="12" FontWeight="Bold">
-                                                                        <TextBlock.Foreground>
-                                                                            <SolidColorBrush Color="{Binding Status, Converter={StaticResource StatusColorConverter}}"/>
-                                                                        </TextBlock.Foreground>
-                                                                    </TextBlock>
+                                                                <TextBlock Grid.Column="0" Text="{Binding Name}" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}"/>
+                                                                <Border Grid.Column="1" Background="{DynamicResource UiSurfaceBrush}" CornerRadius="4" Padding="8,4" Margin="10,0,0,0">
+                                                                    <TextBlock Text="{Binding Status}" FontSize="12" FontWeight="Bold"
+                                                                               Foreground="{Binding Status, Converter={StaticResource StatusColorConverter}}"/>
                                                                 </Border>
                                                             </Grid>
 
@@ -251,23 +248,23 @@
                                                                 </Grid.ColumnDefinitions>
 
                                                                 <StackPanel Grid.Column="0">
-                                                                    <TextBlock Text="المسؤول:" FontSize="11" Foreground="#566573"/>
-                                                                    <TextBlock Text="{Binding AssignedEngineer.Name, TargetNullValue='—'}" FontSize="12" Foreground="#2C3E50" FontWeight="Bold" TextAlignment="Right"/>
+                                                                    <TextBlock Text="المسؤول:" FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}"/>
+                                                                    <TextBlock Text="{Binding AssignedEngineer.Name, TargetNullValue='—'}" FontSize="12" Foreground="{DynamicResource UiTextBrush}" FontWeight="Bold" TextAlignment="Right"/>
                                                                 </StackPanel>
 
                                                                 <StackPanel Grid.Column="1">
-                                                                    <TextBlock Text="المدة المتوقعة (يوم):" FontSize="11" Foreground="#566573"/>
+                                                                    <TextBlock Text="المدة المتوقعة (يوم):" FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}"/>
                                                                     <TextBox Text="{Binding ExpectedDays, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
-                                                                             FontSize="12" Foreground="#2C3E50" FontWeight="Bold"
-                                                                             TextAlignment="Right" FlowDirection="LeftToRight" BorderBrush="#E0E0E0" BorderThickness="1" Padding="2"
+                                                                             FontSize="12" Foreground="{DynamicResource UiTextBrush}" FontWeight="Bold"
+                                                                             TextAlignment="Right" FlowDirection="LeftToRight" BorderBrush="{DynamicResource UiBorderStrongBrush}" BorderThickness="1" Padding="2"
                                                                              LostFocus="StepField_LostFocus" Tag="{Binding Id}"/>
                                                                 </StackPanel>
 
                                                                 <StackPanel Grid.Column="2">
-                                                                    <TextBlock Text="الرسوم:" FontSize="11" Foreground="#566573"/>
+                                                                    <TextBlock Text="الرسوم:" FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}"/>
                                                                     <TextBox Text="{Binding Fee, Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat={}{0:F2}}"
-                                                                             FontSize="12" Foreground="#2C3E50" FontWeight="Bold"
-                                                                             TextAlignment="Right" FlowDirection="LeftToRight" BorderBrush="#E0E0E0" BorderThickness="1" Padding="2"
+                                                                             FontSize="12" Foreground="{DynamicResource UiTextBrush}" FontWeight="Bold"
+                                                                             TextAlignment="Right" FlowDirection="LeftToRight" BorderBrush="{DynamicResource UiBorderStrongBrush}" BorderThickness="1" Padding="2"
                                                                              LostFocus="StepField_LostFocus" Tag="{Binding Id}"/>
                                                                 </StackPanel>
                                                             </Grid>
@@ -280,25 +277,25 @@
                                                                 </Grid.ColumnDefinitions>
 
                                                                 <StackPanel Grid.Column="0">
-                                                                    <TextBlock Text="التاريخ المتوقع:" FontSize="11" Foreground="#566573"/>
+                                                                    <TextBlock Text="التاريخ المتوقع:" FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}"/>
                                                                     <DatePicker SelectedDate="{Binding DueDate, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
-                                                                                FontSize="12" Foreground="#2C3E50" FontWeight="Bold"
-                                                                                FlowDirection="LeftToRight" BorderBrush="#E0E0E0" BorderThickness="1"
+                                                                                FontSize="12" Foreground="{DynamicResource UiTextBrush}" FontWeight="Bold"
+                                                                                FlowDirection="LeftToRight" BorderBrush="{DynamicResource UiBorderStrongBrush}" BorderThickness="1"
                                                                                 CalendarClosed="StepField_LostFocus" Tag="{Binding Id}"/>
                                                                 </StackPanel>
 
                                                                 <StackPanel Grid.Column="1" Orientation="Horizontal">
                                                                     <Button Content="▲" AutomationProperties.Name="تحريك لأعلى" ToolTip="تحريك لأعلى" Width="35" Height="28" Margin="0,0,5,0"
-                                                                            Background="#3498DB" Foreground="White" FontSize="12" FontWeight="Bold"
+                                                                            Background="{DynamicResource UiPrimaryBrush}" Foreground="{DynamicResource UiOnColorBrush}" FontSize="12" FontWeight="Bold"
                                                                             Click="MoveStepUpButton_Click" Loaded="GateEditButton_Loaded" Tag="{Binding}"/>
                                                                     <Button Content="▼" AutomationProperties.Name="تحريك لأسفل" ToolTip="تحريك لأسفل" Width="35" Height="28" Margin="0,0,5,0"
-                                                                            Background="#3498DB" Foreground="White" FontSize="12" FontWeight="Bold"
+                                                                            Background="{DynamicResource UiPrimaryBrush}" Foreground="{DynamicResource UiOnColorBrush}" FontSize="12" FontWeight="Bold"
                                                                             Click="MoveStepDownButton_Click" Loaded="GateEditButton_Loaded" Tag="{Binding}"/>
                                                                     <Button Content="تسجيل حركة" Width="100" Height="28" Margin="0,0,10,0"
-                                                                            Background="#9B59B6" Foreground="White" FontSize="12"
+                                                                            Background="{DynamicResource UiPurpleBrush}" Foreground="{DynamicResource UiOnColorBrush}" FontSize="12"
                                                                             Click="RecordMovementButton_Click" Loaded="GateCreateButton_Loaded" Tag="{Binding Id}"/>
                                                                     <Button Content="حذف" Width="60" Height="28" Margin="0,0,10,0"
-                                                                            Background="#E74C3C" Foreground="White" FontSize="12"
+                                                                            Background="{DynamicResource UiDangerBrush}" Foreground="{DynamicResource UiOnColorBrush}" FontSize="12"
                                                                             Click="DeleteStepButton_Click" Loaded="GateDeleteButton_Loaded" Tag="{Binding}"/>
                                                                     <ComboBox Width="150" Height="28" FontSize="12"
                                                                               SelectionChanged="StatusComboBox_SelectionChanged" Tag="{Binding Id}"
@@ -318,19 +315,19 @@
 
                     <!-- زر إضافة مرحلة جديدة في النهاية -->
                     <Button Content="+ إضافة مرحلة جديدة" Width="200" Height="40" Margin="0,20,0,0"
-                            Background="#27AE60" Foreground="White" FontWeight="Bold" FontSize="14"
+                            Background="{DynamicResource UiSuccessBrush}" Foreground="{DynamicResource UiOnColorBrush}" FontWeight="Bold" FontSize="14"
                             HorizontalAlignment="Center" Click="AddNewStageButton_Click" Loaded="GateCreateButton_Loaded"/>
                 </StackPanel>
             </ScrollViewer>
 
         <!-- العمود الأيمن: المخطط الزمني -->
-        <Border Grid.Column="2" Grid.Row="1" Grid.RowSpan="2" Background="white" CornerRadius="10" Padding="20" Margin="10,0,0,0">
+        <Border Grid.Column="2" Grid.Row="1" Grid.RowSpan="2" Background="{DynamicResource UiSurfaceBrush}" CornerRadius="10" Padding="20" Margin="10,0,0,0">
           <ScrollViewer VerticalScrollBarVisibility="Auto">
             <StackPanel>
-                <TextBlock Text="المخطط الزمني" FontSize="18" FontWeight="Bold" Foreground="#2C3E50" Margin="0,0,0,15"/>
+                <TextBlock Text="المخطط الزمني" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}" Margin="0,0,0,15"/>
 
                 <!-- المخطط الزمني الرأسي -->
-                <Border Background="#F8F9FA" CornerRadius="6" Padding="15" BorderBrush="#E0E0E0" BorderThickness="1">
+                <Border Background="{DynamicResource UiSurfaceBrush}" CornerRadius="6" Padding="15" BorderBrush="{DynamicResource UiBorderStrongBrush}" BorderThickness="1">
                     <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="700">
                         <StackPanel x:Name="GanttStackPanel"/>
                     </ScrollViewer>
@@ -340,30 +337,30 @@
                      بالنموذج بلا شاشة. الانتهاء يُشتق من الإصدار +
                      المدة (افتراضي المكتب 12 شهرًا من الإعدادات،
                      وقابل للتجاوز لكل رخصة) ما لم يُكتب صراحة. -->
-                <Border x:Name="IssuedLicenseSection" Background="#FEF9E7" CornerRadius="6"
-                        Padding="15" BorderBrush="#F9E79F" BorderThickness="1" Margin="0,20,0,0"
+                <Border x:Name="IssuedLicenseSection" Background="{DynamicResource UiWarningSoftBrush}" CornerRadius="6"
+                        Padding="15" BorderBrush="{DynamicResource UiWarningBrush}" BorderThickness="1" Margin="0,20,0,0"
                         Visibility="Collapsed">
                     <StackPanel>
                         <TextBlock Text="الرخصة الصادرة" FontSize="16" FontWeight="Bold"
-                                   Foreground="#2C3E50" Margin="0,0,0,10"/>
-                        <TextBlock Text="رقم الرخصة:" FontSize="12" Foreground="#5D6D7E"/>
+                                   Foreground="{DynamicResource UiTextBrush}" Margin="0,0,0,10"/>
+                        <TextBlock Text="رقم الرخصة:" FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}"/>
                         <TextBox x:Name="LicenseNumberTextBox" AutomationProperties.AutomationId="WorkflowLicenseNumberBox" AutomationProperties.Name="رقم الرخصة" FontSize="13" Padding="4"
                                  Margin="0,2,0,10" FlowDirection="LeftToRight" TextAlignment="Right"/>
-                        <TextBlock Text="تاريخ الإصدار:" FontSize="12" Foreground="#5D6D7E"/>
+                        <TextBlock Text="تاريخ الإصدار:" FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}"/>
                         <DatePicker x:Name="LicenseIssueDatePicker" AutomationProperties.AutomationId="WorkflowLicenseIssueDatePicker" AutomationProperties.Name="تاريخ إصدار الرخصة" FontSize="13"
                                     Margin="0,2,0,10" FlowDirection="LeftToRight"/>
                         <TextBlock x:Name="LicenseDurationLabel" Text="مدة الصلاحية (شهر) — فارغة = افتراضي المكتب:"
-                                   FontSize="12" Foreground="#5D6D7E" TextWrapping="Wrap"/>
+                                   FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}" TextWrapping="Wrap"/>
                         <TextBox x:Name="LicenseDurationTextBox" AutomationProperties.AutomationId="WorkflowLicenseDurationBox" AutomationProperties.Name="مدة صلاحية الرخصة بالأشهر" FontSize="13" Padding="4"
                                  Margin="0,2,0,10" FlowDirection="LeftToRight" TextAlignment="Right"/>
                         <TextBlock Text="تاريخ الانتهاء — فارغ = يُشتق من الإصدار والمدة:"
-                                   FontSize="12" Foreground="#5D6D7E" TextWrapping="Wrap"/>
+                                   FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}" TextWrapping="Wrap"/>
                         <DatePicker x:Name="LicenseExpiryDatePicker" AutomationProperties.AutomationId="WorkflowLicenseExpiryDatePicker" AutomationProperties.Name="تاريخ انتهاء الرخصة" FontSize="13"
                                     Margin="0,2,0,10" FlowDirection="LeftToRight"/>
                         <TextBlock x:Name="LicenseExpiryStatusText" FontSize="12" FontWeight="Bold"
-                                   Foreground="#7D6608" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                                   Foreground="{DynamicResource UiWarningTextBrush}" TextWrapping="Wrap" Margin="0,0,0,10"/>
                         <Button x:Name="SaveIssuedLicenseButton" AutomationProperties.AutomationId="WorkflowLicenseSaveButton" AutomationProperties.Name="حفظ بيانات الرخصة" Content="حفظ بيانات الرخصة"
-                                Height="34" Background="#27AE60" Foreground="White" FontWeight="Bold"
+                                Height="34" Background="{DynamicResource UiSuccessBrush}" Foreground="{DynamicResource UiOnColorBrush}" FontWeight="Bold"
                                 Click="SaveIssuedLicenseButton_Click" Loaded="GateEditButton_Loaded"
                                 ToolTip="حفظ رقم الرخصة وإصدارها ومدتها وانتهائها — التنبيه قبل الانتهاء بـ60 ثم 30 يومًا في التنبيهات الذكية"/>
                     </StackPanel>

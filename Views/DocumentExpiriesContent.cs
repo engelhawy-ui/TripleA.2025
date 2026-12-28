@@ -1,6 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -8,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.Navigation;
+using SimpleAccountingAppNew.Views.Ui;
 
 namespace SimpleAccountingAppNew.Views
 {
@@ -198,7 +196,7 @@ namespace SimpleAccountingAppNew.Views
             try
             {
                 var actor = OfficeActor.FromSession();
-                using var context = new AppDbContext();
+                using var context = AppDbContextFactory.Default.CreateDbContext();
                 _documents = new DocumentExpiryService(context)
                     .ListVisible(actor);
                 var settings = SettingsManager.CurrentSettings;
@@ -346,7 +344,7 @@ namespace SimpleAccountingAppNew.Views
         {
             try
             {
-                using var context = new AppDbContext();
+                using var context = AppDbContextFactory.Default.CreateDbContext();
                 var employees = context.Employees.AsNoTracking()
                     .Where(e => e.Status == EmployeeStatus.Active
                         || e.Status == EmployeeStatus.OnLeave)
@@ -446,7 +444,7 @@ namespace SimpleAccountingAppNew.Views
                 var expiry = dialog.Date("expiry")
                     ?? throw new InvalidOperationException(
                         "تاريخ الانتهاء الجديد مطلوب للتجديد.");
-                using var context = new AppDbContext();
+                using var context = AppDbContextFactory.Default.CreateDbContext();
                 new DocumentExpiryService(context).Renew(
                     OfficeActor.FromSession(), selected.Id, expiry,
                     dialog.Date("issue"), dialog.Text("number"),
@@ -478,7 +476,7 @@ namespace SimpleAccountingAppNew.Views
                 var until = dialog.Date("until")
                     ?? throw new InvalidOperationException(
                         "تاريخ التأجيل مطلوب.");
-                using var context = new AppDbContext();
+                using var context = AppDbContextFactory.Default.CreateDbContext();
                 new DocumentExpiryService(context).Snooze(
                     OfficeActor.FromSession(), selected.Id, until,
                     dialog.Text("reason"), DateTime.Today);
@@ -493,7 +491,7 @@ namespace SimpleAccountingAppNew.Views
             if (selected == null) { NeedSelection(); return; }
             try
             {
-                using var context = new AppDbContext();
+                using var context = AppDbContextFactory.Default.CreateDbContext();
                 new DocumentExpiryService(context).ClearSnooze(
                     OfficeActor.FromSession(), selected.Id);
                 Refresh();
@@ -515,7 +513,7 @@ namespace SimpleAccountingAppNew.Views
                 { Owner = Window.GetWindow(this) };
                 if (dialog.ShowDialog() != true)
                     return;
-                using var context = new AppDbContext();
+                using var context = AppDbContextFactory.Default.CreateDbContext();
                 new DocumentExpiryService(context).Close(
                     OfficeActor.FromSession(), selected.Id,
                     dialog.Text("reason"));
@@ -530,7 +528,7 @@ namespace SimpleAccountingAppNew.Views
             if (selected == null) { NeedSelection(); return; }
             try
             {
-                using var context = new AppDbContext();
+                using var context = AppDbContextFactory.Default.CreateDbContext();
                 var events = new DocumentExpiryService(context)
                     .History(OfficeActor.FromSession(), selected.Id);
                 string text = events.Count == 0
@@ -543,7 +541,7 @@ namespace SimpleAccountingAppNew.Views
                             ? "" : $" — {e.Reason}") +
                         (string.IsNullOrWhiteSpace(e.Detail)
                             ? "" : $"\n  {e.Detail}")));
-                MessageBox.Show(Window.GetWindow(this), text,
+                AppDialogs.Show(Window.GetWindow(this), text,
                     $"تاريخ: {selected.Title}",
                     MessageBoxButton.OK, MessageBoxImage.Information);
             }
@@ -565,12 +563,12 @@ namespace SimpleAccountingAppNew.Views
         }
 
         private void NeedSelection() =>
-            MessageBox.Show(Window.GetWindow(this),
+            AppDialogs.Show(Window.GetWindow(this),
                 "اختر مستندًا من الجدول أولًا.", "المستندات والانتهاءات",
                 MessageBoxButton.OK, MessageBoxImage.Information);
 
         private void ShowError(Exception ex) =>
-            MessageBox.Show(Window.GetWindow(this), ex.Message,
+            AppDialogs.Show(Window.GetWindow(this), ex.Message,
                 "المستندات والانتهاءات",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
     }

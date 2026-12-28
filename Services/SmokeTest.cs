@@ -1,7 +1,4 @@
-using System;
-using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Resources;
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
@@ -67,7 +64,7 @@ namespace SimpleAccountingAppNew.Services
                     .Options;
                 using (var context = new AppDbContext(options))
                 {
-                    context.Database.Migrate();
+                    DatabaseMigrationService.Migrate(context);
                     Check("fresh database created and migrated",
                         File.Exists(dbPath) && new FileInfo(dbPath).Length > 0);
                     Check("no pending migrations",

@@ -1,19 +1,15 @@
-﻿using System;
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
+using System.Security.Cryptography;
 using System.Windows;
 using Microsoft.Win32;
 using System.Windows.Controls;
 using ClosedXML.Excel;
-using System.Data;
 using System.Windows.Media;
-using System.Threading.Tasks;
-using System.Collections.Generic;
-using System.Linq;
-using System.Security.Cryptography;
 using System.Windows.Xps.Packaging;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.Export;
+using SimpleAccountingAppNew.Views.Ui;
 
 namespace SimpleAccountingAppNew
 {
@@ -367,7 +363,7 @@ namespace SimpleAccountingAppNew
             // التحقق من وجود الملف
             if (!File.Exists(_filePath))
             {
-                MessageBox.Show("الملف المحدد غير موجود.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                AppDialogs.Show("الملف المحدد غير موجود.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                 return;
             }
 
@@ -435,7 +431,7 @@ namespace SimpleAccountingAppNew
                     Text = "⚠️ هذا الملف يحتوي على مراجب خارجية غير مدعومة للمعاينة",
                     FontSize = 18,
                     FontWeight = FontWeights.Bold,
-                    Foreground = new SolidColorBrush(Colors.Orange),
+                    Foreground = SimpleAccountingAppNew.Services.ThemeService.Brush("UiWarningTextBrush"),
                     TextAlignment = TextAlignment.Center,
                     Margin = new Thickness(0, 20, 0, 20)
                 };
@@ -452,7 +448,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show(
+                AppDialogs.Show(
                     ArabicError.Format("تحميل الملف للعرض", ex) +
                     "\n\nقد يحتوي الملف على مراجب خارجية غير مدعومة.\nيمكنك تجربة طباعة الملف مباشرة بدلاً من المعاينة.",
                     "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -481,7 +477,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show(
+                AppDialogs.Show(
                     ArabicError.Format($"فحص الملف قبل {actionArabic}", ex) +
                     "\n\nأغلق الملف في Word/Excel إن كان مفتوحًا للتعديل ثم حاول مجددًا. " +
                     $"لم تتم {actionArabic}.",
@@ -495,7 +491,7 @@ namespace SimpleAccountingAppNew
             lines.AddRange(unsupported.Take(10)
                 .Select(f => $"• {f.Placeholder} — في {f.Location}"));
             string listed = string.Join("\n", lines);
-            MessageBox.Show(
+            AppDialogs.Show(
                 $"الملف يحتوي عناصر نائبة غير مستبدلة:\n{listed}\n\n" +
                 $"استبدلها بقيم حقيقية في Word/Excel أو احذفها، ثم أعد {actionArabic}. " +
                 $"لم تتم {actionArabic}.",
@@ -516,7 +512,7 @@ namespace SimpleAccountingAppNew
                 // قراءة عدد النسخ بنفس التحقق الموحّد لكل مسارات الطباعة
                 if (!ClientTemplateFiles.TryParseCopies(CopiesTextBox.Text, out int copies))
                 {
-                    MessageBox.Show(
+                    AppDialogs.Show(
                         $"الرجاء إدخال عدد نسخ صحيح (بين 1 و{ClientTemplateFiles.MaxCopies}).",
                         "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
@@ -551,7 +547,7 @@ namespace SimpleAccountingAppNew
                 }
                 TemplatePrinterService.RememberPrinterName(printerName);
                 _onActualOutput?.Invoke();
-                MessageBox.Show(
+                AppDialogs.Show(
                     $"تم إرسال {copies} نسخة/نسخ إلى {printerLabel} عبر التطبيق المقترن بهذا النوع من الملفات في النظام، " +
                     "دون فتح نافذة إعدادات الطباعة.",
                     "طباعة", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -625,7 +621,7 @@ namespace SimpleAccountingAppNew
                     if (ClientTemplateFiles.IsProtectedSaveDestination(
                             destination, _protectedSavePaths))
                     {
-                        MessageBox.Show(
+                        AppDialogs.Show(
                             "لا يمكن الحفظ فوق هذا المسار لأنه قالب أصلي مضبوط في الإعدادات " +
                             "أو الملف المؤقت نفسه.\n\nاختر اسمًا أو مكانًا آخر لنسخة العميل، " +
                             "ثم أعد الحفظ. لم يُحفظ أي ملف ولم يتغير القالب الأصلي.",
@@ -640,7 +636,7 @@ namespace SimpleAccountingAppNew
                         ExportAuditOutcome.Success,
                         extension.TrimStart('.').ToUpperInvariant(), destination);
                     _onActualOutput?.Invoke();
-                    MessageBox.Show(
+                    AppDialogs.Show(
                         $"تم حفظ الملف بنجاح:\n{destination}",
                         "تم الحفظ", MessageBoxButton.OK, MessageBoxImage.Information);
                 }
@@ -682,7 +678,7 @@ namespace SimpleAccountingAppNew
                 catch (Exception ex)
                 {
                     _keptForUser = true;
-                    MessageBox.Show(
+                    AppDialogs.Show(
                         ArabicError.Format("حذف الملف المؤقت", ex) +
                         $"\n\nيبقى محفوظًا في:\n{_filePath}",
                         "الملف المؤقت", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -696,7 +692,7 @@ namespace SimpleAccountingAppNew
             else if (editJustLaunched) reasons.Add("قد يكون ما زال يُفتح في Word/Excel");
             if (modified) reasons.Add("تم تعديله بعد فتح المعاينة");
 
-            MessageBox.Show(
+            AppDialogs.Show(
                 $"لم يُحذف الملف المؤقت لأنه {string.Join(" و", reasons)}، حتى لا تضيع تعديلاتك.\n\n" +
                 $"مكانه:\n{_filePath}\n\n" +
                 "انسخه إلى مكان دائم إن أردت الاحتفاظ به؛ سيبقى في مجلد الملفات المؤقتة " +

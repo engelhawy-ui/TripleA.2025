@@ -1,12 +1,11 @@
-using System;
-using System.Collections.Generic;
 using System.Globalization;
-using System.Linq;
-using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Models.SiteManagement;
 using SimpleAccountingAppNew.Services.SiteManagement;
+using SimpleAccountingAppNew.Services.Navigation;
+using SimpleAccountingAppNew.Services.Plan4.Modules;
+using SimpleAccountingAppNew.Services.Plan4.Persistence;
 
 namespace SimpleAccountingAppNew.Services
 {
@@ -377,7 +376,8 @@ namespace SimpleAccountingAppNew.Services
                     return null;
                 }
                 fromQuantity = Math.Round(
-                    input.Quantity.Value * input.UnitPrice.Value, 2);
+                    input.Quantity.Value * input.UnitPrice.Value, 2,
+                    MidpointRounding.AwayFromZero);
             }
 
             if (input.Amount.HasValue && input.Amount.Value <= 0m)
@@ -457,6 +457,12 @@ namespace SimpleAccountingAppNew.Services
         /// </summary>
         public async Task<QuickClientDirectOptions> LoadOptionsAsync(int clientId)
         {
+            // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل القراءة الحساسة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.ClientAccounts, "client-direct-material",
+                (clientId).ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                RecordAction.View, AppPermission.ViewFinancialRecords);
             // المؤرشف مغلق تشغيليًا: لا يُعرض خيارًا لاحتساب أتعاب جديدة
             var percentageContracts = (await _context.ProfessionalSupervisionContracts
                     .AsNoTracking()
@@ -520,6 +526,12 @@ namespace SimpleAccountingAppNew.Services
         public async Task<bool> HasPossibleDuplicateSiteExpenseAsync(
             int clientId, int? siteProjectId, DateTime date, decimal total)
         {
+            // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل القراءة الحساسة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.ClientAccounts, "client-direct-material",
+                (clientId).ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                RecordAction.View, AppPermission.ViewFinancialRecords);
             var duplicates = await new SupervisionFeeService(_context)
                 .FindPotentialDuplicateExpensesAsync(
                     clientId, siteProjectId, date, total);
@@ -536,6 +548,12 @@ namespace SimpleAccountingAppNew.Services
         public async Task<QuickClientDirectResult> CreateAsync(
             QuickClientDirectMaterialInput input, string? user = null)
         {
+            // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل الكتابة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.ClientAccounts, "client-direct-material",
+                (input.ClientId).ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                RecordAction.Create, AppPermission.ViewFinancialRecords);
             var errors = Validate(input);
             if (errors.Count > 0)
                 throw new InvalidOperationException(string.Join("\n", errors));
@@ -693,7 +711,10 @@ namespace SimpleAccountingAppNew.Services
                 if (int.TryParse(number.Substring(3), out int parsed) && parsed > num)
                     num = parsed;
             }
-            return $"PI-{num + 1}";
+            long reserved = await NumberSequenceAllocator
+                .ReserveAsync(_context, 0,
+                    "legacy:purchase-invoice-pi", 0, num + 1L);
+            return $"PI-{reserved}";
         }
     }
 }

@@ -7,7 +7,7 @@
         xmlns:views="clr-namespace:SimpleAccountingAppNew.Views"
         mc:Ignorable="d"
         FlowDirection="RightToLeft"
-        Background="#F0F2F5"
+        Background="{DynamicResource UiInfoSoftBrush}"
         AutomationProperties.AutomationId="W6.AdvancedReportsWindow">
 
     <views:ReportsAdminContentBase.Resources>
@@ -18,22 +18,22 @@
 
         <!-- Modern Card Style -->
         <Style x:Key="CardStyle" TargetType="Border">
-            <Setter Property="Background" Value="White"/>
+            <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/>
             <Setter Property="CornerRadius" Value="8"/>
             <Setter Property="Padding" Value="20"/>
             <Setter Property="Margin" Value="0,0,0,15"/>
-            <Setter Property="BorderBrush" Value="#E5E7EB"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiBorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
         </Style>
 
         <!-- Stat Card Style -->
         <Style x:Key="StatCardStyle" TargetType="Border">
-            <Setter Property="Background" Value="White"/>
+            <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/>
             <Setter Property="CornerRadius" Value="6"/>
             <Setter Property="Padding" Value="15"/>
             <Setter Property="Margin" Value="8"/>
             <Setter Property="MinHeight" Value="120"/>
-            <Setter Property="BorderBrush" Value="#E5E7EB"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiBorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
         </Style>
 
@@ -41,14 +41,14 @@
         <Style x:Key="HeaderStyle" TargetType="TextBlock">
             <Setter Property="FontSize" Value="20"/>
             <Setter Property="FontWeight" Value="Bold"/>
-            <Setter Property="Foreground" Value="#1F2937"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
             <Setter Property="Margin" Value="0,0,0,20"/>
         </Style>
 
         <!-- Primary Button Style -->
         <Style x:Key="PrimaryButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="#3B82F6"/>
-            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Background" Value="{DynamicResource UiPrimaryBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiOnColorBrush}"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Padding" Value="16,6"/>
             <Setter Property="MinHeight" Value="34"/>
@@ -69,15 +69,15 @@
             </Setter>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#2563EB"/>
+                    <Setter Property="Background" Value="{DynamicResource UiPrimaryBrush}"/>
                 </Trigger>
             </Style.Triggers>
         </Style>
 
         <!-- Secondary Button Style -->
         <Style x:Key="SecondaryButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="#6B7280"/>
-            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Background" Value="{DynamicResource UiNeutralButtonBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiOnColorBrush}"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Padding" Value="16,6"/>
             <Setter Property="MinHeight" Value="34"/>
@@ -98,15 +98,15 @@
             </Setter>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#4B5563"/>
+                    <Setter Property="Background" Value="{DynamicResource UiNeutralButtonBrush}"/>
                 </Trigger>
             </Style.Triggers>
         </Style>
 
         <!-- Success Button Style -->
         <Style x:Key="SuccessButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="#10B981"/>
-            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Background" Value="{DynamicResource UiSuccessBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiOnColorBrush}"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Padding" Value="16,6"/>
             <Setter Property="MinHeight" Value="34"/>
@@ -127,15 +127,15 @@
             </Setter>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#059669"/>
+                    <Setter Property="Background" Value="{DynamicResource UiSuccessBrush}"/>
                 </Trigger>
             </Style.Triggers>
         </Style>
 
         <!-- Warning Button Style -->
         <Style x:Key="WarningButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="#F59E0B"/>
-            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Background" Value="{DynamicResource UiWarningBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiOnColorBrush}"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Padding" Value="16,6"/>
             <Setter Property="MinHeight" Value="34"/>
@@ -156,23 +156,23 @@
             </Setter>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#D97706"/>
+                    <Setter Property="Background" Value="{DynamicResource UiWarningBrush}"/>
                 </Trigger>
             </Style.Triggers>
         </Style>
 
         <!-- DataGrid Style -->
         <Style x:Key="ModernDataGridStyle" TargetType="DataGrid">
-            <Setter Property="Background" Value="White"/>
+            <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="GridLinesVisibility" Value="Horizontal"/>
-            <Setter Property="HorizontalGridLinesBrush" Value="#E5E7EB"/>
+            <Setter Property="HorizontalGridLinesBrush" Value="{DynamicResource UiBorderBrush}"/>
             <Setter Property="HeadersVisibility" Value="Column"/>
             <Setter Property="AutoGenerateColumns" Value="False"/>
             <Setter Property="IsReadOnly" Value="True"/>
             <Setter Property="SelectionMode" Value="Single"/>
-            <Setter Property="AlternatingRowBackground" Value="#F9FAFB"/>
-            <Setter Property="RowBackground" Value="White"/>
+            <Setter Property="AlternatingRowBackground" Value="{DynamicResource UiSurfaceBrush}"/>
+            <Setter Property="RowBackground" Value="{DynamicResource UiSurfaceBrush}"/>
             <Setter Property="FontSize" Value="13"/>
         </Style>
         </ResourceDictionary>
@@ -197,7 +197,7 @@
             </Grid.RowDefinitions>
 
             <!-- Header -->
-            <Border Grid.Row="0" Background="White" CornerRadius="8" Padding="20" Margin="0,0,0,15" BorderBrush="#E5E7EB" BorderThickness="1">
+            <Border Grid.Row="0" Background="{DynamicResource UiSurfaceBrush}" CornerRadius="8" Padding="20" Margin="0,0,0,15" BorderBrush="{DynamicResource UiBorderBrush}" BorderThickness="1">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
@@ -219,15 +219,15 @@
                     <!-- Title in Center -->
                     <StackPanel Grid.Column="1" HorizontalAlignment="Center">
                         <TextBlock Text="📊 التقارير والإحصائيات المتقدمة"
-                                   FontSize="26" FontWeight="Bold" Foreground="#1F2937"/>
+                                   FontSize="26" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}"/>
                         <TextBlock Text="تحليل شامل للأداء المالي والعمليات"
-                                   FontSize="13" Foreground="#6B7280" Margin="0,4,0,0"/>
+                                   FontSize="13" Foreground="{DynamicResource UiTextSecondaryBrush}" Margin="0,4,0,0"/>
                     </StackPanel>
                 </Grid>
             </Border>
 
             <!-- Filters -->
-            <Border Grid.Row="1" Background="White" CornerRadius="8" Padding="15" Margin="0,0,0,15" BorderBrush="#E5E7EB" BorderThickness="1">
+            <Border Grid.Row="1" Background="{DynamicResource UiSurfaceBrush}" CornerRadius="8" Padding="15" Margin="0,0,0,15" BorderBrush="{DynamicResource UiBorderBrush}" BorderThickness="1">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
@@ -237,10 +237,10 @@
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
 
-                    <TextBlock Grid.Column="0" Text="من:" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="#374151" FontWeight="SemiBold"/>
+                    <TextBlock Grid.Column="0" Text="من:" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{DynamicResource UiTextBrush}" FontWeight="SemiBold"/>
                     <DatePicker x:Name="FromDateDatePicker" Grid.Column="1" Width="140" Height="36" Margin="0,0,15,0" FontSize="13"/>
 
-                    <TextBlock Grid.Column="2" Text="إلى:" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="#374151" FontWeight="SemiBold"/>
+                    <TextBlock Grid.Column="2" Text="إلى:" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{DynamicResource UiTextBrush}" FontWeight="SemiBold"/>
                     <DatePicker x:Name="ToDateDatePicker" Grid.Column="3" Width="140" Height="36" Margin="0,0,10,0" FontSize="13" HorizontalAlignment="Left"/>
 
                     <Button x:Name="RefreshButton" Grid.Column="4" Content="🔄 تحديث"
@@ -260,16 +260,16 @@
                         <Setter Property="Template">
                             <Setter.Value>
                                 <ControlTemplate TargetType="TabItem">
-                                    <Border Name="Border" Background="White" CornerRadius="6,6,0,0"
-                                            BorderThickness="1,1,1,0" BorderBrush="#E5E7EB"
+                                    <Border Name="Border" Background="{DynamicResource UiSurfaceBrush}" CornerRadius="6,6,0,0"
+                                            BorderThickness="1,1,1,0" BorderBrush="{DynamicResource UiBorderBrush}"
                                             Padding="{TemplateBinding Padding}" Margin="{TemplateBinding Margin}">
                                         <ContentPresenter x:Name="ContentSite" ContentSource="Header"
                                                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                     </Border>
                                     <ControlTemplate.Triggers>
                                         <Trigger Property="IsSelected" Value="True">
-                                            <Setter Property="Background" TargetName="Border" Value="#3B82F6"/>
-                                            <Setter Property="BorderBrush" TargetName="Border" Value="#3B82F6"/>
+                                            <Setter Property="Background" TargetName="Border" Value="{DynamicResource UiPrimaryBrush}"/>
+                                            <Setter Property="BorderBrush" TargetName="Border" Value="{DynamicResource UiPrimaryBrush}"/>
                                         </Trigger>
                                     </ControlTemplate.Triggers>
                                 </ControlTemplate>
@@ -293,49 +293,49 @@
                                     </Grid.ColumnDefinitions>
 
                                     <!-- Total Income -->
-                                    <Border Grid.Column="0" Style="{StaticResource StatCardStyle}" Background="#ECFDF5">
+                                    <Border Grid.Column="0" Style="{StaticResource StatCardStyle}" Background="{DynamicResource UiSuccessSoftBrush}">
                                         <StackPanel HorizontalAlignment="Center">
                                             <TextBlock Text="💰" FontSize="30" HorizontalAlignment="Center" Margin="0,0,0,6"/>
-                                            <TextBlock Text="إجمالي الإيرادات (حركات الخزينة)" FontSize="12" Foreground="#059669" FontWeight="Bold"/>
+                                            <TextBlock Text="إجمالي الإيرادات (حركات الخزينة)" FontSize="12" Foreground="{DynamicResource UiSuccessTextBrush}" FontWeight="Bold"/>
                                             <TextBlock x:Name="TotalIncomeText" Text="0 ج.م" FontSize="18" FontWeight="Bold"
-                                                       Foreground="#059669" HorizontalAlignment="Center" Margin="0,6,0,0"/>
+                                                       Foreground="{DynamicResource UiSuccessTextBrush}" HorizontalAlignment="Center" Margin="0,6,0,0"/>
                                         </StackPanel>
                                     </Border>
 
                                     <!-- Total Expenses -->
-                                    <Border Grid.Column="1" Style="{StaticResource StatCardStyle}" Background="#FEF2F2">
+                                    <Border Grid.Column="1" Style="{StaticResource StatCardStyle}" Background="{DynamicResource UiDangerSoftBrush}">
                                         <StackPanel HorizontalAlignment="Center">
                                             <TextBlock Text="💸" FontSize="30" HorizontalAlignment="Center" Margin="0,0,0,6"/>
-                                            <TextBlock Text="إجمالي المصروفات التشغيلية (حركات الخزينة، بلا شخصي/مسحوبات شركاء)" TextWrapping="Wrap" TextAlignment="Center" FontSize="12" Foreground="#DC2626" FontWeight="Bold"/>
+                                            <TextBlock Text="إجمالي المصروفات التشغيلية (حركات الخزينة، بلا شخصي/مسحوبات شركاء)" TextWrapping="Wrap" TextAlignment="Center" FontSize="12" Foreground="{DynamicResource UiDangerTextBrush}" FontWeight="Bold"/>
                                             <TextBlock x:Name="TotalExpenseText" Text="0 ج.م" FontSize="18" FontWeight="Bold"
-                                                       Foreground="#DC2626" HorizontalAlignment="Center" Margin="0,6,0,0"/>
+                                                       Foreground="{DynamicResource UiDangerTextBrush}" HorizontalAlignment="Center" Margin="0,6,0,0"/>
                                         </StackPanel>
                                     </Border>
 
                                     <!-- Net Profit -->
-                                    <Border Grid.Column="2" Style="{StaticResource StatCardStyle}" Background="#EFF6FF">
+                                    <Border Grid.Column="2" Style="{StaticResource StatCardStyle}" Background="{DynamicResource UiInfoSoftBrush}">
                                         <StackPanel HorizontalAlignment="Center">
                                             <TextBlock Text="📈" FontSize="30" HorizontalAlignment="Center" Margin="0,0,0,6"/>
-                                            <TextBlock Text="صافي الربح التشغيلي (حركات الخزينة)" FontSize="12" Foreground="#2563EB" FontWeight="Bold"/>
+                                            <TextBlock Text="صافي الربح التشغيلي (حركات الخزينة)" FontSize="12" Foreground="{DynamicResource UiPrimaryTextBrush}" FontWeight="Bold"/>
                                             <TextBlock x:Name="NetProfitText" Text="0 ج.م" FontSize="18" FontWeight="Bold"
-                                                       Foreground="#2563EB" HorizontalAlignment="Center" Margin="0,6,0,0"/>
+                                                       Foreground="{DynamicResource UiPrimaryTextBrush}" HorizontalAlignment="Center" Margin="0,6,0,0"/>
                                         </StackPanel>
                                     </Border>
 
                                     <!-- Total Transactions -->
-                                    <Border Grid.Column="3" Style="{StaticResource StatCardStyle}" Background="#F5F3FF">
+                                    <Border Grid.Column="3" Style="{StaticResource StatCardStyle}" Background="{DynamicResource UiInfoSoftBrush}">
                                         <StackPanel HorizontalAlignment="Center">
                                             <TextBlock Text="🔄" FontSize="30" HorizontalAlignment="Center" Margin="0,0,0,6"/>
-                                            <TextBlock Text="عدد حركات الخزينة" FontSize="12" Foreground="#7C3AED" FontWeight="Bold"/>
+                                            <TextBlock Text="عدد حركات الخزينة" FontSize="12" Foreground="{DynamicResource UiPurpleTextBrush}" FontWeight="Bold"/>
                                             <TextBlock x:Name="TotalTransactionsText" Text="0" FontSize="18" FontWeight="Bold"
-                                                       Foreground="#7C3AED" HorizontalAlignment="Center" Margin="0,6,0,0"/>
+                                                       Foreground="{DynamicResource UiPurpleTextBrush}" HorizontalAlignment="Center" Margin="0,6,0,0"/>
                                         </StackPanel>
                                     </Border>
                                 </Grid>
                             </Border>
 
                             <TextBlock x:Name="NonOperatingOutflowText" FontSize="13"
-                                       Foreground="#92400E" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource UiWarningTextBrush}" FontWeight="SemiBold"
                                        Margin="4,0,0,12" TextWrapping="Wrap"
                                        Text="صادر غير تشغيلي (شخصي + مسحوبات شركاء): 0.00 ج.م — نقدي خارج المصروفات التشغيلية والصافي أعلاه"/>
                             <!-- Monthly Summary -->
@@ -396,7 +396,7 @@
                                     <TextBlock Text="⭐ أهم العملاء (حسب إيراد العميل المحصّل: وارد + دفع عميل)" Style="{StaticResource HeaderStyle}"
                                                ToolTip="الترتيب بإيراد العميل المحصّل بالفترة (وارد + دفع عميل فقط؛ الإيداع ومرآة أتعاب الإشراف خارجان)، أعلى 10 من ذوي إيراد موجب. المصروفات تشغيلية مرتبطة بالعميل بلا سحب، والصافي الإيراد ناقصها"/>
                                     <TextBlock Text="تعريف: إيراد محصّل = وارد + دفع عميل (لا إيداع ولا مرآة أتعاب)؛ المصروفات تشغيلية مرتبطة بالعميل بلا سحب."
-                                               FontSize="12" Foreground="#5D6D7E" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                                               FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,8"/>
                                     <DataGrid x:Name="TopClientsDataGrid" Height="260" Margin="0"
                                               Style="{StaticResource ModernDataGridStyle}" AutoGenerateColumns="False">
                                         <DataGrid.Columns>

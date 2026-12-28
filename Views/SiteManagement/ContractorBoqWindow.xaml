@@ -4,7 +4,7 @@
         Title="مستخلصات مقاول بجدول كميات BOQ" Height="920" Width="1080"
         WindowStartupLocation="CenterScreen"
         FlowDirection="RightToLeft"
-        Background="#F5F6FA">
+        Background="{DynamicResource UiContentBackgroundBrush}">
     <Grid Margin="16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -14,68 +14,68 @@
 
         <StackPanel Grid.Row="0" Margin="0,0,0,10">
             <TextBlock x:Name="HeaderText" FontSize="17" FontWeight="Bold"
-                       Foreground="#2C3E50" TextWrapping="Wrap"/>
-            <TextBlock x:Name="SummaryText" FontSize="13" Foreground="#566573"
+                       Foreground="{DynamicResource UiTextBrush}" TextWrapping="Wrap"/>
+            <TextBlock x:Name="SummaryText" FontSize="13" Foreground="{DynamicResource UiTextSecondaryBrush}"
                        TextWrapping="Wrap" Margin="0,4,0,0"/>
         </StackPanel>
 
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
             <StackPanel>
                 <!-- الاتفاق -->
-                <Border Background="White" CornerRadius="8" Padding="12" Margin="0,0,0,10"
-                        BorderBrush="#D5D8DC" BorderThickness="1">
+                <Border Background="{DynamicResource UiSurfaceBrush}" CornerRadius="8" Padding="12" Margin="0,0,0,10"
+                        BorderBrush="{DynamicResource UiBorderStrongBrush}" BorderThickness="1">
                     <StackPanel>
                         <TextBlock Text="اتفاق المقاول وشروطه الصريحة (لا نسبة افتراضية — صفر اختيار صريح)"
-                                   FontWeight="Bold" FontSize="15" Foreground="#2C3E50" TextWrapping="Wrap"/>
+                                   FontWeight="Bold" FontSize="15" Foreground="{DynamicResource UiTextBrush}" TextWrapping="Wrap"/>
                         <Grid Margin="0,8,0,0">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0" Margin="0,0,8,0">
-                                <TextBlock Text="المقاول *" FontWeight="Bold" Foreground="#2C3E50"/>
+                                <TextBlock Text="المقاول *" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}"/>
                                 <ComboBox x:Name="ContractorComboBox" Height="34" FontSize="14" Margin="0,4,0,10"
                                           Style="{StaticResource ComboBoxStyle}"/>
-                                <TextBlock Text="عنوان الاتفاق *" FontWeight="Bold" Foreground="#2C3E50"/>
+                                <TextBlock Text="عنوان الاتفاق *" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}"/>
                                 <TextBox x:Name="TitleTextBox" Height="34" Padding="8" FontSize="14" Margin="0,4,0,10"/>
-                                <TextBlock Text="المرحلة (اختياري)" FontWeight="Bold" Foreground="#2C3E50"/>
+                                <TextBlock Text="المرحلة (اختياري)" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}"/>
                                 <ComboBox x:Name="StageComboBox" Height="34" FontSize="14" Margin="0,4,0,10"
                                           Style="{StaticResource ComboBoxStyle}"/>
-                                <TextBlock Text="من يدفع للمقاول" FontWeight="Bold" Foreground="#2C3E50"/>
+                                <TextBlock Text="من يدفع للمقاول" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}"/>
                                 <ComboBox x:Name="PaidByComboBox" Height="34" FontSize="14" Margin="0,4,0,10"
                                           Style="{StaticResource ComboBoxStyle}"/>
                             </StackPanel>
                             <StackPanel Grid.Column="1" Margin="8,0,0,0">
-                                <TextBlock Text="نسبة الاحتجاز % (صفر = لا احتجاز)" FontWeight="Bold" Foreground="#2C3E50"/>
+                                <TextBlock Text="نسبة الاحتجاز % (صفر = لا احتجاز)" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}"/>
                                 <TextBox x:Name="RetentionPercentageTextBox" Height="34" Padding="8" FontSize="14" Margin="0,4,0,10" Text="0"/>
-                                <TextBlock Text="سقف إجمالي الاحتجاز (فارغ = بلا سقف)" FontWeight="Bold" Foreground="#2C3E50"/>
+                                <TextBlock Text="سقف إجمالي الاحتجاز (فارغ = بلا سقف)" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}"/>
                                 <TextBox x:Name="RetentionCapTextBox" Height="34" Padding="8" FontSize="14" Margin="0,4,0,10"/>
-                                <TextBlock Text="الدفعة المقدمة المتفق عليها (صفر = لا دفعة)" FontWeight="Bold" Foreground="#2C3E50"/>
+                                <TextBlock Text="الدفعة المقدمة المتفق عليها (صفر = لا دفعة)" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}"/>
                                 <TextBox x:Name="AdvanceAmountTextBox" Height="34" Padding="8" FontSize="14" Margin="0,4,0,10" Text="0"/>
-                                <TextBlock Text="نسبة استرداد الدفعة من كل مستخلص %" FontWeight="Bold" Foreground="#2C3E50"/>
+                                <TextBlock Text="نسبة استرداد الدفعة من كل مستخلص %" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}"/>
                                 <TextBox x:Name="AdvanceRecoveryTextBox" Height="34" Padding="8" FontSize="14" Margin="0,4,0,10" Text="0"/>
                             </StackPanel>
                         </Grid>
-                        <TextBlock Text="شروط الاتفاق" FontWeight="Bold" Foreground="#2C3E50"/>
+                        <TextBlock Text="شروط الاتفاق" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}"/>
                         <TextBox x:Name="TermsTextBox" Height="44" Padding="8" FontSize="14"
                                  TextWrapping="Wrap" AcceptsReturn="True" Margin="0,4,0,8"/>
                         <WrapPanel>
                             <Button x:Name="CreateAgreementButton" Content="إنشاء الاتفاق ببنوده"
                                     AutomationProperties.AutomationId="CreateBoqAgreementButton"
-                                    Margin="4" Padding="16,8" Background="#27AE60" Foreground="White"
+                                    Margin="4" Padding="16,8" Background="{DynamicResource UiSuccessBrush}" Foreground="{DynamicResource UiOnColorBrush}"
                                     FontWeight="Bold" Click="CreateAgreement_Click"/>
-                            <TextBlock x:Name="AgreementStateText" FontSize="13" Foreground="#566573"
+                            <TextBlock x:Name="AgreementStateText" FontSize="13" Foreground="{DynamicResource UiTextSecondaryBrush}"
                                        Margin="12,8,0,0" TextWrapping="Wrap"/>
                         </WrapPanel>
                     </StackPanel>
                 </Border>
 
                 <!-- جدول الكميات -->
-                <Border Background="White" CornerRadius="8" Padding="12" Margin="0,0,0,10"
-                        BorderBrush="#D5D8DC" BorderThickness="1">
+                <Border Background="{DynamicResource UiSurfaceBrush}" CornerRadius="8" Padding="12" Margin="0,0,0,10"
+                        BorderBrush="{DynamicResource UiBorderStrongBrush}" BorderThickness="1">
                     <StackPanel>
                         <TextBlock Text="جدول الكميات BOQ — بعد أول مستخلص معتمد يتجمد السطر والزيادة بسطر جديد"
-                                   FontWeight="Bold" FontSize="15" Foreground="#2C3E50" TextWrapping="Wrap"/>
+                                   FontWeight="Bold" FontSize="15" Foreground="{DynamicResource UiTextBrush}" TextWrapping="Wrap"/>
                         <DataGrid x:Name="BoqLinesDataGrid" Height="190" Margin="0,8,0,8"
                                   AutoGenerateColumns="False" CanUserAddRows="False"
                                   FontSize="13" FlowDirection="RightToLeft">
@@ -91,34 +91,34 @@
                         </DataGrid>
                         <WrapPanel>
                             <Button Content="+ بند" Margin="4" Padding="14,7"
-                                    Background="#3498DB" Foreground="White" Click="AddBoqLine_Click"/>
+                                    Background="{DynamicResource UiPrimaryBrush}" Foreground="{DynamicResource UiOnColorBrush}" Click="AddBoqLine_Click"/>
                             <Button Content="حذف البند المحدد (قبل الإنشاء فقط)" Margin="4" Padding="14,7"
-                                    Background="#C0392B" Foreground="White" Click="RemoveBoqLine_Click"/>
+                                    Background="{DynamicResource UiDangerBrush}" Foreground="{DynamicResource UiOnColorBrush}" Click="RemoveBoqLine_Click"/>
                             <Button x:Name="SaveNewBoqLineButton" Content="حفظ البند الجديد المحدد في الاتفاق"
-                                    Margin="4" Padding="14,7" Background="#7D6608" Foreground="White"
+                                    Margin="4" Padding="14,7" Background="{DynamicResource UiWarningBrush}" Foreground="{DynamicResource UiOnColorBrush}"
                                     Click="SaveNewBoqLine_Click"/>
                             <TextBlock x:Name="BoqTotalText" FontSize="14" FontWeight="Bold"
-                                       Foreground="#2C3E50" Margin="12,8,0,0" TextWrapping="Wrap"/>
+                                       Foreground="{DynamicResource UiTextBrush}" Margin="12,8,0,0" TextWrapping="Wrap"/>
                         </WrapPanel>
                     </StackPanel>
                 </Border>
 
                 <!-- المستخلصات -->
-                <Border x:Name="CertificatesPanel" Background="White" CornerRadius="8" Padding="12" Margin="0,0,0,10"
-                        BorderBrush="#27AE60" BorderThickness="1">
+                <Border x:Name="CertificatesPanel" Background="{DynamicResource UiSurfaceBrush}" CornerRadius="8" Padding="12" Margin="0,0,0,10"
+                        BorderBrush="{DynamicResource UiSuccessBrush}" BorderThickness="1">
                     <StackPanel>
                         <TextBlock Text="المستخلصات — قياس تراكمي، السابق مقفل من آخر معتمد، والفترة مشتقة"
-                                   FontWeight="Bold" FontSize="15" Foreground="#2C3E50" TextWrapping="Wrap"/>
+                                   FontWeight="Bold" FontSize="15" Foreground="{DynamicResource UiTextBrush}" TextWrapping="Wrap"/>
                         <WrapPanel Margin="0,8,0,0">
                             <Button x:Name="NewDraftButton" Content="+ مستخلص جديد (مسودة)"
                                     AutomationProperties.AutomationId="NewBoqDraftButton"
-                                    Margin="4" Padding="14,7" Background="#27AE60" Foreground="White"
+                                    Margin="4" Padding="14,7" Background="{DynamicResource UiSuccessBrush}" Foreground="{DynamicResource UiOnColorBrush}"
                                     FontWeight="Bold" Click="NewDraft_Click"/>
                             <ComboBox x:Name="CertificateComboBox" Height="34" Width="430" Margin="4"
                                       FontSize="13" Style="{StaticResource ComboBoxStyle}"
                                       SelectionChanged="Certificate_SelectionChanged"/>
                         </WrapPanel>
-                        <TextBlock x:Name="CertificateStateText" FontSize="13" Foreground="#566573"
+                        <TextBlock x:Name="CertificateStateText" FontSize="13" Foreground="{DynamicResource UiTextSecondaryBrush}"
                                    TextWrapping="Wrap" Margin="0,6,0,8"/>
                         <Grid>
                             <Grid.ColumnDefinitions>
@@ -128,15 +128,15 @@
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0" Margin="0,0,6,0">
-                                <TextBlock Text="تاريخ القياس" FontWeight="Bold" Foreground="#2C3E50"/>
+                                <TextBlock Text="تاريخ القياس" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}"/>
                                 <DatePicker x:Name="MeasurementDatePicker" Height="34" FontSize="14" Margin="0,4,0,8"/>
                             </StackPanel>
                             <StackPanel Grid.Column="1" Margin="6,0,6,0">
-                                <TextBlock Text="الفترة من (اختياري)" FontWeight="Bold" Foreground="#2C3E50"/>
+                                <TextBlock Text="الفترة من (اختياري)" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}"/>
                                 <DatePicker x:Name="PeriodFromPicker" Height="34" FontSize="14" Margin="0,4,0,8"/>
                             </StackPanel>
                             <StackPanel Grid.Column="2" Margin="6,0,6,0">
-                                <TextBlock Text="الفترة إلى (اختياري)" FontWeight="Bold" Foreground="#2C3E50"/>
+                                <TextBlock Text="الفترة إلى (اختياري)" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}"/>
                                 <DatePicker x:Name="PeriodToPicker" Height="34" FontSize="14" Margin="0,4,0,8"/>
                             </StackPanel>
                             <StackPanel Grid.Column="3" Margin="6,0,0,0">
@@ -157,7 +157,7 @@
                             </DataGrid.Columns>
                         </DataGrid>
                         <TextBlock Text="خصومات مفصلة بسبب ومستند (لا خصم مقطوع بلا سبب)"
-                                   FontWeight="Bold" Foreground="#2C3E50"/>
+                                   FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}"/>
                         <DataGrid x:Name="DeductionsDataGrid" Height="110" Margin="0,6,0,8"
                                   AutoGenerateColumns="False" CanUserAddRows="False"
                                   FontSize="13" FlowDirection="RightToLeft">
@@ -169,44 +169,44 @@
                         </DataGrid>
                         <WrapPanel>
                             <Button Content="+ خصم" Margin="4" Padding="14,7"
-                                    Background="#3498DB" Foreground="White" Click="AddDeduction_Click"/>
+                                    Background="{DynamicResource UiPrimaryBrush}" Foreground="{DynamicResource UiOnColorBrush}" Click="AddDeduction_Click"/>
                             <Button Content="حذف الخصم المحدد" Margin="4" Padding="14,7"
-                                    Background="#C0392B" Foreground="White" Click="RemoveDeduction_Click"/>
+                                    Background="{DynamicResource UiDangerBrush}" Foreground="{DynamicResource UiOnColorBrush}" Click="RemoveDeduction_Click"/>
                         </WrapPanel>
-                        <TextBlock Text="ملاحظات المستخلص" FontWeight="Bold" Foreground="#2C3E50" Margin="0,8,0,0"/>
+                        <TextBlock Text="ملاحظات المستخلص" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}" Margin="0,8,0,0"/>
                         <TextBox x:Name="CertificateNotesTextBox" Height="40" Padding="8" FontSize="14"
                                  TextWrapping="Wrap" AcceptsReturn="True" Margin="0,4,0,8"/>
                         <TextBlock x:Name="CertificateTotalsText" FontSize="14" FontWeight="Bold"
-                                   Foreground="#2C3E50" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                                   Foreground="{DynamicResource UiTextBrush}" TextWrapping="Wrap" Margin="0,0,0,8"/>
                         <WrapPanel>
                             <Button x:Name="SaveDraftButton" Content="حفظ المسودة"
                                     AutomationProperties.AutomationId="SaveBoqDraftButton"
-                                    Margin="4" Padding="16,8" Background="#3498DB" Foreground="White"
+                                    Margin="4" Padding="16,8" Background="{DynamicResource UiPrimaryBrush}" Foreground="{DynamicResource UiOnColorBrush}"
                                     FontWeight="Bold" Click="SaveDraft_Click"/>
                             <Button x:Name="ApproveButton" Content="اعتماد المستخلص (فاتورة مستقلة بالإجمالي)"
                                     AutomationProperties.AutomationId="ApproveBoqButton"
-                                    Margin="4" Padding="16,8" Background="#27AE60" Foreground="White"
+                                    Margin="4" Padding="16,8" Background="{DynamicResource UiSuccessBrush}" Foreground="{DynamicResource UiOnColorBrush}"
                                     FontWeight="Bold" Click="Approve_Click"/>
                             <Button x:Name="ReverseButton" Content="عكس بإشعار دائن"
-                                    Margin="4" Padding="16,8" Background="#C0392B" Foreground="White"
+                                    Margin="4" Padding="16,8" Background="{DynamicResource UiDangerBrush}" Foreground="{DynamicResource UiOnColorBrush}"
                                     Click="Reverse_Click"/>
                             <Button x:Name="PrintButton" Content="طباعة / معاينة المستخلص"
                                     AutomationProperties.AutomationId="PrintBoqButton"
-                                    Margin="4" Padding="16,8" Background="#7D6608" Foreground="White"
+                                    Margin="4" Padding="16,8" Background="{DynamicResource UiWarningBrush}" Foreground="{DynamicResource UiOnColorBrush}"
                                     FontWeight="Bold" Click="Print_Click"/>
                         </WrapPanel>
                     </StackPanel>
                 </Border>
 
                 <!-- الدفعات والاحتجاز -->
-                <Border x:Name="PaymentsPanel" Background="White" CornerRadius="8" Padding="12" Margin="0,0,0,10"
-                        BorderBrush="#D5D8DC" BorderThickness="1">
+                <Border x:Name="PaymentsPanel" Background="{DynamicResource UiSurfaceBrush}" CornerRadius="8" Padding="12" Margin="0,0,0,10"
+                        BorderBrush="{DynamicResource UiBorderStrongBrush}" BorderThickness="1">
                     <StackPanel>
                         <TextBlock Text="ربط الدفعات والإفراج عن الاحتجاز"
-                                   FontWeight="Bold" FontSize="15" Foreground="#2C3E50"/>
+                                   FontWeight="Bold" FontSize="15" Foreground="{DynamicResource UiTextBrush}"/>
                         <TextBlock Text="الربط تصنيف لدفعة مورد قائمة على الحساب بحركتها في الخزينة — لا دفعة جديدة من هنا ولا تغيير لرصيد المورد. سجّل الدفعة أولًا من «مدفوعات الموردين» بلا ربطها بفاتورة شراء، ثم اربطها هنا. الاحتجاز منفصل ويُفرج عنه بسجل موثق."
-                                   FontSize="12" Foreground="#566573" TextWrapping="Wrap" Margin="0,4,0,8"/>
-                        <TextBlock x:Name="PaymentsSummaryText" FontSize="13" Foreground="#2C3E50"
+                                   FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}" TextWrapping="Wrap" Margin="0,4,0,8"/>
+                        <TextBlock x:Name="PaymentsSummaryText" FontSize="13" Foreground="{DynamicResource UiTextBrush}"
                                    TextWrapping="Wrap" Margin="0,0,0,8"/>
                         <Grid>
                             <Grid.ColumnDefinitions>
@@ -215,17 +215,17 @@
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0" Margin="0,0,6,0">
-                                <TextBlock Text="دفعة قائمة قابلة للربط" FontWeight="Bold" Foreground="#2C3E50"/>
+                                <TextBlock Text="دفعة قائمة قابلة للربط" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}"/>
                                 <ComboBox x:Name="AllocatablePaymentComboBox" Height="34" FontSize="13" Margin="0,4,0,8"
                                           Style="{StaticResource ComboBoxStyle}"/>
                             </StackPanel>
                             <StackPanel Grid.Column="1" Margin="6,0,6,0">
-                                <TextBlock Text="نوع الربط" FontWeight="Bold" Foreground="#2C3E50"/>
+                                <TextBlock Text="نوع الربط" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}"/>
                                 <ComboBox x:Name="AllocationKindComboBox" Height="34" FontSize="13" Margin="0,4,0,8"
                                           Style="{StaticResource ComboBoxStyle}"/>
                             </StackPanel>
                             <StackPanel Grid.Column="2" Margin="6,0,0,0">
-                                <TextBlock Text="المبلغ المربوط" FontWeight="Bold" Foreground="#2C3E50"/>
+                                <TextBlock Text="المبلغ المربوط" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}"/>
                                 <TextBox x:Name="AllocationAmountTextBox" Height="34" Padding="8" FontSize="14" Margin="0,4,0,8"/>
                             </StackPanel>
                         </Grid>
@@ -235,10 +235,10 @@
                         <WrapPanel>
                             <Button x:Name="AllocateButton" Content="ربط الدفعة"
                                     AutomationProperties.AutomationId="AllocateBoqPaymentButton"
-                                    Margin="4" Padding="16,8" Background="#27AE60" Foreground="White"
+                                    Margin="4" Padding="16,8" Background="{DynamicResource UiSuccessBrush}" Foreground="{DynamicResource UiOnColorBrush}"
                                     FontWeight="Bold" Click="Allocate_Click"/>
                             <Button Content="تحديث الدفعات القابلة للربط" Margin="4" Padding="14,8"
-                                    Background="#3498DB" Foreground="White" Click="RefreshPayments_Click"/>
+                                    Background="{DynamicResource UiPrimaryBrush}" Foreground="{DynamicResource UiOnColorBrush}" Click="RefreshPayments_Click"/>
                         </WrapPanel>
                         <DataGrid x:Name="AllocationsDataGrid" Height="150" Margin="0,8,0,8"
                                   AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True"
@@ -254,21 +254,21 @@
                         </DataGrid>
                         <WrapPanel>
                             <Button x:Name="ReverseAllocationButton" Content="عكس ربط الدفعة المحددة (بسبب)"
-                                    Margin="4" Padding="14,8" Background="#C0392B" Foreground="White"
+                                    Margin="4" Padding="14,8" Background="{DynamicResource UiDangerBrush}" Foreground="{DynamicResource UiOnColorBrush}"
                                     Click="ReverseAllocation_Click"/>
                             <Button x:Name="ReleaseRetentionButton" Content="إفراج عن احتجاز (مبلغ وسبب)"
-                                    Margin="4" Padding="14,8" Background="#7D6608" Foreground="White"
+                                    Margin="4" Padding="14,8" Background="{DynamicResource UiWarningBrush}" Foreground="{DynamicResource UiOnColorBrush}"
                                     Click="ReleaseRetention_Click"/>
                         </WrapPanel>
                     </StackPanel>
                 </Border>
 
                 <!-- السجل -->
-                <Border Background="White" CornerRadius="8" Padding="12" Margin="0,0,0,10"
-                        BorderBrush="#D5D8DC" BorderThickness="1">
+                <Border Background="{DynamicResource UiSurfaceBrush}" CornerRadius="8" Padding="12" Margin="0,0,0,10"
+                        BorderBrush="{DynamicResource UiBorderStrongBrush}" BorderThickness="1">
                     <StackPanel>
                         <TextBlock Text="سجل المستخلصات والاحتجاز (إلحاقي — الاعتماد الذاتي والعكس والإفراج ظاهرة)"
-                                   FontWeight="Bold" FontSize="15" Foreground="#2C3E50" TextWrapping="Wrap"/>
+                                   FontWeight="Bold" FontSize="15" Foreground="{DynamicResource UiTextBrush}" TextWrapping="Wrap"/>
                         <TextBox x:Name="EventsTextBox" Height="170" Margin="0,8,0,0" Padding="8"
                                  FontSize="13" IsReadOnly="True" TextWrapping="Wrap"
                                  VerticalScrollBarVisibility="Auto"/>
@@ -278,8 +278,8 @@
         </ScrollViewer>
 
         <WrapPanel Grid.Row="2" HorizontalAlignment="Left">
-            <Button Content="إغلاق" Margin="4" Padding="18,8" Background="#566573"
-                    Foreground="White" Click="Close_Click"/>
+            <Button Content="إغلاق" Margin="4" Padding="18,8" Background="{DynamicResource UiNeutralButtonBrush}"
+                    Foreground="{DynamicResource UiOnColorBrush}" Click="Close_Click"/>
         </WrapPanel>
     </Grid>
 </Window>

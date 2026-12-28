@@ -1,7 +1,4 @@
-using System;
-using System.Collections.Generic;
 using System.Data;
-using System.Linq;
 using System.Text.RegularExpressions;
 using SimpleAccountingAppNew.Models;
 
@@ -42,17 +39,124 @@ namespace SimpleAccountingAppNew.Services
             "PartnerCurrentEntries", "PartnerCurrentEntry",
             "PartnerSharePeriods", "PartnerSharePeriod",
             "PartnerProjectMemberships", "PartnerProjectMembership",
+            // سجلات التدقيق وميتا التطبيق: قيم قديمة/جديدة وبصمات
+            // أجهزة ومفاتيح داخلية — لا مخططها ولا صفوفها للمساعد
+            "AuditEntries", "AuditEntry",
+            "SiteAuditLogs", "SiteAuditLog",
+            "AppMetaEntries", "AppMetaEntry",
+            // مرفقات وتواقيع (مسارات/BLOB) كـEmployeeFiles تمامًا
+            "WorkflowAttachments", "WorkflowAttachment",
+            "SiteAttachments", "SiteAttachment",
+            "SnagReportSignatures", "SnagReportSignature",
         };
+
+        // دوال/كلمات SQLite خطرة لا حاجة عمل لها في استعلام مساعد:
+        // writefile/readfile كتابة وقراءة ملفات الجهاز من داخل
+        // SELECT «للقراءة فقط»، وload_extension تحميل كود،
+        // وzeroblob/randomblob وprintf/format تضخيم ذاكرة،
+        // وRECURSIVE حلقة CTE لا نهائية. تُحظر في القراءة
+        // والكتابة معًا لأن الحارس واحد لمساريهما.
+        private static readonly string[] DangerousSqlTokens =
+        {
+            "writefile", "readfile", "load_extension",
+            "fts3_tokenizer", "zeroblob", "randomblob",
+            "printf", "format", "recursive",
+            "dbstat", "sqlite_dbpage", "sqlite_dbdata",
+        };
+
+
+        // قائمة سماح سطح SQL الذكاء الاصطناعي (2026-12-26): بدل
+        // قائمة حظر وحدها كان أي جدول جديد يدخل المخطط المرسل
+        // للنموذج وقابلًا للاستعلام تلقائيًا حتى يُكتشف ويُحظر.
+        // الآن لا مخطط ولا SQL إلا لجدول أعمال مسمّى هنا صراحة؛
+        // جدول جديد في القاعدة يبقى خارج سطح المساعد حتى يُضاف
+        // هنا بقرار واعٍ. المستبعد عمدًا: المستخدمون، الشركاء،
+        // التدقيق والميتا، المرفقات والتواقيع، الإشعارات
+        // المستبعَدة، وقوالب/إعدادات داخلية — وكل جدول قديم أو
+        // داخلي لا اسم له هنا (إعدادات/مزامنة/ترحيلات).
+        internal static readonly string[] AllowedAiTables =
+        {
+            "Authorities", "BoqLines", "BrickMaterials", "CashFlowPlanItems",
+            "CertificateDeductions", "CertificateEvents", "CertificateLines", "CertificatePaymentAllocations",
+            "ChangeOrderEvents", "ChangeOrderLines", "ChangeOrders", "Clients",
+            "ContractPayments", "ContractorAgreements", "ContractorCertificateInvoices", "DocumentExpiries",
+            "DocumentExpiryEvents", "Employees", "Engineers", "LandLicenseContracts",
+            "LicenseActivities", "LicenseCities", "LicenseCostCalculationSnapshots", "LicenseCostItems",
+            "LicenseDetails", "MaterialMovements", "MaterialReservationPayments", "MaterialReservations",
+            "NewContracts", "Notifications", "OfficeExpenses", "OwnersAssociations",
+            "OwnersChargeLines", "OwnersCharges", "OwnersExpenses", "OwnersFeePlans",
+            "OwnersPayments", "OwnersUnits", "ProfessionalLicenseContracts", "ProfessionalSupervisionContracts",
+            "ProgressCertificates", "PurchaseInvoiceItems", "PurchaseInvoices", "QuantityTakeoffs",
+            "RetentionEvents", "SiteDailyLogs", "SiteNoteEvents", "SiteNotes",
+            "SiteProjectExpenses", "SiteProjectStages", "SiteProjectTypes", "SiteProjects",
+            "SiteStagePauses", "SiteWorkflowTemplateStages", "SiteWorkflowTemplates", "SnagReports",
+            "SupervisionContracts", "SupervisionFeeAccruals", "SupervisionFeeCollections", "SupervisionFeeItems",
+            "SupervisionFeeTermsHistory", "SupervisionItems", "SupplierPayments", "SupplierQuoteEvents",
+            "SupplierQuoteLines", "SupplierQuoteRequests", "SupplierQuotes", "SuppliersOrContractors",
+            "TodoItems", "Transactions", "TreasuryAccounts", "TreasuryTransactions",
+            "WallDeductions", "Walls", "WorkflowHistory", "WorkflowMovements",
+            "WorkflowStages", "WorkflowSteps", "WorkflowTemplateStages", "WorkflowTemplateSteps",
+            "WorkflowTemplates", "WorkflowTypes", "Workflows",
+        };
+
+        private static readonly HashSet<string> AllowedAiTableSet =
+            new(AllowedAiTables, StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>هل الجدول داخل قائمة سماح المساعد الذكي؟</summary>
+        internal static bool IsAllowedAiTable(string? tableName) =>
+            tableName != null
+            && AllowedAiTableSet.Contains(NormalizeIdentifier(tableName));
+
+        // دوال SQLite المسموحة للمساعد: تجميع وحساب ونص وتاريخ
+        // ونوافذ فقط. أي دالة أخرى (ملفات/امتدادات/JSON/ترميز
+        // BLOB/تضخيم) خارج القائمة فتُرفض ولو لم تُسمَّ في قائمة
+        // الخطر أعلاه — القائمتان معًا: سماح صريح وحظر صريح.
+        private static readonly HashSet<string> AllowedSqlFunctions =
+            new(StringComparer.OrdinalIgnoreCase)
+            {
+                "count", "sum", "avg", "min", "max", "total",
+                "group_concat", "abs", "round", "coalesce",
+                "ifnull", "nullif", "iif", "cast", "typeof",
+                "length", "substr", "instr", "replace", "trim",
+                "ltrim", "rtrim", "upper", "lower",
+                "date", "time", "datetime", "julianday",
+                "strftime", "unixepoch",
+                "ceil", "ceiling", "floor", "pow", "power",
+                "sqrt", "exp", "ln", "log", "log10", "mod",
+                "sin", "cos", "tan", "asin", "acos", "atan",
+                "atan2", "sinh", "cosh", "tanh", "degrees",
+                "radians", "pi",
+                "row_number", "rank", "dense_rank", "ntile",
+                "lag", "lead", "first_value", "last_value",
+                "nth_value",
+            };
+
+        // كلمات SQL قد يليها قوس وليست دوالًا.
+        private static readonly HashSet<string> NonFunctionKeywords =
+            new(StringComparer.OrdinalIgnoreCase)
+            {
+                "in", "exists", "select", "values", "case",
+                "when", "and", "or", "not", "between", "like",
+                "glob", "is", "over", "filter", "as", "on",
+                "using", "check", "primary", "unique",
+            };
 
         private static readonly string[] SensitiveColumnExact =
         {
             "urbanpassword", "idcardnumber", "password", "passwordhash",
             "nationalid", "nationalnumber", "clientsecretkeyv1",
+            // محتوى ثنائي (أدلة/مستندات موقعة) لا يحتاجه المساعد
+            // ولا يخرج لخدمة خارجية ولو كان جدوله مسموحًا
+            "evidencebytes", "documentpdfbytes", "pdfbytes", "filebytes",
+            "content",
         };
 
         private static readonly string[] SensitiveColumnSubstrings =
         {
             "password", "passwd", "idcard", "nationalid",
+            // مسارات ملفات الجهاز وأرقام مستندات رسمية وهوية
+            // المزامنة الداخلية: لا قراءة ولا كتابة عبر المساعد
+            "filepath", "documentnumber", "syncid",
         };
 
         // أسماء عربية قد تظهر كأسماء مستعارة في النتائج.
@@ -170,6 +274,14 @@ namespace SimpleAccountingAppNew.Services
                          @"[A-Za-z_][A-Za-z0-9_]*"))
             {
                 var token = match.Value;
+                if (DangerousSqlTokens.Contains(token,
+                        StringComparer.OrdinalIgnoreCase)
+                    || token.StartsWith("sqlite_",
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    reason = "دالة أو بنية داخلية في قاعدة البيانات غير مسموحة من المساعد الذكي.";
+                    return true;
+                }
                 if (IsSensitiveTable(token))
                 {
                     reason = $"الوصول لجدول '{token}' غير مسموح.";
@@ -207,6 +319,114 @@ namespace SimpleAccountingAppNew.Services
                                  "ولا تُقرأ عبر المساعد الذكي بدورك الحالي.";
                         return true;
                     }
+                }
+            }
+
+            // قائمة السماح أخيرًا حتى تبقى رسائل الحظر الصريح
+            // (حساس/خطر) هي الأسبق والأوضح.
+            if (SqlOutsideAllowlist(withoutLiterals, out reason))
+                return true;
+            return false;
+        }
+
+
+        /// <summary>
+        /// قائمة السماح على SQL نفسه: كل مرجع جدول (FROM/JOIN/
+        /// INTO/UPDATE، بما فيه فواصل FROM والاقتباس وبادئة
+        /// المخطط) يجب أن يكون جدول أعمال مسمّى في
+        /// <see cref="AllowedAiTables"/> أو اسم CTE معرَّفًا في
+        /// الاستعلام نفسه، وكل دالة مستدعاة من قائمة الدوال
+        /// الآمنة. جدول/دالة خارج القائمتين = رفض، فلا يتسع
+        /// السطح صامتًا مع جداول أو دوال جديدة.
+        /// </summary>
+        internal static bool SqlOutsideAllowlist(
+            string sqlWithoutLiterals, out string reason)
+        {
+            reason = string.Empty;
+            string sql = sqlWithoutLiterals;
+
+            var cteNames = new HashSet<string>(
+                StringComparer.OrdinalIgnoreCase);
+            foreach (Match m in Regex.Matches(sql,
+                         @"(?i)(?:\bWITH\b|,)\s*[""`\[]?([A-Za-z_][A-Za-z0-9_]*)[""`\]]?\s*(?:\([^)]*\)\s*)?AS\s*\("))
+                cteNames.Add(m.Groups[1].Value);
+
+            // مراجع الجداول ومواضعها (الموضع يميز اسم الجدول
+            // المتبوع بقوس أعمدة INSERT عن استدعاء دالة).
+            var tableRefEnds = new HashSet<int>();
+            foreach (Match m in Regex.Matches(sql,
+                         @"(?i)\b(FROM|JOIN|INTO|UPDATE)\s+(?:[""`\[]?([A-Za-z_][A-Za-z0-9_]*)[""`\]]?\s*\.\s*)?[""`\[]?([A-Za-z_][A-Za-z0-9_]*)"))
+            {
+                string schema = m.Groups[2].Value;
+                string table = m.Groups[3].Value;
+                tableRefEnds.Add(m.Index + m.Length);
+                // مخطط ملحق/آخر غير main خارج سطح المساعد ولو
+                // حمل اسم جدول مسموحًا
+                if (schema.Length > 0
+                    && !string.Equals(schema, "main",
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    reason = $"مخطط قاعدة البيانات '{schema}' خارج قائمة المساعد الذكي المسموحة.";
+                    return true;
+                }
+                if (!cteNames.Contains(table)
+                    && !IsAllowedAiTable(table))
+                {
+                    reason = $"جدول '{table}' خارج قائمة جداول المساعد الذكي المسموحة.";
+                    return true;
+                }
+            }
+
+            // فواصل FROM: FROM أ, ب — مرجع ب لا يسبقه FROM/JOIN.
+            // تُفحص فقط داخل مقطع FROM حتى كلمة إغلاق المقطع،
+            // فلا تُحسب فواصل قائمة SELECT أو الدوال.
+            foreach (Match from in Regex.Matches(sql, @"(?i)\bFROM\b"))
+            {
+                int start = from.Index + from.Length;
+                string segment = sql.Substring(start);
+                var end = Regex.Match(segment,
+                    @"(?i)\b(WHERE|GROUP|ORDER|LIMIT|HAVING|UNION|INTERSECT|EXCEPT|WINDOW)\b");
+                if (end.Success)
+                    segment = segment.Substring(0, end.Index);
+                // إزالة الاستعلامات الفرعية حتى لا تُحسب فواصلها
+                segment = Regex.Replace(segment,
+                    @"\((?:[^()]|\([^()]*\))*\)", "()");
+                foreach (Match comma in Regex.Matches(segment,
+                             @",\s*(?:[""`\[]?([A-Za-z_][A-Za-z0-9_]*)[""`\]]?\s*\.\s*)?[""`\[]?([A-Za-z_][A-Za-z0-9_]*)"))
+                {
+                    string schema = comma.Groups[1].Value;
+                    string table = comma.Groups[2].Value;
+                    if (NonFunctionKeywords.Contains(table))
+                        continue;
+                    if (schema.Length > 0
+                        && !string.Equals(schema, "main",
+                            StringComparison.OrdinalIgnoreCase))
+                    {
+                        reason = $"مخطط قاعدة البيانات '{schema}' خارج قائمة المساعد الذكي المسموحة.";
+                        return true;
+                    }
+                    if (!cteNames.Contains(table)
+                        && !IsAllowedAiTable(table))
+                    {
+                        reason = $"جدول '{table}' خارج قائمة جداول المساعد الذكي المسموحة.";
+                        return true;
+                    }
+                }
+            }
+
+            foreach (Match m in Regex.Matches(sql,
+                         @"([A-Za-z_][A-Za-z0-9_]*)\s*\("))
+            {
+                string fn = m.Groups[1].Value;
+                if (NonFunctionKeywords.Contains(fn)
+                    || cteNames.Contains(fn)
+                    || tableRefEnds.Contains(
+                        m.Index + m.Groups[1].Length))
+                    continue;
+                if (!AllowedSqlFunctions.Contains(fn))
+                {
+                    reason = $"دالة '{fn}' خارج قائمة دوال المساعد الذكي المسموحة.";
+                    return true;
                 }
             }
             return false;

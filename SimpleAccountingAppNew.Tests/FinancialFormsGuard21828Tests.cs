@@ -14,6 +14,58 @@ namespace SimpleAccountingAppNew.Tests
     /// </summary>
     public class FinancialFormsGuard21828Tests
     {
+
+        // صنف مفكك إلى partials مرقمة (موجة الشاشات الكبيرة
+        // 2026-12-26/27): مصدره مجموع أجزائه بترتيبها، النواة
+        // أولًا ثم الأجزاء المرقمة وبقية partials، لا ملف واحد
+        // بعينه. ملف بلا أجزاء مرقمة يُقرأ كما هو حرفيًا.
+        private static string ReadPartialAware(
+            string root, params string[] parts)
+        {
+            string path = Path.Combine(
+                new[] { root }.Concat(parts).ToArray());
+            string name = Path.GetFileName(path);
+            string? baseName =
+                name.EndsWith(".xaml.cs", StringComparison.Ordinal)
+                    ? name[..^".xaml.cs".Length]
+                : name.EndsWith(".cs", StringComparison.Ordinal)
+                    && !name[..^3].Contains('.')
+                    ? name[..^3]
+                    : null;
+            if (baseName == null)
+                return File.ReadAllText(path).Replace("\r\n", "\n");
+            string? dirName = Path.GetDirectoryName(path);
+            string dir = string.IsNullOrEmpty(dirName)
+                ? "." : dirName;
+            if (!Directory.Exists(dir))
+                return File.ReadAllText(path).Replace("\r\n", "\n");
+            string[] siblings = Directory.GetFiles(
+                dir, baseName + ".*.cs");
+            bool split = siblings.Any(f =>
+            {
+                string rest = Path.GetFileName(f)
+                    [(baseName.Length + 1)..];
+                return rest.Length > 2
+                    && char.IsDigit(rest[0])
+                    && char.IsDigit(rest[1]);
+            });
+            if (!split)
+                return File.ReadAllText(path).Replace("\r\n", "\n");
+            string fullPath = Path.GetFullPath(path);
+            return string.Concat(siblings
+                .Concat(File.Exists(path)
+                    ? new[] { path }
+                    : Array.Empty<string>())
+                .GroupBy(f => Path.GetFullPath(f),
+                    StringComparer.OrdinalIgnoreCase)
+                .Select(g => g.First())
+                .OrderBy(f => string.Equals(
+                    Path.GetFullPath(f), fullPath,
+                    StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+                .ThenBy(f => f, StringComparer.Ordinal)
+                .Select(f => File.ReadAllText(f)
+                    .Replace("\r\n", "\n")));
+        }
         private static string RepoRoot()
         {
             var dir = new DirectoryInfo(AppContext.BaseDirectory);
@@ -27,8 +79,7 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         private static string Read(params string[] parts) =>
-            File.ReadAllText(Path.Combine(
-                new[] { RepoRoot() }.Concat(parts).ToArray())).Replace("\r\n", "\n");
+            ReadPartialAware(RepoRoot(), parts);
 
         private static string Slice(string source, string start, string end)
         {
@@ -200,34 +251,50 @@ namespace SimpleAccountingAppNew.Tests
             string saveButton, string datePicker)
         {
             string source = Read(file);
+            // الحارس وفحص الخانتين موحّدان حرفيًا في قاعدة
+            // نوافذ المال؛ النافذة تستدعيهما بزرّها ومنتقيها
             string handler = Slice(source,
                 $"private async void {click}",
                 $"private async Task {core}");
-            Assert.Contains("if (_isSaving) return;", handler);
-            AssertBefore(handler, "_isSaving = true;", $"await {core}();");
-            Assert.Contains($"{saveButton}.IsEnabled = false;", handler);
-            Assert.Contains("CancelButton.IsEnabled = false;", handler);
-            AssertBefore(handler, "finally", "_isSaving = false;");
-            Assert.Contains($"{saveButton}.IsEnabled = true;", handler);
-            Assert.Contains("CancelButton.IsEnabled = true;", handler);
+            Assert.Contains("await RunSaveGuardedAsync(", handler);
+            Assert.Contains($"{saveButton}, CancelButton, {core}", handler);
+            string guard = Slice(
+                Read("Views", "DirectMoneyWindowBase.cs"),
+                "protected async Task RunSaveGuardedAsync(",
+                "protected bool ValidateAmountAndDate(");
+            Assert.Contains("if (_isSaving) return;", guard);
+            AssertBefore(guard, "_isSaving = true;",
+                "await saveCoreAsync();");
+            Assert.Contains("saveButton.IsEnabled = false;", guard);
+            Assert.Contains("cancelButton.IsEnabled = false;", guard);
+            AssertBefore(guard, "finally", "_isSaving = false;");
+            Assert.Contains("saveButton.IsEnabled = true;", guard);
+            Assert.Contains("cancelButton.IsEnabled = true;", guard);
             // لا ضبط متأخر للحارس بعد إنشاء المعاملة كما كان
-            Assert.Equal(1, source.Split("_isSaving = true;").Length - 1);
+            Assert.Equal(0, source.Split("_isSaving = true;").Length - 1);
 
             string body = Slice(source,
                 $"private async Task {core}",
-                "private void CancelButton_Click");
+                "SaveChangesAsync");
             // مسح المبلغ/التاريخ يُفحص قبل التحقق من القيمة القديمة
             // وقبل أي await (فحص الرصيد) أو حفظ
-            Assert.Contains("string.IsNullOrWhiteSpace(AmountTextBox.Text)",
-                body);
-            Assert.Contains("Validation.GetHasError(AmountTextBox)", body);
-            Assert.Contains($"{datePicker}.SelectedDate == null", body);
-            Assert.Contains($"Validation.GetHasError({datePicker})", body);
-            Assert.Contains("حتى لا يُحفظ بمبلغ سابق", body);
-            Assert.Contains("حتى لا يُحفظ بتاريخ سابق", body);
-            AssertBefore(body, "AmountTextBox.Text", "SaveChangesAsync");
+            Assert.Contains("if (!ValidateAmountAndDate(", body);
+            Assert.Contains($"AmountTextBox, {datePicker}", body);
+            string validate = Slice(
+                Read("Views", "DirectMoneyWindowBase.cs"),
+                "protected bool ValidateAmountAndDate(",
+                "protected void CancelButton_Click");
+            Assert.Contains(
+                "string.IsNullOrWhiteSpace(amountTextBox.Text)", validate);
+            Assert.Contains("Validation.GetHasError(amountTextBox)",
+                validate);
+            Assert.Contains("datePicker.SelectedDate == null", validate);
+            Assert.Contains("Validation.GetHasError(datePicker)", validate);
+            Assert.Contains("حتى لا يُحفظ بمبلغ سابق", validate);
+            Assert.Contains("حتى لا يُحفظ بتاريخ سابق", validate);
+            AssertBefore(body, "ValidateAmountAndDate", "SaveChangesAsync");
             if (body.Contains("await GetAccountBalance"))
-                AssertBefore(body, "AmountTextBox.Text",
+                AssertBefore(body, "ValidateAmountAndDate",
                     "await GetAccountBalance");
         }
 

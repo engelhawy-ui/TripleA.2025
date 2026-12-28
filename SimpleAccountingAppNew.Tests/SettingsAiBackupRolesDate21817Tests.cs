@@ -19,6 +19,58 @@ namespace SimpleAccountingAppNew.Tests
     /// </summary>
     public class SettingsAiBackupRolesDate21817Tests
     {
+
+        // صنف مفكك إلى partials مرقمة (موجة الشاشات الكبيرة
+        // 2026-12-26/27): مصدره مجموع أجزائه بترتيبها، النواة
+        // أولًا ثم الأجزاء المرقمة وبقية partials، لا ملف واحد
+        // بعينه. ملف بلا أجزاء مرقمة يُقرأ كما هو حرفيًا.
+        private static string ReadPartialAware(
+            string root, params string[] parts)
+        {
+            string path = Path.Combine(
+                new[] { root }.Concat(parts).ToArray());
+            string name = Path.GetFileName(path);
+            string? baseName =
+                name.EndsWith(".xaml.cs", StringComparison.Ordinal)
+                    ? name[..^".xaml.cs".Length]
+                : name.EndsWith(".cs", StringComparison.Ordinal)
+                    && !name[..^3].Contains('.')
+                    ? name[..^3]
+                    : null;
+            if (baseName == null)
+                return File.ReadAllText(path).Replace("\r\n", "\n");
+            string? dirName = Path.GetDirectoryName(path);
+            string dir = string.IsNullOrEmpty(dirName)
+                ? "." : dirName;
+            if (!Directory.Exists(dir))
+                return File.ReadAllText(path).Replace("\r\n", "\n");
+            string[] siblings = Directory.GetFiles(
+                dir, baseName + ".*.cs");
+            bool split = siblings.Any(f =>
+            {
+                string rest = Path.GetFileName(f)
+                    [(baseName.Length + 1)..];
+                return rest.Length > 2
+                    && char.IsDigit(rest[0])
+                    && char.IsDigit(rest[1]);
+            });
+            if (!split)
+                return File.ReadAllText(path).Replace("\r\n", "\n");
+            string fullPath = Path.GetFullPath(path);
+            return string.Concat(siblings
+                .Concat(File.Exists(path)
+                    ? new[] { path }
+                    : Array.Empty<string>())
+                .GroupBy(f => Path.GetFullPath(f),
+                    StringComparer.OrdinalIgnoreCase)
+                .Select(g => g.First())
+                .OrderBy(f => string.Equals(
+                    Path.GetFullPath(f), fullPath,
+                    StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+                .ThenBy(f => f, StringComparer.Ordinal)
+                .Select(f => File.ReadAllText(f)
+                    .Replace("\r\n", "\n")));
+        }
         // ---------- الإعدادات: الرئيسية وEscape ----------
 
         [Fact]
@@ -267,25 +319,33 @@ namespace SimpleAccountingAppNew.Tests
                 StringSplitOptions.None).Length - 1;
             Assert.True(languageSetters >= 2,
                 "نمطا DatePicker المركزيان يجب أن يحملا اللغة العربية");
-            // الأنماط المحلية التي تحجب المركزي تحملها أيضًا
+            // الأنماط المحلية التي تحجب المركزي تحملها أيضًا؛
+            // نوافذ المال الثلاث تدمج قاموسها المشترك الواحد
             foreach (string file in new[]
                      {
                          "PartnersContent.xaml",
-                         "DirectDepositWindow.xaml",
-                         "DirectTransferWindow.xaml",
-                         "DirectWithdrawalWindow.xaml",
-                         "TreasuryHistoryContent.xaml"
+                         "TreasuryHistoryContent.xaml",
+                         Path.Combine("Styles",
+                             "DirectMoneyWindowStyles.xaml")
                      })
                 Assert.Contains(
                     "<Setter Property=\"Language\" Value=\"ar-EG\"/>",
+                    Read(file));
+            foreach (string file in new[]
+                     {
+                         "DirectDepositWindow.xaml",
+                         "DirectTransferWindow.xaml",
+                         "DirectWithdrawalWindow.xaml"
+                     })
+                Assert.Contains(
+                    "Source=\"/Styles/DirectMoneyWindowStyles.xaml\"",
                     Read(file));
         }
 
         // ---------- أدوات فحص المصدر ----------
 
         private static string Read(params string[] parts)
-            => File.ReadAllText(Path.Combine(
-                new[] { RepoRoot() }.Concat(parts).ToArray())).Replace("\r\n", "\n");
+            => ReadPartialAware(RepoRoot(), parts);
 
         private static string ExtractMethod(string code, string name)
         {

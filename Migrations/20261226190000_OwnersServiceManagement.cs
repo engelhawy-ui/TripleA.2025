@@ -112,6 +112,17 @@ namespace SimpleAccountingAppNew.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            // مولّد SQLite يصدر DropTable في مكانه مع تفعيل FK،
+            // بينما DropForeignKey/DropColumn إعادة بناء مؤجلة
+            // لقسم PRAGMA foreign_keys = 0 (عطل EF #39876،
+            // إصلاحه بعد 9.0.8 المستخدمة هنا): حذف
+            // OwnersFeePlans قبل إعادة بناء OwnersCharges كان
+            // سيفشل إذا ربطت رسومٌ خطةً (Restrict). تصفير
+            // الرابط أولًا — العمود محذوف في هذا الـDown أصلًا.
+            migrationBuilder.Sql(
+                "UPDATE \"OwnersCharges\" " +
+                "SET \"FeePlanId\" = NULL;");
+
             migrationBuilder.DropForeignKey(
                 name: "FK_OwnersCharges_OwnersFeePlans_FeePlanId",
                 table: "OwnersCharges");

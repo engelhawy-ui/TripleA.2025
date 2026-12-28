@@ -1,7 +1,8 @@
-﻿<Window x:Class="SimpleAccountingAppNew.SupervisionContractForm"
+﻿<views:ContractFormBase x:Class="SimpleAccountingAppNew.SupervisionContractForm"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="clr-namespace:SimpleAccountingAppNew.Controls"
+        xmlns:views="clr-namespace:SimpleAccountingAppNew.Views"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
@@ -11,42 +12,28 @@
         FlowDirection="RightToLeft"
         WindowStartupLocation="CenterScreen"
         ResizeMode="CanResize"
-        Background="#F8F9FA">
+        Background="{DynamicResource UiSurfaceBrush}">
 
-    <Window.Resources>
+    <views:ContractFormBase.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="Styles/CommonStyles.xaml"/>
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
-    </Window.Resources>
+    </views:ContractFormBase.Resources>
 
     <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="20">
         <StackPanel>
             <!-- Header -->
-            <Border Background="#2C3E50" CornerRadius="12" Padding="20,15" Margin="0,0,0,20">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
-
-                    <StackPanel Grid.Column="0" Orientation="Horizontal">
-                        <TextBlock Text="🏗️" FontSize="32" Margin="0,0,15,0"/>
-                        <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="عقد إشراف هندسي" FontSize="24" FontWeight="Bold" Foreground="White"/>
-                            <TextBlock Text="نموذج عقد احترافي" FontSize="12" Foreground="#BDC3C7"/>
-                        </StackPanel>
-                    </StackPanel>
-                </Grid>
-            </Border>
+            <views:ContractHeaderSection AccentBrush="{DynamicResource UiHeaderBrush}" Icon="🏗️"
+                                         HeaderTitle="عقد إشراف هندسي" SubtitleBrush="{DynamicResource UiPrimaryTextBrush}"/>
 
             <!-- Contract Information -->
-            <Border Background="White" CornerRadius="12" Padding="20" Margin="0,0,0,20"
-                    BorderBrush="#E5E7EB" BorderThickness="1">
+            <Border Background="{DynamicResource UiSurfaceBrush}" CornerRadius="12" Padding="20" Margin="0,0,0,20"
+                    BorderBrush="{DynamicResource UiBorderBrush}" BorderThickness="1">
                 <StackPanel>
                     <TextBlock Text="معلومات العقد" FontSize="16" FontWeight="SemiBold"
-                               Foreground="#374151" Margin="0,0,0,15"/>
+                               Foreground="{DynamicResource UiTextBrush}" Margin="0,0,0,15"/>
 
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -54,15 +41,8 @@
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
 
-                        <StackPanel Grid.Column="0">
-                            <Label Content="رقم العقد:" Margin="0,5"/>
-                            <TextBox x:Name="ContractNumberTextBox" Height="32" Margin="0,0,0,10"
-                                     Style="{StaticResource TextBoxStyle}"/>
-
-                            <Label Content="تاريخ العقد:" Margin="0,5"/>
-                            <DatePicker x:Name="ContractDatePicker" Height="32" Margin="0,0,0,10"
-                                        SelectedDateFormat="Short" Style="{StaticResource DatePickerStyle}"/>
-                        </StackPanel>
+                        <views:ContractNumberDateSection x:Name="NumberDateSection"
+                                                         Grid.Column="0"/>
 
                         <StackPanel Grid.Column="1" Margin="20,0,0,0">
                             <Label Content="نوع الأتعاب:" Margin="0,5"/>
@@ -115,8 +95,8 @@
                     <!-- بنود الأتعاب بنسبتين: تشطيب وفرش افتراضيًا -->
                     <StackPanel x:Name="FeeItemsPanel" Margin="0,15,0,0" Visibility="Collapsed">
                         <TextBlock Text="بنود الأتعاب (لكل بند نسبته)" FontSize="14" FontWeight="SemiBold"
-                                   Foreground="#374151" Margin="0,0,0,5"/>
-                        <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="#6B7280" Margin="0,0,0,8"
+                                   Foreground="{DynamicResource UiTextBrush}" Margin="0,0,0,5"/>
+                        <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}" Margin="0,0,0,8"
                                    Text="مصروفات الموقع افتراضيًا على بند التشطيب وفواتير الشراء على بند الفرش والمشتريات، وكل مصروف/فاتورة يختار بنده مرة واحدة فيستحق نسبته أيًا كان الدافع. أساس نسبة الفرش: إجمالي الفاتورة كما هو مسجل. تغيير نسبة بند يسري على الجديد فقط؛ المستحق سابقًا مجمّد بنسبته. نسبة صفر في بند جديد تأخذ نسبة الأتعاب العامة أعلاه عند الحفظ."/>
                         <DataGrid x:Name="FeeItemsGrid" AutoGenerateColumns="False" CanUserAddRows="False"
                                   HeadersVisibility="Column" MaxHeight="220">
@@ -128,78 +108,33 @@
                         </DataGrid>
                         <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                             <Button Content="إضافة بند" MinWidth="110" Height="32" Padding="10,0"
-                                    Background="#3498DB" Foreground="White" Click="AddFeeItem_Click"/>
+                                    Background="{DynamicResource UiPrimaryBrush}" Foreground="{DynamicResource UiOnColorBrush}" Click="AddFeeItem_Click"/>
                             <Button Content="تعطيل المحدد" MinWidth="110" Height="32" Padding="10,0" Margin="10,0,0,0"
-                                    Background="#5D6D7E" Foreground="White" Click="DisableFeeItem_Click"/>
+                                    Background="{DynamicResource UiNeutralButtonBrush}" Foreground="{DynamicResource UiOnColorBrush}" Click="DisableFeeItem_Click"/>
                         </StackPanel>
                     </StackPanel>
                 </StackPanel>
             </Border>
 
             <!-- Client Information -->
-            <Border Background="White" CornerRadius="12" Padding="20" Margin="0,0,0,20"
-                    BorderBrush="#E5E7EB" BorderThickness="1">
-                <StackPanel>
-                    <TextBlock Text="معلومات العميل (الطرف الأول)" FontSize="16" FontWeight="SemiBold"
-                               Foreground="#374151" Margin="0,0,0,15"/>
-
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-
-                        <StackPanel Grid.Column="0">
-                            <Label Content="العميل:" Margin="0,5"/>
-                            <ComboBox x:Name="ClientComboBox" Height="32" Margin="0,0,0,10"
-                                      DisplayMemberPath="DisplayName" SelectedValuePath="ID"
-                                      Style="{StaticResource ComboBoxStyle}" controls:SearchableComboBox.IsSearchable="True" controls:SearchableComboBox.SearchPaths="ClientCode,PieceNumber,PhoneNumber" ToolTip="اكتب للبحث أو اختر من القائمة — تُعبأ بياناته وقطعته تلقائيًا"/>
-                        </StackPanel>
-
-                        <Button Grid.Column="1" Content="تحديث من العميل" MinWidth="140" Height="32" Padding="10,0"
-                                Margin="10,25,0,0" Background="#3498DB" Foreground="White"
-                                ToolTip="استبدال بيانات العميل والقطعة في العقد ببيانات العميل الحالية (بعد تأكيد إن عدّلت يدويًا)"
-                                Click="LoadClientData_Click"/>
-                    </Grid>
-
-                    <TextBlock x:Name="ClientAutoFillNoticeText" FontSize="12" Foreground="#6B7280"
-                               TextWrapping="Wrap" Visibility="Collapsed"/>
-                </StackPanel>
-            </Border>
+            <views:ContractClientSection x:Name="ClientSection" AccentBrush="{DynamicResource UiPrimaryBrush}"
+                                         LoadClientDataRequested="LoadClientData_Click"/>
 
             <!-- Office & Engineer Information + print data (collapsed by default) -->
-            <Border Background="White" CornerRadius="12" Padding="20" Margin="0,0,0,20"
-                    BorderBrush="#E5E7EB" BorderThickness="1">
+            <Border Background="{DynamicResource UiSurfaceBrush}" CornerRadius="12" Padding="20" Margin="0,0,0,20"
+                    BorderBrush="{DynamicResource UiBorderBrush}" BorderThickness="1">
                 <StackPanel>
                     <TextBlock Text="معلومات المكتب والمهندس (الطرف الثاني)" FontSize="16" FontWeight="SemiBold"
-                               Foreground="#374151" Margin="0,0,0,15"/>
+                               Foreground="{DynamicResource UiTextBrush}" Margin="0,0,0,15"/>
 
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-
-                        <StackPanel Grid.Column="0">
-                            <Label Content="المهندس:" Margin="0,5"/>
-                            <ComboBox x:Name="EngineerComboBox" Height="32" Margin="0,0,0,10"
-                                      DisplayMemberPath="Name" SelectedValuePath="Id"
-                                      Style="{StaticResource ComboBoxStyle}" controls:SearchableComboBox.IsSearchable="True" controls:SearchableComboBox.SearchPaths="PhoneNumber" ToolTip="اكتب للبحث أو اختر من القائمة — تُعبأ بياناته تلقائيًا"/>
-                        </StackPanel>
-
-                        <Button Grid.Column="1" Content="تحديث من المهندس" MinWidth="140" Height="32" Padding="10,0"
-                                Margin="10,25,0,0" Background="#3498DB" Foreground="White"
-                                ToolTip="استبدال بيانات المهندس في العقد ببياناته الحالية (بعد تأكيد إن عدّلت يدويًا)"
-                                Click="LoadEngineerData_Click"/>
-                    </Grid>
-
-                    <TextBlock x:Name="EngineerAutoFillNoticeText" FontSize="12" Foreground="#6B7280"
-                               TextWrapping="Wrap" Visibility="Collapsed" Margin="0,0,0,10"/>
+                    <views:ContractEngineerPickerSection x:Name="EngineerPickerSection"
+                                                         AccentBrush="{DynamicResource UiPrimaryBrush}"
+                                                         LoadEngineerDataRequested="LoadEngineerData_Click"/>
 
                     <!-- بيانات الطباعة: لقطة العقد، مطوية افتراضيًا -->
                     <Expander x:Name="PrintDataExpander" IsExpanded="False"
                               Header="بيانات الطباعة — لقطة العقد (تُعبأ تلقائيًا وقابلة للتعديل)"
-                              FontSize="14" FontWeight="SemiBold" Foreground="#374151">
+                              FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource UiTextBrush}">
                         <StackPanel Margin="0,10,0,0">
                             <Label Content="بيانات العميل كما ستظهر في العقد:" Margin="0,5"/>
                             <TextBox x:Name="ClientAddressTextBox" Height="90" Margin="0,0,0,15"
@@ -246,11 +181,11 @@
             </Border>
 
             <!-- Plot Information -->
-            <Border Background="White" CornerRadius="12" Padding="20" Margin="0,0,0,20"
-                    BorderBrush="#E5E7EB" BorderThickness="1">
+            <Border Background="{DynamicResource UiSurfaceBrush}" CornerRadius="12" Padding="20" Margin="0,0,0,20"
+                    BorderBrush="{DynamicResource UiBorderBrush}" BorderThickness="1">
                 <StackPanel>
                     <TextBlock Text="معلومات قطعة الأرض" FontSize="16" FontWeight="SemiBold"
-                               Foreground="#374151" Margin="0,0,0,15"/>
+                               Foreground="{DynamicResource UiTextBrush}" Margin="0,0,0,15"/>
 
                     <Label Content="اسم المشروع:" Margin="0,5"/>
                     <TextBox x:Name="ProjectNameTextBox" Height="32" Margin="0,0,0,10"
@@ -316,11 +251,11 @@
             </Border>
 
             <!-- Supervision Services -->
-            <Border Background="White" CornerRadius="12" Padding="20" Margin="0,0,0,20"
-                    BorderBrush="#E5E7EB" BorderThickness="1">
+            <Border Background="{DynamicResource UiSurfaceBrush}" CornerRadius="12" Padding="20" Margin="0,0,0,20"
+                    BorderBrush="{DynamicResource UiBorderBrush}" BorderThickness="1">
                 <StackPanel>
                     <TextBlock Text="نطاق خدمات الإشراف" FontSize="16" FontWeight="SemiBold"
-                               Foreground="#374151" Margin="0,0,0,15"/>
+                               Foreground="{DynamicResource UiTextBrush}" Margin="0,0,0,15"/>
 
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -358,17 +293,17 @@
                                  TextWrapping="Wrap" AcceptsReturn="True"
                                  Style="{StaticResource TextBoxStyle}"/>
                         <Button Grid.Column="1" Content="نص افتراضي" Width="100" Height="32"
-                                Margin="0,0,0,10" Background="#5D6D7E" Foreground="White"
+                                Margin="0,0,0,10" Background="{DynamicResource UiNeutralButtonBrush}" Foreground="{DynamicResource UiOnColorBrush}"
                                 Click="LoadDefaultObligations_Click"/>
                     </Grid>
                 </StackPanel>
             </Border>
 
-            <Border Background="White" CornerRadius="12" Padding="20" Margin="0,0,0,20"
-                    BorderBrush="#E5E7EB" BorderThickness="1">
+            <Border Background="{DynamicResource UiSurfaceBrush}" CornerRadius="12" Padding="20" Margin="0,0,0,20"
+                    BorderBrush="{DynamicResource UiBorderBrush}" BorderThickness="1">
                 <StackPanel>
                     <TextBlock Text="مدة العقد والزيارات" FontSize="16" FontWeight="SemiBold"
-                               Foreground="#374151" Margin="0,0,0,15"/>
+                               Foreground="{DynamicResource UiTextBrush}" Margin="0,0,0,15"/>
                     <Label Content="مدة العقد / المرحلة:" Margin="0,5"/>
                     <TextBox x:Name="ContractDurationTextBox" Height="32" Margin="0,0,0,10"
                              Style="{StaticResource TextBoxStyle}"/>
@@ -382,11 +317,11 @@
             </Border>
 
             <!-- Owner Obligations -->
-            <Border Background="White" CornerRadius="12" Padding="20" Margin="0,0,0,20"
-                    BorderBrush="#E5E7EB" BorderThickness="1">
+            <Border Background="{DynamicResource UiSurfaceBrush}" CornerRadius="12" Padding="20" Margin="0,0,0,20"
+                    BorderBrush="{DynamicResource UiBorderBrush}" BorderThickness="1">
                 <StackPanel>
                     <TextBlock Text="اشتراطات المالك" FontSize="16" FontWeight="SemiBold"
-                               Foreground="#374151" Margin="0,0,0,15"/>
+                               Foreground="{DynamicResource UiTextBrush}" Margin="0,0,0,15"/>
 
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -397,54 +332,18 @@
                                  TextWrapping="Wrap" AcceptsReturn="True"
                                  Style="{StaticResource TextBoxStyle}"/>
                         <Button Grid.Column="1" Content="نص افتراضي" Width="100" Height="32"
-                                Margin="0,0,0,10" Background="#5D6D7E" Foreground="White"
+                                Margin="0,0,0,10" Background="{DynamicResource UiNeutralButtonBrush}" Foreground="{DynamicResource UiOnColorBrush}"
                                 Click="LoadDefaultObligations_Click"/>
                     </Grid>
                 </StackPanel>
             </Border>
 
-            <!-- Notes -->
-            <Border Background="White" CornerRadius="12" Padding="20" Margin="0,0,0,20"
-                    BorderBrush="#E5E7EB" BorderThickness="1">
-                <StackPanel>
-                    <TextBlock Text="ملاحظات" FontSize="16" FontWeight="SemiBold"
-                               Foreground="#374151" Margin="0,0,0,15"/>
-
-                    <TextBox x:Name="NotesTextBox" Height="80" Margin="0,0,0,10"
-                             TextWrapping="Wrap" AcceptsReturn="True"
-                             Style="{StaticResource TextBoxStyle}"/>
-                </StackPanel>
-            </Border>
-
-            <!-- Buttons -->
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-
-                <Button x:Name="HomeButton" Grid.Column="0" Content="الرئيسية"
-                        Style="{StaticResource UnifiedHomeButtonStyle}"
-                        Click="HomeButton_Click"/>
-                <Button x:Name="ExitButton" Grid.Column="1" Content="الخروج من البرنامج" HorizontalAlignment="Right"
-                        Style="{StaticResource UnifiedExitButtonStyle}"
-                        Click="ExitButton_Click"/>
-
-                <Button Grid.Column="2" Content="رجوع" Width="100" Height="40" Margin="0,0,10,0"
-                        Background="#5D6D7E" Foreground="White" FontWeight="SemiBold"
-                        Click="BackButton_Click"/>
-
-                <Button x:Name="SaveContractButton" Grid.Column="3" Content="حفظ العقد" Width="120" Height="40" Margin="0,0,10,0"
-                        Background="#27AE60" Foreground="White" FontWeight="SemiBold"
-                        Click="SaveButton_Click"/>
-
-                <Button Grid.Column="4" Content="إلغاء" Width="100" Height="40"
-                        Background="#E74C3C" Foreground="White" FontWeight="SemiBold"
-                        Click="CancelButton_Click"/>
-            </Grid>
+            <views:ContractNotesButtonsSection x:Name="NotesButtonsSection"
+                                               HomeRequested="HomeButton_Click"
+                                               ExitRequested="ExitButton_Click"
+                                               BackRequested="BackButton_Click"
+                                               SaveRequested="SaveButton_Click"
+                                               CancelRequested="CancelButton_Click"/>
         </StackPanel>
     </ScrollViewer>
-</Window>
+</views:ContractFormBase>

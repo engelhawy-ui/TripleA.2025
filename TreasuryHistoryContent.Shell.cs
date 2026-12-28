@@ -1,6 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.Threading.Tasks;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.Navigation;
 
@@ -20,29 +17,33 @@ namespace SimpleAccountingAppNew.Views
     public partial class TreasuryHistoryContent
         : IShellPageLifecycle, IShellDirtySource
     {
-        private bool _isHostedInShell;
-        private bool _cleanedUp;
+        // وجه الاستضافة المشترك؛ كسول لأن FindName
+        // يحتاج InitializeComponent منجزًا
+        private AccountsShellHostingBehavior? _hostingBacking;
+        private AccountsShellHostingBehavior _hosting =>
+            _hostingBacking ??= new AccountsShellHostingBehavior(
+                this, "HomeButton", "ExitButton");
+
+        private bool _cleanedUp => _hosting.IsCleanedUp;
 
         /// <summary>طلب انتقال لمسار Shell (routeKey + معاملات).</summary>
-        public event EventHandler<HomeRouteRequest>? RouteRequested;
+        public event EventHandler<HomeRouteRequest>? RouteRequested
+        {
+            add => _hosting.RouteRequested += value;
+            remove => _hosting.RouteRequested -= value;
+        }
 
         internal bool RequestRoute(
             string routeKey,
             IReadOnlyDictionary<string, string>? parameters = null) =>
-            AccountsShellHosting.TryRequestRoute(
-                RouteRequested, this, routeKey, parameters);
+            _hosting.RequestRoute(routeKey, parameters);
 
+        // أزرار الرجوع لا تُخفى: وجهتها مسار Shell
+        // بطلب RouteRequested لا إغلاق الحامل
         public bool IsHostedInShell
         {
-            get => _isHostedInShell;
-            set
-            {
-                _isHostedInShell = value;
-                // أزرار الرجوع لا تُخفى: وجهتها مسار Shell
-                // بطلب RouteRequested لا إغلاق الحامل
-                AccountsShellHosting.ApplyChrome(
-                    this, value, "HomeButton", "ExitButton");
-            }
+            get => _hosting.IsHostedInShell;
+            set => _hosting.IsHostedInShell = value;
         }
 
         /// <summary>
@@ -88,8 +89,7 @@ namespace SimpleAccountingAppNew.Views
         }
 
         public Task<bool> ConfirmLeaveAsync()
-            => AccountsShellHosting.ConfirmLeaveAsync(
-                this, IsHostedInShell, this);
+            => _hosting.ConfirmLeaveAsync(this);
 
         /// <summary>
         /// تنظيف عند الإزالة النهائية فقط: إيقاف قبول نتائج
@@ -97,11 +97,9 @@ namespace SimpleAccountingAppNew.Views
         /// </summary>
         public void Cleanup()
         {
-            if (_cleanedUp)
+            if (!_hosting.TryBeginCleanup())
                 return;
-            _cleanedUp = true;
             _closed = true;
-            RouteRequested = null;
             _dbContext.Dispose();
         }
     }

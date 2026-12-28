@@ -1,10 +1,9 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
+using SimpleAccountingAppNew.Services.Navigation;
+using SimpleAccountingAppNew.Services.Plan4.Modules;
 
 namespace SimpleAccountingAppNew.Services
 {
@@ -86,6 +85,12 @@ namespace SimpleAccountingAppNew.Services
         public static List<CashFlowPlanItem> LoadItems(AppDbContext context)
         {
             RequireView(PermissionService.CurrentRole);
+            // خطة 4 مهمة 39: سجلات التدفق (مديول التقارير)
+            // بسياسة صلاحية السجل في الخدمة فوق صلاحيتي
+            // الرؤية — تعطيل المديول للمكتب يرفض القراءة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.CashFlowForecast, "cashflow-plan",
+                "all", RecordAction.View, AppPermission.ViewReports);
             var plan = context.CashFlowPlanItems
                 .AsNoTracking()
                 .ToList();
@@ -210,10 +215,25 @@ namespace SimpleAccountingAppNew.Services
             var supplierNames = context.SuppliersOrContractors
                 .AsNoTracking()
                 .ToDictionary(s => s.ID, s => s.Name);
-            foreach (int id in invoiceTotals.Keys.Union(paymentTotals.Keys))
+            // مستخلصات BOQ في التدفق بتعريف كشف المقاول نفسه:
+            // صافي الالتزام (إجمالي قبل الاحتجاز ناقص الخصومات)
+            // ناقص دفعات رصيد المورد — إفراج الاحتجاز لا يصنع
+            // مدينًا جديدًا هنا أيضًا.
+            var certificateLiability = FinancialSummaryService
+                .CertificateNetLiabilityBySupplier(
+                    context.ContractorCertificateInvoices
+                        .AsNoTracking().ToList(),
+                    context.ProgressCertificates
+                        .AsNoTracking().ToList(),
+                    DateTime.Today);
+            foreach (int id in invoiceTotals.Keys
+                         .Union(paymentTotals.Keys)
+                         .Union(certificateLiability.Keys))
             {
                 decimal due =
                     (invoiceTotals.TryGetValue(id, out var inv) ? inv : 0m)
+                    + (certificateLiability.TryGetValue(id, out var cert)
+                        ? cert : 0m)
                     - (paymentTotals.TryGetValue(id, out var pay) ? pay : 0m);
                 if (due <= 0)
                     continue;
@@ -319,7 +339,7 @@ namespace SimpleAccountingAppNew.Services
                 // هويته للحتمي حتى لا يصطدم بجهاز آخر
                 string oldId = existing.Id;
                 context.Entry(existing).State = EntityState.Detached;
-                context.Database.ExecuteSqlRaw(
+                RawSqlGateway.Run(context,
                     "UPDATE \"CashFlowPlanItems\" SET \"Id\" = {0} " +
                     "WHERE \"Id\" = {1}", item.Id, oldId);
                 existing = context.CashFlowPlanItems

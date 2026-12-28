@@ -1,17 +1,12 @@
-using System;
-using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
-using System.Linq;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
-using System.Threading;
-using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Models.OwnersUnion;
+using SimpleAccountingAppNew.Models.Plan4;
+using SimpleAccountingAppNew.Models.ServiceProviders;
 using SimpleAccountingAppNew.Models.SiteManagement;
 
 namespace SimpleAccountingAppNew.Services
@@ -120,7 +115,20 @@ namespace SimpleAccountingAppNew.Services
             typeof(OwnersAssociation), typeof(OwnersUnit),
             typeof(OwnersFeePlan), typeof(OwnersCharge),
             typeof(OwnersChargeLine), typeof(OwnersPayment),
-            typeof(OwnersExpense)
+            typeof(OwnersExpense),
+            // مقدم خدمة: طرف مستقل بأجر ومدفوع — كل تغيير فيه
+            // بسجل بند 6، وهاتفه يُقنَّع كغيره
+            typeof(ServiceProvider),
+            typeof(ServiceProviderAssignment),
+            typeof(ServiceProviderPayment),
+            // CRM خطة 4 (موجة 2، 69-75): أنشطة الفرصة
+            // والعرض وتغيير المرحلة أسطر تدقيق داخل قاعدة
+            // البيانات في معاملة الحفظ نفسها، لا ملف جانبي
+            typeof(Plan4CrmOpportunityEntity),
+            typeof(Plan4CrmFollowUpEntity),
+            typeof(Plan4CrmOpportunityStageChangeEntity),
+            typeof(Plan4CrmOfferEntity),
+            typeof(Plan4CrmOfferLineEntity)
         };
 
         private static readonly Dictionary<Type, string> EntityLabels = new()
@@ -192,7 +200,16 @@ namespace SimpleAccountingAppNew.Services
             [typeof(OwnersCharge)] = "مطالبة اتحاد ملاك",
             [typeof(OwnersChargeLine)] = "نصيب وحدة في مطالبة اتحاد",
             [typeof(OwnersPayment)] = "سداد وحدة اتحاد ملاك",
-            [typeof(OwnersExpense)] = "مصروف صندوق اتحاد ملاك"
+            [typeof(OwnersExpense)] = "مصروف صندوق اتحاد ملاك",
+            [typeof(ServiceProvider)] = "مقدم خدمة",
+            [typeof(ServiceProviderAssignment)] = "خدمة مسندة لمقدم خدمة",
+            [typeof(ServiceProviderPayment)] = "مدفوع لمقدم خدمة",
+            [typeof(Plan4CrmOpportunityEntity)] = "فرصة CRM",
+            [typeof(Plan4CrmFollowUpEntity)] = "متابعة CRM",
+            [typeof(Plan4CrmOpportunityStageChangeEntity)] =
+                "تغيير مرحلة فرصة CRM",
+            [typeof(Plan4CrmOfferEntity)] = "عرض سعر CRM",
+            [typeof(Plan4CrmOfferLineEntity)] = "بند عرض سعر CRM"
         };
 
         public static bool IsAudited(Type type) => AuditedTypes.Contains(type);
@@ -391,6 +408,13 @@ namespace SimpleAccountingAppNew.Services
                     context.Database.GetConnectionString();
                 if (string.IsNullOrWhiteSpace(connectionString))
                     return false;
+                // PostgreSQL هي قاعدة الإنتاج الأساسية: أي اتصال
+                // Npgsql هنا هو قاعدة العميل الحية على السيرفر
+                // المُدار، فيجب تدقيق تغييراته لا تجاهلها.
+                if (context.Database.ProviderName?.Contains(
+                        "Npgsql", StringComparison.OrdinalIgnoreCase)
+                    == true)
+                    return true;
                 var builder = new Microsoft.Data.Sqlite
                     .SqliteConnectionStringBuilder(connectionString);
                 if (string.IsNullOrWhiteSpace(builder.DataSource)
@@ -664,27 +688,30 @@ namespace SimpleAccountingAppNew.Services
                     CultureInfo.InvariantCulture) ?? string.Empty));
         }
 
-        internal static string ComputeHash(AuditEntry entry)
+        private static string?[] HashFields(AuditEntry entry) => new[]
         {
-            var canonical = string.Join("\u001f",
-                entry.PrevHash, entry.Id, entry.DeviceId, entry.SegmentId,
-                entry.Sequence.ToString(CultureInfo.InvariantCulture),
-                DateTime.SpecifyKind(entry.OccurredAtUtc, DateTimeKind.Utc).ToString("o", CultureInfo.InvariantCulture),
-                entry.LocalOffsetMinutes.ToString(CultureInfo.InvariantCulture),
-                entry.CorrelationId,
-                entry.ActorUsername ?? string.Empty,
-                entry.ActorRole ?? string.Empty,
-                entry.ActorUserKey?.ToString(CultureInfo.InvariantCulture)
-                    ?? string.Empty,
-                entry.ActorType,
-                entry.MachineName ?? string.Empty,
-                entry.EntityType, entry.TableName ?? string.Empty,
-                entry.EntityKey, entry.Action, entry.Summary,
-                entry.ChangesJson, entry.Reason ?? string.Empty);
-            return Convert.ToHexString(
-                SHA256.HashData(Encoding.UTF8.GetBytes(canonical)))
-                .ToLowerInvariant();
-        }
+            entry.PrevHash, entry.Id, entry.DeviceId, entry.SegmentId,
+            entry.Sequence.ToString(CultureInfo.InvariantCulture),
+            DateTime.SpecifyKind(entry.OccurredAtUtc, DateTimeKind.Utc).ToString("o", CultureInfo.InvariantCulture),
+            entry.LocalOffsetMinutes.ToString(CultureInfo.InvariantCulture),
+            entry.CorrelationId,
+            entry.ActorUsername,
+            entry.ActorRole,
+            entry.ActorUserKey?.ToString(CultureInfo.InvariantCulture),
+            entry.ActorType,
+            entry.MachineName,
+            entry.EntityType, entry.TableName,
+            entry.EntityKey, entry.Action, entry.Summary,
+            entry.ChangesJson, entry.Reason,
+        };
+
+        internal static string ComputeHash(AuditEntry entry) =>
+            AuditHashChain.Compute(
+                "TRIPLEA-DATA-AUDIT-V2", HashFields(entry));
+
+        internal static bool HashMatches(AuditEntry entry) =>
+            AuditHashChain.Matches(entry.Hash,
+                "TRIPLEA-DATA-AUDIT-V2", HashFields(entry));
 
         /// <summary>
         /// التحقق من سلاسل تدقيق البيانات لكل جهاز/مقطع موجود:
@@ -740,8 +767,7 @@ namespace SimpleAccountingAppNew.Services
                             Problem = $"انكسرت سلسلة تدقيق البيانات عند {where}.",
                             LastSequenceBySegment = lastBySegment
                         };
-                    if (!string.Equals(entry.Hash, ComputeHash(entry),
-                            StringComparison.Ordinal))
+                    if (!HashMatches(entry))
                         return new ChainReport
                         {
                             Ok = false,

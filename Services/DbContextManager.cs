@@ -1,5 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore;
-using SimpleAccountingAppNew.Models;
+using Microsoft.EntityFrameworkCore;
+using SimpleAccountingAppNew.Services.Plan4.Postgres;
 
 namespace SimpleAccountingAppNew.Services
 {
@@ -26,7 +26,7 @@ namespace SimpleAccountingAppNew.Services
 
             try
             {
-                using var context = new AppDbContext();
+                using var context = new PostgresAppDbContext();
                 DataMigration.ConvertLegacyContracts(context);
             }
             catch (Exception ex)
@@ -43,7 +43,7 @@ namespace SimpleAccountingAppNew.Services
         public static AppDbContext CreateContext()
         {
             EnsureLegacyContractsConverted();
-            return new AppDbContext();
+            return new PostgresAppDbContext();
         }
 
         /// <summary>
@@ -58,7 +58,7 @@ namespace SimpleAccountingAppNew.Services
             {
                 if (_currentContext == null || _isDisposed)
                 {
-                    _currentContext = new AppDbContext();
+                    _currentContext = new PostgresAppDbContext();
                     _isDisposed = false;
                 }
                 return _currentContext;
@@ -85,12 +85,5 @@ namespace SimpleAccountingAppNew.Services
         /// <summary>
         /// Checks if there's an active shared context
         /// </summary>
-        public static bool HasActiveSharedContext()
-        {
-            lock (_lock)
-            {
-                return _currentContext != null;
-            }
-        }
-    }
+     }
 }

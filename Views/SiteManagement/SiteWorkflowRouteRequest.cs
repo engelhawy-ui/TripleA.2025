@@ -8,10 +8,7 @@
 // الحوارات المركزة (إنشاء/تعديل/حذف/تأكيد/منتقي ملفات) تبقى
 // نوافذ ShowDialog كما هي ولا تمر بهذا العقد.
 // التوثيق الكامل للمدير العام/W1 في docs/shell-w4-wire-contract.md.
-using System;
-using System.Collections.Generic;
 using System.Globalization;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using SimpleAccountingAppNew.Services;

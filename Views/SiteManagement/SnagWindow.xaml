@@ -4,7 +4,7 @@
         Title="بند تسليم" Height="820" Width="760"
         WindowStartupLocation="CenterScreen"
         FlowDirection="RightToLeft"
-        Background="#F5F6FA">
+        Background="{DynamicResource UiContentBackgroundBrush}">
     <Grid Margin="16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -13,18 +13,18 @@
         </Grid.RowDefinitions>
 
         <TextBlock x:Name="HeaderText" Grid.Row="0" FontSize="17" FontWeight="Bold"
-                   Foreground="#2C3E50" Margin="0,0,0,10" TextWrapping="Wrap"/>
+                   Foreground="{DynamicResource UiTextBrush}" Margin="0,0,0,10" TextWrapping="Wrap"/>
 
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
             <StackPanel>
-                <TextBlock Text="عنوان العيب/النقص *" FontWeight="Bold" Foreground="#2C3E50"/>
+                <TextBlock Text="عنوان العيب/النقص *" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}"/>
                 <TextBox x:Name="TitleTextBox" Height="34" Padding="8" FontSize="14" Margin="0,4,0,10"/>
 
-                <TextBlock Text="وصف العيب" FontWeight="Bold" Foreground="#2C3E50"/>
+                <TextBlock Text="وصف العيب" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}"/>
                 <TextBox x:Name="DetailsTextBox" Height="64" Padding="8" FontSize="14"
                          TextWrapping="Wrap" AcceptsReturn="True" Margin="0,4,0,10"/>
 
-                <TextBlock Text="الإصلاح المطلوب" FontWeight="Bold" Foreground="#2C3E50"/>
+                <TextBlock Text="الإصلاح المطلوب" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}"/>
                 <TextBox x:Name="RequiredRepairTextBox" Height="48" Padding="8" FontSize="14"
                          TextWrapping="Wrap" AcceptsReturn="True" Margin="0,4,0,10"/>
 
@@ -34,87 +34,87 @@
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
                     <StackPanel Grid.Column="0" Margin="0,0,8,0">
-                        <TextBlock Text="الموقع (دور/غرفة/عنصر) *" FontWeight="Bold" Foreground="#2C3E50"/>
+                        <TextBlock Text="الموقع (دور/غرفة/عنصر) *" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}"/>
                         <TextBox x:Name="LocationTextBox" Height="34" Padding="8" FontSize="14" Margin="0,4,0,10"/>
-                        <TextBlock Text="النوع" FontWeight="Bold" Foreground="#2C3E50"/>
+                        <TextBlock Text="النوع" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}"/>
                         <ComboBox x:Name="KindComboBox" Height="34" FontSize="14" Margin="0,4,0,10"
                                   Style="{StaticResource ComboBoxStyle}"/>
-                        <TextBlock Text="جولة الرصد" FontWeight="Bold" Foreground="#2C3E50"/>
+                        <TextBlock Text="جولة الرصد" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}"/>
                         <ComboBox x:Name="RoundComboBox" Height="34" FontSize="14" Margin="0,4,0,10"
                                   Style="{StaticResource ComboBoxStyle}"/>
-                        <TextBlock Text="تاريخ الجولة" FontWeight="Bold" Foreground="#2C3E50"/>
+                        <TextBlock Text="تاريخ الجولة" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}"/>
                         <DatePicker x:Name="RoundDatePicker" Height="34" FontSize="14" Margin="0,4,0,10"/>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Margin="8,0,0,0">
-                        <TextBlock Text="الحرفة (قائمة + كتابة حرة) *" FontWeight="Bold" Foreground="#2C3E50"/>
+                        <TextBlock Text="الحرفة (قائمة + كتابة حرة) *" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}"/>
                         <ComboBox x:Name="TradeComboBox" Height="34" FontSize="14" Margin="0,4,0,10"
                                   IsEditable="True" Style="{StaticResource ComboBoxStyle}"/>
-                        <TextBlock Text="الخطورة" FontWeight="Bold" Foreground="#2C3E50"/>
+                        <TextBlock Text="الخطورة" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}"/>
                         <ComboBox x:Name="SeverityComboBox" Height="34" FontSize="14" Margin="0,4,0,10"
                                   Style="{StaticResource ComboBoxStyle}"/>
-                        <TextBlock Text="المرحلة المرتبطة" FontWeight="Bold" Foreground="#2C3E50"/>
+                        <TextBlock Text="المرحلة المرتبطة" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}"/>
                         <ComboBox x:Name="StageComboBox" Height="34" FontSize="14" Margin="0,4,0,10"
                                   Style="{StaticResource ComboBoxStyle}"/>
-                        <TextBlock Text="موعد الإصلاح (يدوي)" FontWeight="Bold" Foreground="#2C3E50"/>
+                        <TextBlock Text="موعد الإصلاح (يدوي)" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}"/>
                         <DatePicker x:Name="DueDatePicker" Height="34" FontSize="14" Margin="0,4,0,10"/>
                     </StackPanel>
                 </Grid>
 
-                <TextBlock Text="المسؤول مقاولًا من السجلات" FontWeight="Bold" Foreground="#2C3E50"/>
+                <TextBlock Text="المسؤول مقاولًا من السجلات" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}"/>
                 <ComboBox x:Name="ContractorComboBox" Height="34" FontSize="14" Margin="0,4,0,10"
                           Style="{StaticResource ComboBoxStyle}"/>
-                <TextBlock Text="أو مسؤول نصي صريح (إن لم يكن مقاولًا مسجلًا)" FontWeight="Bold" Foreground="#2C3E50"/>
+                <TextBlock Text="أو مسؤول نصي صريح (إن لم يكن مقاولًا مسجلًا)" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}"/>
                 <TextBox x:Name="AssignedToTextBox" Height="34" Padding="8" FontSize="14" Margin="0,4,0,10"/>
 
-                <Border Background="White" CornerRadius="8" Padding="12" Margin="0,0,0,10"
-                        BorderBrush="#D5D8DC" BorderThickness="1">
+                <Border Background="{DynamicResource UiSurfaceBrush}" CornerRadius="8" Padding="12" Margin="0,0,0,10"
+                        BorderBrush="{DynamicResource UiBorderStrongBrush}" BorderThickness="1">
                     <StackPanel>
-                        <TextBlock Text="الظهور للعميل — قرار صريح إلزامي" FontWeight="Bold" Foreground="#2C3E50"/>
+                        <TextBlock Text="الظهور للعميل — قرار صريح إلزامي" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}"/>
                         <RadioButton x:Name="ClientVisibleRadio" Content="ظاهر للعميل في تقرير قائمة التسليم"
                                      FontSize="14" Margin="0,8,0,4"/>
                         <RadioButton x:Name="InternalRadio" Content="داخلي — لا يظهر للعميل أبدًا"
                                      FontSize="14" Margin="0,4,0,4"/>
                         <Button x:Name="ChangeVisibilityButton" Content="تغيير الظهور بحدث موثق"
                                 Width="220" Height="32" HorizontalAlignment="Right" Margin="0,8,0,0"
-                                Background="#7D6608" Foreground="White" FontSize="13"
+                                Background="{DynamicResource UiWarningBrush}" Foreground="{DynamicResource UiOnColorBrush}" FontSize="13"
                                 Click="ChangeVisibilityButton_Click"/>
                     </StackPanel>
                 </Border>
 
-                <Border x:Name="ExistingPanel" Background="White" CornerRadius="8" Padding="12"
-                        BorderBrush="#D5D8DC" BorderThickness="1" Margin="0,0,0,10">
+                <Border x:Name="ExistingPanel" Background="{DynamicResource UiSurfaceBrush}" CornerRadius="8" Padding="12"
+                        BorderBrush="{DynamicResource UiBorderStrongBrush}" BorderThickness="1" Margin="0,0,0,10">
                     <StackPanel>
-                        <TextBlock x:Name="StateText" FontSize="15" FontWeight="Bold" Foreground="#2C3E50"
+                        <TextBlock x:Name="StateText" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}"
                                    TextWrapping="Wrap"/>
                         <WrapPanel Margin="0,10,0,0">
-                            <Button Content="بدء الإصلاح" Margin="4" Padding="12,7" Background="#2E86C1"
-                                    Foreground="White" Click="StartRepair_Click"/>
-                            <Button Content="طلب التحقق" Margin="4" Padding="12,7" Background="#7D3C98"
-                                    Foreground="White" Click="RequestVerification_Click"/>
-                            <Button Content="اعتماد الإغلاق" Margin="4" Padding="12,7" Background="#27AE60"
-                                    Foreground="White" FontWeight="Bold" Click="ApproveClosure_Click"/>
-                            <Button Content="إعادة للمنفذ" Margin="4" Padding="12,7" Background="#CA6F1E"
-                                    Foreground="White" Click="ReturnToFixer_Click"/>
-                            <Button Content="تأجيل باتفاق" Margin="4" Padding="12,7" Background="#616A6B"
-                                    Foreground="White" Click="Defer_Click"/>
-                            <Button Content="ليس عيبًا / أمر تغيير" Margin="4" Padding="12,7" Background="#616A6B"
-                                    Foreground="White" Click="NotDefect_Click"/>
-                            <Button Content="إعادة فتح" Margin="4" Padding="12,7" Background="#C0392B"
-                                    Foreground="White" Click="Reopen_Click"/>
+                            <Button Content="بدء الإصلاح" Margin="4" Padding="12,7" Background="{DynamicResource UiPrimaryBrush}"
+                                    Foreground="{DynamicResource UiOnColorBrush}" Click="StartRepair_Click"/>
+                            <Button Content="طلب التحقق" Margin="4" Padding="12,7" Background="{DynamicResource UiPurpleBrush}"
+                                    Foreground="{DynamicResource UiOnColorBrush}" Click="RequestVerification_Click"/>
+                            <Button Content="اعتماد الإغلاق" Margin="4" Padding="12,7" Background="{DynamicResource UiSuccessBrush}"
+                                    Foreground="{DynamicResource UiOnColorBrush}" FontWeight="Bold" Click="ApproveClosure_Click"/>
+                            <Button Content="إعادة للمنفذ" Margin="4" Padding="12,7" Background="{DynamicResource UiWarningBrush}"
+                                    Foreground="{DynamicResource UiOnColorBrush}" Click="ReturnToFixer_Click"/>
+                            <Button Content="تأجيل باتفاق" Margin="4" Padding="12,7" Background="{DynamicResource UiNeutralButtonBrush}"
+                                    Foreground="{DynamicResource UiOnColorBrush}" Click="Defer_Click"/>
+                            <Button Content="ليس عيبًا / أمر تغيير" Margin="4" Padding="12,7" Background="{DynamicResource UiNeutralButtonBrush}"
+                                    Foreground="{DynamicResource UiOnColorBrush}" Click="NotDefect_Click"/>
+                            <Button Content="إعادة فتح" Margin="4" Padding="12,7" Background="{DynamicResource UiDangerBrush}"
+                                    Foreground="{DynamicResource UiOnColorBrush}" Click="Reopen_Click"/>
                         </WrapPanel>
                         <TextBlock Text="المرفقات بدورها (صور محلية — التقرير المحفوظ داخل القاعدة هو المسافر)"
-                                   FontWeight="Bold" Foreground="#2C3E50" Margin="0,14,0,6"/>
+                                   FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}" Margin="0,14,0,6"/>
                         <WrapPanel>
-                            <Button Content="+ صورة قبل" Margin="4" Padding="12,7" Background="#3498DB"
-                                    Foreground="White" Click="AttachBefore_Click"/>
-                            <Button Content="+ صورة بعد" Margin="4" Padding="12,7" Background="#3498DB"
-                                    Foreground="White" Click="AttachAfter_Click"/>
-                            <Button Content="+ مستند إغلاق" Margin="4" Padding="12,7" Background="#3498DB"
-                                    Foreground="White" Click="AttachDocument_Click"/>
+                            <Button Content="+ صورة قبل" Margin="4" Padding="12,7" Background="{DynamicResource UiPrimaryBrush}"
+                                    Foreground="{DynamicResource UiOnColorBrush}" Click="AttachBefore_Click"/>
+                            <Button Content="+ صورة بعد" Margin="4" Padding="12,7" Background="{DynamicResource UiPrimaryBrush}"
+                                    Foreground="{DynamicResource UiOnColorBrush}" Click="AttachAfter_Click"/>
+                            <Button Content="+ مستند إغلاق" Margin="4" Padding="12,7" Background="{DynamicResource UiPrimaryBrush}"
+                                    Foreground="{DynamicResource UiOnColorBrush}" Click="AttachDocument_Click"/>
                         </WrapPanel>
                         <ListBox x:Name="AttachmentsListBox" Height="86" Margin="0,8,0,0" FontSize="13"/>
                         <TextBlock Text="تاريخ الحالة (أحداث لا تُعدَّل ولا تُحذف)"
-                                   FontWeight="Bold" Foreground="#2C3E50" Margin="0,14,0,6"/>
+                                   FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}" Margin="0,14,0,6"/>
                         <ListBox x:Name="EventsListBox" Height="130" FontSize="13"/>
                     </StackPanel>
                 </Border>
@@ -123,13 +123,13 @@
 
         <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
             <Button Content="إغلاق" Width="100" Height="40" Margin="8,0,0,0"
-                    Background="#5D6D7E" Foreground="White" FontSize="14" Click="Close_Click"/>
+                    Background="{DynamicResource UiNeutralButtonBrush}" Foreground="{DynamicResource UiOnColorBrush}" FontSize="14" Click="Close_Click"/>
             <Button x:Name="SaveAndAnotherButton" Content="حفظ وإضافة بند آخر بنفس الجولة"
                     Height="40" Padding="16,0" Margin="8,0,0,0"
-                    Background="#2E86C1" Foreground="White" FontSize="14" FontWeight="Bold"
+                    Background="{DynamicResource UiPrimaryBrush}" Foreground="{DynamicResource UiOnColorBrush}" FontSize="14" FontWeight="Bold"
                     Click="SaveAndAnother_Click"/>
             <Button x:Name="SaveButton" Content="حفظ البند" Width="130" Height="40" Margin="8,0,0,0"
-                    Background="#27AE60" Foreground="White" FontSize="14" FontWeight="Bold"
+                    Background="{DynamicResource UiSuccessBrush}" Foreground="{DynamicResource UiOnColorBrush}" FontSize="14" FontWeight="Bold"
                     Click="Save_Click"/>
         </StackPanel>
     </Grid>

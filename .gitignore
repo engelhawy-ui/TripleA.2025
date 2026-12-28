@@ -304,3 +304,6 @@ settings.json
 *.private.json
 *signing-key*.json
 signing-keys/
+
+# ملفات WPF المؤقتة الناتجة عن البناء
+*_wpftmp.csproj

@@ -1,5 +1,4 @@
-// Settings.cs
-using System;
+﻿// Settings.cs
 using System.IO;
 using SimpleAccountingAppNew.Services;
 
@@ -8,7 +7,7 @@ namespace SimpleAccountingAppNew
     public class AppSettings
     {
         // ثابت لمجلد البيانات الموحد (خارج install root)
-        private static readonly string UserDataPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppProfile.LocalRootName);
+        private static readonly string UserDataPath = AppProfile.LocalRoot;
 
         // nombre del taller/empresa
         public string CompanyName { get; set; } = "اسم المكتب الافتراضي";
@@ -23,10 +22,19 @@ namespace SimpleAccountingAppNew
 
         // ruta de la base de datos (solo para mostrar, no se puede editar desde aquí)
         // مسار موحد جديد: LocalAppData\TripleA_UserData
-        public string DatabasePath { get; set; } = Path.Combine(UserDataPath, "database.db");
+        public string DatabasePath { get; set; } = AppProfile.DefaultDatabasePath;
 
         // Allow custom database path
         public bool AllowCustomDatabasePath { get; set; } = false;
+
+        // اكتمل إعداد أول تشغيل فعلًا (أُنشئت القاعدة في مكانها
+        // المختار أو نُزّلت من السحابة، أو وُجدت قاعدة قائمة عند
+        // بدء التشغيل فعُلّم لتثبيت سابق على هذا الحقل). غيابه من
+        // ملف قديم = false دون كسر. قبل اكتماله لا يقفل غياب ملف
+        // القاعدة البرنامجَ برسالة «مفقودة» بلا مخرج: تعود شاشة
+        // أول تشغيل بالمكان المختار ليكمل المستخدم. بعده يبقى
+        // حارس القاعدة المفقودة صارمًا كما هو.
+        public bool FirstRunSetupCompleted { get; set; } = false;
 
         // Excel file paths
         public string ExcelFile1Path { get; set; } = string.Empty;
@@ -93,8 +101,11 @@ namespace SimpleAccountingAppNew
         // وملف Google Drive بكلمة سر المستخدم. كلمة السر نفسها لا تُحفظ
         // هنا أبدًا (هذا الملف يدخل النسخة الشاملة) بل في مخزن DPAPI
         // مستقل — انظر BackupEncryptionSecretStore. غياب الحقول من ملف
-        // إعدادات قديم = القيم الافتراضية: تشفير معطَّل (سلوك اليوم)،
-        // حد محاولات 5، قفل خمول معطَّل حتى يفعّله المدير صراحة.
+        // إعدادات قائم = القيم الافتراضية هنا: تشفير معطَّل كما كان
+        // (لا قلب صامت لقرار قائم)، حد محاولات 5، قفل خمول معطَّل
+        // حتى يفعّله المدير صراحة. التثبيت الجديد كليًا وحده يبدأ
+        // بالتشفير مفعَّلًا (UnifiedSettingsStore.Merge عند غياب
+        // أي ملف إعدادات)، ويتوقف أول نسخ حتى تُعيَّن كلمة سره.
         public bool BackupEncryptionEnabled { get; set; } = false;
         // حد محاولات الدخول الفاشلة قبل قفل مؤقت متدرج (0 = معطَّل)
         public int MaxFailedLoginAttempts { get; set; } = 5;
@@ -130,6 +141,22 @@ namespace SimpleAccountingAppNew
         public int DocumentExpirySlowLeadDays { get; set; } = 60;
         public string CompanyLogo { get; set; } = string.Empty;
 
+        // أسس خطة 4 (مهمة 40): إعدادات عرض الشركة الحالية
+        // وهويتها المهنية، محفوظة فعليًا هنا وتُلتقط/تُطبَّق
+        // لكل شركة في سجل الشركات عند التبديل فلا ترث شركة
+        // عملة/لغة/مهني شركة أخرى. غيابها من ملف قديم =
+        // الافتراضيات المعلنة (EGP/ar-EG/خانتان) وهوية مهنية
+        // فارغة لا تُخترع.
+        public string FoundationCurrency { get; set; } = "EGP";
+        public string FoundationLocale { get; set; } = "ar-EG";
+        public int FoundationDecimalPlaces { get; set; } = 2;
+        public string FoundationDateFormat { get; set; } =
+            "yyyy-MM-dd";
+        public string ProfessionalName { get; set; } = string.Empty;
+        public string ProfessionalTitle { get; set; } = string.Empty;
+        public string ProfessionalRegistrationRef { get; set; } =
+            string.Empty;
+
         // آخر حالة نافذة رئيسية (توريث عبر التنقل واستعادة عند بدء
         // التشغيل): غيابها من ملف قديم = لم تُحفظ بعد، فتبقى أحجام
         // XAML الافتراضية كما هي دون كسر أي إعداد قائم.
@@ -139,6 +166,11 @@ namespace SimpleAccountingAppNew
         public double MainWindowTop { get; set; } = 0;
         public double MainWindowWidth { get; set; } = 0;
         public double MainWindowHeight { get; set; } = 0;
+
+        // عرض قائمة العملاء الذي اختاره المستخدم بالسحب:
+        // 0 = لم يُحفظ بعد فيُستخدم الافتراضي، والقيمة
+        // تُحصَر عند القراءة في حدود العمود (ClientsListWidth).
+        public double ClientsListWidth { get; set; } = 0;
 
         // تنبيه أمان الحسابات الافتراضية عُرض مرة واحدة عند أول
         // اكتشاف؛ بعدها يظهر فقط داخل إدارة المستخدمين حتى تُغيَّر

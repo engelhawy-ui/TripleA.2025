@@ -104,13 +104,11 @@
 // الواحد يطابق فاتورة واحدة فقط. تحميل المصروفات العامة لا
 // يكون سالبًا أبدًا. صرف المسحوب من حساب رسمي فقط، والعهدة
 // باسم صاحبها «عهدة {الاسم}» لا «عهدة» مجردة.
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Models.SiteManagement;
+using SimpleAccountingAppNew.Services.Navigation;
+using SimpleAccountingAppNew.Services.Plan4.Modules;
 
 namespace SimpleAccountingAppNew.Services
 {
@@ -235,6 +233,12 @@ namespace SimpleAccountingAppNew.Services
             decimal capitalAmount)
         {
             Require(AppPermission.ManagePartners);
+            // خطة 4 مهمة 39: سجل الشريك (مديول الإدارة)
+            // بسياسة صلاحية السجل في الخدمة قبل الكتابة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Partners, "partner", "0",
+                RecordAction.Create, AppPermission.ManagePartners,
+                amount: capitalAmount);
             var trimmed = ValidatePartnerInputs(
                 name, kind, shares, workCompensationMonthly, capitalAmount);
             await EnsurePartnerNameAvailableAsync(trimmed, null);
@@ -272,6 +276,12 @@ namespace SimpleAccountingAppNew.Services
             decimal capitalAmount)
         {
             Require(AppPermission.ManagePartners);
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Partners, "partner",
+                partnerId.ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                RecordAction.Edit, AppPermission.ManagePartners,
+                amount: capitalAmount);
             var trimmed = ValidatePartnerInputs(
                 name, kind, shares, workCompensationMonthly, capitalAmount);
             var partner = await _context.Partners.FindAsync(partnerId)
@@ -1097,7 +1107,7 @@ namespace SimpleAccountingAppNew.Services
                 .Select(p => new PartnerDistributionPreviewLine(
                     p.Id, p.Name,
                     netProfit != 0
-                        ? Math.Round(rounded[p.Id] / netProfit * 100m, 4)
+                        ? Math.Round(rounded[p.Id] / netProfit * 100m, 4, MidpointRounding.AwayFromZero)
                         : 0m,
                     rounded[p.Id]))
                 .ToList();

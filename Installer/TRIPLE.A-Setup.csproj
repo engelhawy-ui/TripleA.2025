@@ -6,10 +6,13 @@
     WPF, Arabic RTL, self-contained single-file win-x64, payload.zip embedded.
     Installs per-user to %LocalAppData%\Programs\TRIPLE.A (asInvoker, no admin),
     never touches %LocalAppData%\TripleA_UserData (DB/settings).
-    Per release: update Version/AssemblyName here and VersionDisplay in
-    Program.cs, regenerate payload.zip from the publish folder, then:
-      dotnet publish (Release, win-x64, self-contained, PublishSingleFile,
-      EnableWindowsTargeting) into the setup output folder.
+    Per release: do NOT edit versions here by hand. release.ps1 is the
+    sole release path: it derives Version/AssemblyName/ProductName here
+    and VersionDisplay in Program.cs from <Version> in the main csproj
+    (single source), regenerates payload.zip from the publish folder,
+    publishes this installer single-file, and names the asset
+    triplea.vX.Y.Z.exe. Inno Setup (Setup.iss) and Velopack are
+    deprecated/archived and must not be used.
   -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -18,9 +21,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <ApplicationIcon>..\RIPLE A.ico</ApplicationIcon>
-    <AssemblyName>TRIPLE.A-Setup-v3.1.0</AssemblyName>
-    <ProductName>TRIPLE.A v3.1.0 Setup</ProductName>
-    <Version>3.1.0</Version>
+    <AssemblyName>TRIPLE.A-Setup-v3.5.0</AssemblyName>
+    <ProductName>TRIPLE.A v3.5.0 Setup</ProductName>
+    <Version>3.5.0</Version>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <DebugType>none</DebugType>
     <DebugSymbols>false</DebugSymbols>

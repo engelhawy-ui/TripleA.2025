@@ -1,4 +1,4 @@
-<Page x:Class="SimpleAccountingAppNew.ManageEngineersPage"
+<views:ShellHostedPage x:Class="SimpleAccountingAppNew.ManageEngineersPage"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -8,17 +8,17 @@
         mc:Ignorable="d"
         Title="إدارة بيانات المهندسين"
         FlowDirection="RightToLeft"
-        Background="{StaticResource PrimaryBackgroundColor}"
+        Background="{DynamicResource PrimaryBackgroundColor}"
         AutomationProperties.AutomationId="W6.ManageEngineersPage">
 
-    <Page.Resources>
+    <views:ShellHostedPage.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="Styles/CommonStyles.xaml"/>
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
         <!-- FilePathToImageSourceConverter تم نقله إلى App.xaml ليكون متاحًا عالميًا. -->
-    </Page.Resources>
+    </views:ShellHostedPage.Resources>
 
     <!-- Grid رئيسية تقسم الشاشة إلى محتوى إدارة المهندسين والقائمة الجانبية -->
     <Grid Margin="20">
@@ -55,7 +55,7 @@
 
                 <Border Grid.Column="0" Style="{StaticResource BorderStyle}" Margin="0,0,10,0">
                     <StackPanel>
-                        <TextBlock Text="قائمة المهندسين" FontWeight="Bold" FontSize="15" Margin="0,0,0,10" Foreground="{StaticResource DarkTextColor}"/>
+                        <TextBlock Text="قائمة المهندسين" FontWeight="Bold" FontSize="15" Margin="0,0,0,10" Foreground="{DynamicResource DarkTextColor}"/>
                         <DataGrid x:Name="EngineersDataGrid"
                                   AutoGenerateColumns="False"
                                   IsReadOnly="True"
@@ -89,7 +89,7 @@
                 <Border Grid.Column="1" Style="{StaticResource BorderStyle}">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <StackPanel Margin="5">
-                            <TextBlock Text="تفاصيل المهندس" FontWeight="Bold" FontSize="15" Margin="0,0,0,10" Foreground="{StaticResource DarkTextColor}"/>
+                            <TextBlock Text="تفاصيل المهندس" FontWeight="Bold" FontSize="15" Margin="0,0,0,10" Foreground="{DynamicResource DarkTextColor}"/>
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto"/>
@@ -173,4 +173,4 @@
             </StackPanel>
         </Grid>
     </Grid>
-</Page>
+</views:ShellHostedPage>

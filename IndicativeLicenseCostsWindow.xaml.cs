@@ -1,5 +1,3 @@
-using System;
-using System.Collections.Generic;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
@@ -57,8 +55,8 @@ namespace SimpleAccountingAppNew
 
             var grand = new Border
             {
-                Background = new SolidColorBrush(Color.FromRgb(0xE3, 0xF2, 0xFD)),
-                BorderBrush = new SolidColorBrush(Color.FromRgb(0x15, 0x65, 0xC0)),
+                Background = SimpleAccountingAppNew.Services.ThemeService.Brush("UiInfoSoftBrush"),
+                BorderBrush = SimpleAccountingAppNew.Services.ThemeService.Brush("UiPrimaryBrush"),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(6),
                 Padding = new Thickness(14, 10, 14, 10),
@@ -74,7 +72,7 @@ namespace SimpleAccountingAppNew
             {
                 Text = Money(result.GrandTotal),
                 FontSize = 22, FontWeight = FontWeights.Bold,
-                Foreground = new SolidColorBrush(Color.FromRgb(0x15, 0x65, 0xC0))
+                Foreground = SimpleAccountingAppNew.Services.ThemeService.Brush("UiPrimaryTextBrush")
             });
             string grandDescription;
             if (!result.Industrial!.Applies)
@@ -110,7 +108,7 @@ namespace SimpleAccountingAppNew
                 Text = "تنبيه: " + text,
                 FontSize = 13, TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 0, 0, 10),
-                Foreground = new SolidColorBrush(Color.FromRgb(0x8D, 0x6E, 0x00))
+                Foreground = SimpleAccountingAppNew.Services.ThemeService.Brush("UiWarningTextBrush")
             });
         }
 
@@ -147,7 +145,7 @@ namespace SimpleAccountingAppNew
                 {
                     Text = note, FontSize = 13, TextWrapping = TextWrapping.Wrap,
                     Margin = new Thickness(0, 0, 0, 8),
-                    Foreground = new SolidColorBrush(Color.FromRgb(0x59, 0x59, 0x59))
+                    Foreground = SimpleAccountingAppNew.Services.ThemeService.Brush("UiTextSecondaryBrush")
                 });
             if (problems != null)
                 foreach (string problem in problems)
@@ -156,7 +154,7 @@ namespace SimpleAccountingAppNew
                         Text = "• " + problem, FontSize = 14,
                         TextWrapping = TextWrapping.Wrap,
                         Margin = new Thickness(0, 0, 0, 6),
-                        Foreground = new SolidColorBrush(Color.FromRgb(0xB7, 0x1C, 0x1C))
+                        Foreground = SimpleAccountingAppNew.Services.ThemeService.Brush("UiDangerTextBrush")
                     });
             if (lines != null)
                 foreach (var line in lines)
@@ -198,7 +196,7 @@ namespace SimpleAccountingAppNew
             texts.Children.Add(new TextBlock
             {
                 Text = line.Basis, FontSize = 12, TextWrapping = TextWrapping.Wrap,
-                Foreground = new SolidColorBrush(Color.FromRgb(0x59, 0x59, 0x59))
+                Foreground = SimpleAccountingAppNew.Services.ThemeService.Brush("UiTextSecondaryBrush")
             });
             row.Children.Add(texts);
             var amount = new TextBlock

@@ -1,13 +1,14 @@
-using System;
 using System.Globalization;
-using System.Linq;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
+using System.Windows.Media;
 using SimpleAccountingAppNew.Models.OwnersUnion;
 using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Services.Export;
 using SimpleAccountingAppNew.Services.OwnersUnion;
+using SimpleAccountingAppNew.Services.Plan4.OwnersUnion;
+using SimpleAccountingAppNew.Views.Ui;
 
 namespace SimpleAccountingAppNew.Views.OwnersUnion
 {
@@ -28,6 +29,11 @@ namespace SimpleAccountingAppNew.Views.OwnersUnion
         private int? _editingUnitId;
         private int? _editingPlanId;
         private bool _loading;
+        // هل لمس المستخدم اختيار المشاركة بنفسه في نموذج
+        // الوحدة الحالي؟ إن لمسه فهو اختيار صريح لا يغيّره
+        // تبديل الحالة؛ وإن لم يلمسه فالافتراضي بحسب الحالة
+        // (المتاحة للبيع لا تشارك) لوحدة جديدة فقط.
+        private bool _unitParticipationTouched;
 
         public OwnersUnionContent()
         {
@@ -38,6 +44,7 @@ namespace SimpleAccountingAppNew.Views.OwnersUnion
             ChargeBasisCombo.SelectedIndex = 0;
             UnitStatusCombo.ItemsSource = OwnersUnionConstants.UnitStatuses;
             UnitStatusCombo.SelectedItem = OwnersUnionConstants.UnitOwned;
+            UpdateUnitStatusLabels();
             PlanBasisCombo.ItemsSource = OwnersUnionConstants.Bases;
             PlanBasisCombo.SelectedIndex = 0;
             PlanFrequencyCombo.ItemsSource =
@@ -56,12 +63,68 @@ namespace SimpleAccountingAppNew.Views.OwnersUnion
             StatementFromPicker.SelectedDate =
                 new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
             StatementToPicker.SelectedDate = DateTime.Today;
-            Loaded += async (_, _) => await RefreshAsync();
+            Loaded += async (_, _) =>
+            {
+                // الشجرة البصرية تكتمل عند التحميل.
+                ApplyBoardReadOnly();
+                await RefreshAsync();
+            };
+        }
+
+        /// <summary>
+        /// مهمة 60 (إكمال): عضو المجلس في الشاشة القائمة
+        /// عرض اتحاده المرتبط فقط — مدخلات الكتابة
+        /// والطباعة معطلة من أول عرض، لا أزرار تظهر ثم
+        /// تُرفض. يبقى اختيار الاتحاد/المطالبة وبناء
+        /// البيان للعرض، والخدمة تفرض النطاق أصلًا.
+        /// </summary>
+        private void ApplyBoardReadOnly()
+        {
+            if (!OwnersBoardAccess.IsBoardMember) return;
+            foreach (var control in Descendants(this))
+            {
+                switch (control)
+                {
+                    case Button button
+                        when button.Content as string
+                            != "بناء البيان":
+                        button.IsEnabled = false;
+                        break;
+                    case TextBox:
+                    case CheckBox:
+                        ((Control)control).IsEnabled = false;
+                        break;
+                    case DatePicker picker
+                        when picker != StatementFromPicker
+                            && picker != StatementToPicker:
+                        picker.IsEnabled = false;
+                        break;
+                    case ComboBox combo
+                        when combo != AssociationCombo
+                            && combo != ChargeCombo:
+                        combo.IsEnabled = false;
+                        break;
+                }
+            }
+        }
+
+        private static System.Collections.Generic
+            .IEnumerable<DependencyObject> Descendants(
+                DependencyObject root)
+        {
+            int count = VisualTreeHelper.GetChildrenCount(root);
+            for (int i = 0; i < count; i++)
+            {
+                var child = VisualTreeHelper.GetChild(root, i);
+                yield return child;
+                foreach (var nested in Descendants(child))
+                    yield return nested;
+            }
         }
 
         private OwnersUnionService Service =>
             _service ??= new OwnersUnionService(
-                _context ??= new AppDbContext());
+                _context ??= AppDbContextFactory.Default.CreateDbContext());
 
         public void DisposeContent()
         {
@@ -77,26 +140,7 @@ namespace SimpleAccountingAppNew.Views.OwnersUnion
         /// الاستحقاق خارج Shell) — نفس المحتوى والخدمة، لا
         /// شاشة موازية تنحرف أرقامها.
         /// </summary>
-        public static Window CreateWindow(int? associationId)
-        {
-            var content = new OwnersUnionContent();
-            var window = new Window
-            {
-                Title = "اتحاد الملاك — إدارة مستمرة",
-                Content = content,
-                Width = 1180,
-                Height = 820,
-                FlowDirection = FlowDirection.RightToLeft,
-                WindowStartupLocation =
-                    WindowStartupLocation.CenterScreen
-            };
-            window.Loaded += async (_, _) =>
-                await content.RefreshAsync(associationId);
-            window.Closed += (_, _) => content.DisposeContent();
-            return window;
-        }
-
-        public async Task RefreshAsync(int? preselectAssociationId = null)
+         public async Task RefreshAsync(int? preselectAssociationId = null)
         {
             try
             {
@@ -174,15 +218,18 @@ namespace SimpleAccountingAppNew.Views.OwnersUnion
                 : null;
         }
 
-        private async void AssociationCombo_SelectionChanged(
-            object sender, SelectionChangedEventArgs e)
+        private void AssociationCombo_SelectionChanged(object sender, SelectionChangedEventArgs e) => SafeWindowOps.Observe(AssociationCombo_SelectionChangedAsync(sender, e), nameof(AssociationCombo_SelectionChanged));
+
+        private async Task AssociationCombo_SelectionChangedAsync(object sender, SelectionChangedEventArgs e)
         {
             if (_loading) return;
             try { await LoadAssociationDataAsync(); }
             catch (Exception ex) { ShowError("تحميل الاتحاد", ex); }
         }
 
-        private async void SaveAssociation_Click(object sender, RoutedEventArgs e)
+        private void SaveAssociation_Click(object sender, RoutedEventArgs e) => SafeWindowOps.Observe(SaveAssociation_ClickAsync(sender, e), nameof(SaveAssociation_Click));
+
+        private async Task SaveAssociation_ClickAsync(object sender, RoutedEventArgs e)
         {
             try
             {
@@ -213,11 +260,49 @@ namespace SimpleAccountingAppNew.Views.OwnersUnion
             catch (Exception ex) { ShowError("حفظ الاتحاد", ex); }
         }
 
+        /// <summary>
+        /// عنوانا خانتي الاسم والسعر بحسب حالة الوحدة من قاعدة
+        /// الحالة نفسها التي تتحقق بها الخدمة: متاحة بلا اسم
+        /// وسعر عرض اختياري، محجوزة بحاجز وسعر متفق اختياري،
+        /// مباعة بمشترٍ وسعر بيع، ملك قائم بمالك وبلا سعر.
+        /// </summary>
+        private void UpdateUnitStatusLabels()
+        {
+            var rule = OwnersUnionLogic.RuleForUnitStatus(
+                UnitStatusCombo.SelectedItem as string
+                ?? OwnersUnionConstants.UnitOwned);
+            UnitOwnerLabel.Text = rule.NameLabel;
+            UnitSalePriceLabel.Text = rule.PriceLabel;
+        }
+
+        private void UnitStatusCombo_SelectionChanged(
+            object sender, SelectionChangedEventArgs e)
+        {
+            UpdateUnitStatusLabels();
+            // افتراضي المشاركة بحسب الحالة لوحدة جديدة لم
+            // يختر مستخدمها بعد (المتاحة لا تشارك). وحدة قائمة
+            // تُعدَّل أو اختيار لمسه المستخدم: لا يُقلب أبدًا
+            // بتبديل الحالة — المشاركة اختيار صريح.
+            if (_editingUnitId == null && !_unitParticipationTouched)
+            {
+                var rule = OwnersUnionLogic.RuleForUnitStatus(
+                    UnitStatusCombo.SelectedItem as string
+                    ?? OwnersUnionConstants.UnitOwned);
+                UnitParticipatesCheck.IsChecked =
+                    rule.DefaultParticipatesInCharges;
+            }
+        }
+
+        private void UnitParticipatesCheck_Click(
+            object sender, RoutedEventArgs e) =>
+            _unitParticipationTouched = true;
+
         private void UnitsGrid_SelectionChanged(
             object sender, SelectionChangedEventArgs e)
         {
             if (UnitsGrid.SelectedItem is not OwnersUnit unit) return;
             _editingUnitId = unit.Id;
+            _unitParticipationTouched = false;
             UnitCodeBox.Text = unit.UnitCode;
             UnitFloorBox.Text = unit.Floor ?? "";
             UnitAreaBox.Text = unit.AreaSqm.ToString(
@@ -235,15 +320,25 @@ namespace SimpleAccountingAppNew.Views.OwnersUnion
         private void NewUnit_Click(object sender, RoutedEventArgs e)
         {
             _editingUnitId = null;
+            _unitParticipationTouched = false;
             UnitsGrid.SelectedItem = null;
             UnitCodeBox.Text = UnitFloorBox.Text = UnitAreaBox.Text = "";
             UnitCoefficientBox.Text = "1";
             UnitOwnerBox.Text = UnitPhoneBox.Text = UnitSalePriceBox.Text = "";
+            // ملك قائم افتراضيًا ومشاركته مفعّلة؛ إن بدّل
+            // المستخدم الحالة لمتاحة للبيع قبل لمس اختيار
+            // المشاركة صار الافتراضي عدم المشاركة.
             UnitStatusCombo.SelectedItem = OwnersUnionConstants.UnitOwned;
-            UnitParticipatesCheck.IsChecked = true;
+            UpdateUnitStatusLabels();
+            UnitParticipatesCheck.IsChecked =
+                OwnersUnionLogic.RuleForUnitStatus(
+                    OwnersUnionConstants.UnitOwned)
+                    .DefaultParticipatesInCharges;
         }
 
-        private async void SaveUnit_Click(object sender, RoutedEventArgs e)
+        private void SaveUnit_Click(object sender, RoutedEventArgs e) => SafeWindowOps.Observe(SaveUnit_ClickAsync(sender, e), nameof(SaveUnit_Click));
+
+        private async Task SaveUnit_ClickAsync(object sender, RoutedEventArgs e)
         {
             try
             {
@@ -253,7 +348,12 @@ namespace SimpleAccountingAppNew.Views.OwnersUnion
                 if (AssociationId is not int associationId)
                     throw new OwnersUnionException(
                         "احفظ/اختر اتحادًا أولًا ثم أضف وحداته.");
-                await Service.SaveUnitAsync(new OwnersUnit
+                string status = UnitStatusCombo.SelectedItem as string
+                    ?? OwnersUnionConstants.UnitOwned;
+                // اتساق الاسم/السعر مع الحالة تفرضه الخدمة
+                // برسائلها العربية؛ الشاشة تمرّر ما كُتب كما هو
+                // واختيار المشاركة الصريح كما اختاره المستخدم.
+                var savedUnit = await Service.SaveUnitAsync(new OwnersUnit
                 {
                     Id = _editingUnitId ?? 0,
                     AssociationId = associationId,
@@ -266,25 +366,32 @@ namespace SimpleAccountingAppNew.Views.OwnersUnion
                     OwnerPhone = NullIfBlank(UnitPhoneBox.Text),
                     SalePrice = string.IsNullOrWhiteSpace(UnitSalePriceBox.Text)
                         ? null
-                        : ParseDecimal(UnitSalePriceBox.Text, "سعر البيع"),
-                    Status = UnitStatusCombo.SelectedItem as string
-                        ?? OwnersUnionConstants.UnitOwned,
+                        : ParseDecimal(UnitSalePriceBox.Text,
+                            OwnersUnionLogic.RuleForUnitStatus(status)
+                                .PriceLabel.Replace(" *", "")),
+                    Status = status,
                     ParticipatesInCharges =
                         UnitParticipatesCheck.IsChecked == true
                 });
+                // صارت وحدة قائمة في النموذج: تبديل حالتها بعد
+                // الآن لا يقلب مشاركتها المحفوظة.
+                _editingUnitId = savedUnit.Id;
+                _unitParticipationTouched = false;
                 await LoadAssociationDataAsync();
             }
             catch (Exception ex) { ShowError("حفظ الوحدة", ex); }
         }
 
-        private async void DeleteUnit_Click(object sender, RoutedEventArgs e)
+        private void DeleteUnit_Click(object sender, RoutedEventArgs e) => SafeWindowOps.Observe(DeleteUnit_ClickAsync(sender, e), nameof(DeleteUnit_Click));
+
+        private async Task DeleteUnit_ClickAsync(object sender, RoutedEventArgs e)
         {
             try
             {
                 Require(AppPermission.Delete);
                 if (_editingUnitId is not int unitId)
                     throw new OwnersUnionException("اختر وحدة لحذفها أولًا.");
-                if (MessageBox.Show(
+                if (AppDialogs.Show(
                         "حذف الوحدة المختارة؟ وحدة عليها مطالبات لن تُحذف.",
                         "اتحاد الملاك", MessageBoxButton.YesNo,
                         MessageBoxImage.Warning) != MessageBoxResult.Yes)
@@ -296,7 +403,9 @@ namespace SimpleAccountingAppNew.Views.OwnersUnion
             catch (Exception ex) { ShowError("حذف الوحدة", ex); }
         }
 
-        private async void IssueCharge_Click(object sender, RoutedEventArgs e)
+        private void IssueCharge_Click(object sender, RoutedEventArgs e) => SafeWindowOps.Observe(IssueCharge_ClickAsync(sender, e), nameof(IssueCharge_Click));
+
+        private async Task IssueCharge_ClickAsync(object sender, RoutedEventArgs e)
         {
             try
             {
@@ -320,15 +429,18 @@ namespace SimpleAccountingAppNew.Views.OwnersUnion
             catch (Exception ex) { ShowError("إصدار المطالبة", ex); }
         }
 
-        private async void ChargeCombo_SelectionChanged(
-            object sender, SelectionChangedEventArgs e)
+        private void ChargeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e) => SafeWindowOps.Observe(ChargeCombo_SelectionChangedAsync(sender, e), nameof(ChargeCombo_SelectionChanged));
+
+        private async Task ChargeCombo_SelectionChangedAsync(object sender, SelectionChangedEventArgs e)
         {
             if (_loading) return;
             try { await LoadLinesAsync(); }
             catch (Exception ex) { ShowError("تحميل أسطر المطالبة", ex); }
         }
 
-        private async void RecordPayment_Click(object sender, RoutedEventArgs e)
+        private void RecordPayment_Click(object sender, RoutedEventArgs e) => SafeWindowOps.Observe(RecordPayment_ClickAsync(sender, e), nameof(RecordPayment_Click));
+
+        private async Task RecordPayment_ClickAsync(object sender, RoutedEventArgs e)
         {
             try
             {
@@ -352,7 +464,9 @@ namespace SimpleAccountingAppNew.Views.OwnersUnion
             catch (Exception ex) { ShowError("تسجيل السداد", ex); }
         }
 
-        private async void CancelCharge_Click(object sender, RoutedEventArgs e)
+        private void CancelCharge_Click(object sender, RoutedEventArgs e) => SafeWindowOps.Observe(CancelCharge_ClickAsync(sender, e), nameof(CancelCharge_Click));
+
+        private async Task CancelCharge_ClickAsync(object sender, RoutedEventArgs e)
         {
             try
             {
@@ -401,8 +515,9 @@ namespace SimpleAccountingAppNew.Views.OwnersUnion
             PlanActiveCheck.IsChecked = true;
         }
 
-        private async void SaveFeePlan_Click(
-            object sender, RoutedEventArgs e)
+        private void SaveFeePlan_Click(object sender, RoutedEventArgs e) => SafeWindowOps.Observe(SaveFeePlan_ClickAsync(sender, e), nameof(SaveFeePlan_Click));
+
+        private async Task SaveFeePlan_ClickAsync(object sender, RoutedEventArgs e)
         {
             try
             {
@@ -434,8 +549,9 @@ namespace SimpleAccountingAppNew.Views.OwnersUnion
             catch (Exception ex) { ShowError("حفظ خطة الرسوم", ex); }
         }
 
-        private async void GeneratePlan_Click(
-            object sender, RoutedEventArgs e)
+        private void GeneratePlan_Click(object sender, RoutedEventArgs e) => SafeWindowOps.Observe(GeneratePlan_ClickAsync(sender, e), nameof(GeneratePlan_Click));
+
+        private async Task GeneratePlan_ClickAsync(object sender, RoutedEventArgs e)
         {
             try
             {
@@ -447,7 +563,7 @@ namespace SimpleAccountingAppNew.Views.OwnersUnion
                 var result = await Service.GenerateDueChargesAsync(
                     plan.Id);
                 await LoadAssociationDataAsync();
-                MessageBox.Show(
+                AppDialogs.Show(
                     result.CreatedCharges.Count == 0
                         ? $"لا فترات مستحقة الآن لخطة «{plan.Title}»؛ " +
                           $"الاستحقاق التالي {result.NextDueDate:yyyy-MM-dd}."
@@ -465,8 +581,9 @@ namespace SimpleAccountingAppNew.Views.OwnersUnion
             catch (Exception ex) { ShowError("إصدار مستحق الخطة", ex); }
         }
 
-        private async void GenerateAll_Click(
-            object sender, RoutedEventArgs e)
+        private void GenerateAll_Click(object sender, RoutedEventArgs e) => SafeWindowOps.Observe(GenerateAll_ClickAsync(sender, e), nameof(GenerateAll_Click));
+
+        private async Task GenerateAll_ClickAsync(object sender, RoutedEventArgs e)
         {
             try
             {
@@ -482,7 +599,7 @@ namespace SimpleAccountingAppNew.Views.OwnersUnion
                 if (result.Errors.Count > 0)
                     message += "\nتعذّر توليد:\n" +
                                string.Join("\n", result.Errors);
-                MessageBox.Show(message, "إصدار كل المستحق",
+                AppDialogs.Show(message, "إصدار كل المستحق",
                     MessageBoxButton.OK,
                     result.Errors.Count > 0
                         ? MessageBoxImage.Warning
@@ -491,8 +608,9 @@ namespace SimpleAccountingAppNew.Views.OwnersUnion
             catch (Exception ex) { ShowError("إصدار كل المستحق", ex); }
         }
 
-        private async void RecordExpense_Click(
-            object sender, RoutedEventArgs e)
+        private void RecordExpense_Click(object sender, RoutedEventArgs e) => SafeWindowOps.Observe(RecordExpense_ClickAsync(sender, e), nameof(RecordExpense_Click));
+
+        private async Task RecordExpense_ClickAsync(object sender, RoutedEventArgs e)
         {
             try
             {
@@ -516,8 +634,9 @@ namespace SimpleAccountingAppNew.Views.OwnersUnion
             catch (Exception ex) { ShowError("تسجيل مصروف الاتحاد", ex); }
         }
 
-        private async void CancelExpense_Click(
-            object sender, RoutedEventArgs e)
+        private void CancelExpense_Click(object sender, RoutedEventArgs e) => SafeWindowOps.Observe(CancelExpense_ClickAsync(sender, e), nameof(CancelExpense_Click));
+
+        private async Task CancelExpense_ClickAsync(object sender, RoutedEventArgs e)
         {
             try
             {
@@ -535,7 +654,9 @@ namespace SimpleAccountingAppNew.Views.OwnersUnion
             catch (Exception ex) { ShowError("إلغاء مصروف الاتحاد", ex); }
         }
 
-        private async void BuildStatement_Click(object sender, RoutedEventArgs e)
+        private void BuildStatement_Click(object sender, RoutedEventArgs e) => SafeWindowOps.Observe(BuildStatement_ClickAsync(sender, e), nameof(BuildStatement_Click));
+
+        private async Task BuildStatement_ClickAsync(object sender, RoutedEventArgs e)
         {
             try
             {
@@ -569,12 +690,41 @@ namespace SimpleAccountingAppNew.Views.OwnersUnion
                     FontSize = 13,
                     PagePadding = new Thickness(40)
                 };
+                // طباعة مباشرة تُسجَّل في سجل تدقيق التصدير
+                // والطباعة ككل طباعة في البرنامج (نجاح/إلغاء/
+                // فشل)؛ فشل التسجيل لا يعطّل الطباعة.
+                var audit = new ExportAuditContext(
+                    ExportAuditAction.Print, "بيان اتحاد الملاك",
+                    "بيان اتحاد الملاك",
+                    entityCode: AssociationId?.ToString(
+                        CultureInfo.InvariantCulture));
                 var dialog = new PrintDialog();
-                if (dialog.ShowDialog() == true)
+                if (dialog.ShowDialog() != true)
+                {
+                    ExportAuditRecorder.TryRecord(audit,
+                        ExportAuditOutcome.Cancelled, "طباعة مباشرة",
+                        dialog.PrintQueue?.FullName ?? string.Empty);
+                    return;
+                }
+                try
+                {
                     dialog.PrintDocument(
                         ((IDocumentPaginatorSource)document)
                             .DocumentPaginator,
                         "بيان اتحاد الملاك");
+                    ExportAuditRecorder.TryRecord(audit,
+                        ExportAuditOutcome.Success, "طباعة مباشرة",
+                        dialog.PrintQueue?.FullName ?? string.Empty,
+                        copies: dialog.PrintTicket?.CopyCount ?? 1);
+                }
+                catch (Exception printEx)
+                {
+                    ExportAuditRecorder.TryRecord(audit,
+                        ExportAuditOutcome.Failure, "طباعة مباشرة",
+                        dialog.PrintQueue?.FullName ?? string.Empty,
+                        error: printEx.Message);
+                    throw;
+                }
             }
             catch (Exception ex) { ShowError("طباعة البيان", ex); }
         }
@@ -604,7 +754,7 @@ namespace SimpleAccountingAppNew.Views.OwnersUnion
         }
 
         private void ShowError(string action, Exception ex) =>
-            MessageBox.Show(ex.InnerException?.Message ?? ex.Message,
+            AppDialogs.Show(ex.InnerException?.Message ?? ex.Message,
                 action, MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 }

@@ -8,7 +8,7 @@
         MinHeight="520" MinWidth="920"
         FlowDirection="RightToLeft"
         WindowStartupLocation="CenterOwner"
-        Background="{StaticResource PrimaryBackgroundColor}">
+        Background="{DynamicResource UiContentBackgroundBrush}">
     <Window.Resources>
         <Style x:Key="ExtractWrapTextStyle" TargetType="{x:Type TextBlock}">
             <Setter Property="TextWrapping" Value="Wrap"/>
@@ -35,10 +35,10 @@
                        Style="{StaticResource PageTitleStyle}"
                        HorizontalAlignment="Center"/>
             <TextBlock x:Name="SubtitleText" FontSize="13"
-                       Foreground="#566573" TextWrapping="Wrap"
+                       Foreground="{DynamicResource UiTextSecondaryBrush}" TextWrapping="Wrap"
                        HorizontalAlignment="Center" Margin="0,6,0,0"/>
             <TextBlock Text="البنود هي فواتير المقاول الظاهرة في الكشف بالفترة والعميل/المشروع المختارين حاليًا، وعنوان المستخلص من البند العام لبنودها. التحديد الافتراضي للمعتمد غير المسدد كليًا فقط؛ المسدد كليًا وغير المعتمد لا يدخلان إلا يدويًا من خانة اختيارهما، وعندها تخضع قيمتهما لتعليق الضمان ويُخصم مدفوعهما فينقص المستحق أو يسلب (يظهر تنبيه بذلك أسفل النافذة وفي المستند). المدفوع سابقًا كل الدفعات المرتبطة بالفاتورة حتى اليوم، والدفعات غير المرتبطة بفاتورة لا تُوزَّع على البنود. المستخلص مستند عرض/اعتماد فقط ولا يغيّر أي بيانات مالية."
-                       FontSize="12.5" Foreground="#566573" TextWrapping="Wrap"
+                       FontSize="12.5" Foreground="{DynamicResource UiTextSecondaryBrush}" TextWrapping="Wrap"
                        Margin="0,6,0,0"/>
         </StackPanel>
 
@@ -137,7 +137,7 @@
                              TextChanged="OptionsBox_TextChanged"/>
                 </StackPanel>
                 <TextBlock Text="التعليق والاستقطاعات للعرض والاعتماد في المستخلص فقط — لا تُحفظ ولا تُرحَّل ولا تغيّر أي بيانات مالية. صفر يلغي أيًّا منها."
-                           FontSize="12" Foreground="#566573" TextWrapping="Wrap"
+                           FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}" TextWrapping="Wrap"
                            Margin="0,8,0,0"/>
             </StackPanel>
         </Border>
@@ -145,10 +145,10 @@
         <Border Grid.Row="4" Style="{StaticResource BorderStyle}" Margin="0,14,0,0" Padding="14,10">
             <StackPanel>
                 <TextBlock x:Name="TotalsText" FontSize="14" FontWeight="Bold"
-                           Foreground="#2874A6" TextWrapping="Wrap"/>
+                           Foreground="{DynamicResource UiPrimaryTextBrush}" TextWrapping="Wrap"/>
                 <!-- تنبيه إدخال يدوي لبند مسدد كليًا/غير معتمد وأثره -->
                 <TextBlock x:Name="SelectionWarningText" FontSize="13" FontWeight="Bold"
-                           Foreground="#B03A2E" TextWrapping="Wrap"
+                           Foreground="{DynamicResource UiDangerTextBrush}" TextWrapping="Wrap"
                            Margin="0,6,0,0" Visibility="Collapsed"/>
             </StackPanel>
         </Border>

@@ -5,8 +5,6 @@
 // تُستضاف هنا بمحتواها الحقيقي ومعاملات رابطها العميق ونيّتها،
 // بعقد صريح مكتوب النوع في ShellHostedContent — لا انعكاس.
 // كل وجهة مستضافة بمحتواها الحقيقي أو حوار مركز.
-using System;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using SimpleAccountingAppNew.Models;
@@ -14,8 +12,12 @@ using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Views;
 using SimpleAccountingAppNew.Views.Settings;
 using SimpleAccountingAppNew.Views.OwnersUnion;
+using SimpleAccountingAppNew.Views.ServiceProviders;
 using SimpleAccountingAppNew.Views.SiteManagement;
 using SimpleAccountingAppNew.Views.Workflow;
+using SimpleAccountingAppNew.Views.Accounting;
+using SimpleAccountingAppNew.Views.ProfessionalDrafts;
+using SimpleAccountingAppNew.Views.Plan4;
 
 namespace SimpleAccountingAppNew.Services.Navigation
 {
@@ -33,8 +35,8 @@ namespace SimpleAccountingAppNew.Services.Navigation
             {
                 // الرئيسية الحقيقية (W2): أحداثها يربطها الهيكل
                 ShellRoutes.Home => Home(new HomeContentControl()),
-                ShellRoutes.Notifications => WrapPage(new NotificationsPage(),
-                    page => page.RefreshAsync()),
+                ShellRoutes.Notifications =>
+                    Notifications(new NotificationsPage()),
                 ShellRoutes.Todo => Todo(),
                 ShellRoutes.Contracts => Contracts(
                     new ProfessionalContractsPage(
@@ -83,6 +85,7 @@ namespace SimpleAccountingAppNew.Services.Navigation
                 ShellRoutes.TreasuryHistory => TreasuryHistory(),
                 ShellRoutes.Partners => Partners(parameters),
                 ShellRoutes.OwnersUnion => OwnersUnion(parameters),
+                ShellRoutes.ServiceProvider => ServiceProvider(),
 
                 // W6 — التقارير والإدارة والإعدادات
                 ShellRoutes.ReportsCenter =>
@@ -99,6 +102,10 @@ namespace SimpleAccountingAppNew.Services.Navigation
                     ReportsAdmin(new ExportAuditWindowContent()),
                 ShellRoutes.AuditTrail =>
                     ReportsAdmin(new AuditTrailWindowContent()),
+                ShellRoutes.ShadowLedger =>
+                    ReportsAdmin(new ShadowLedgerContent()),
+                ShellRoutes.ProfessionalDrafts =>
+                    ReportsAdmin(new ProfessionalDraftsContent()),
                 ShellRoutes.Dashboard =>
                     ReportsAdmin(new DashboardPageContent()),
                 ShellRoutes.Employees => Employees(parameters),
@@ -115,6 +122,7 @@ namespace SimpleAccountingAppNew.Services.Navigation
                         scrollToCloudSync: parameters.GetString(
                             ShellParameterKeys.Section) == "cloudSync")),
                 ShellRoutes.Settings => Settings(parameters),
+                ShellRoutes.Companies => Wrap(new CompaniesPage()),
                 ShellRoutes.AiChat => ReportsAdminPage(
                     new AIChatPage(),
                     page => page.IsShellHosted = true),
@@ -122,6 +130,16 @@ namespace SimpleAccountingAppNew.Services.Navigation
                     ReportsAdminPage(
                         new ManageTemplatePlaceholdersPage(),
                         page => page.IsShellHosted = true),
+                // خطة 4
+                ShellRoutes.Plan4Gl => Wrap(new GlContent()),
+                ShellRoutes.Plan4Owners => Wrap(new OwnersUnionSectionContent()),
+                ShellRoutes.Plan4Crm => Wrap(new CrmContent()),
+                ShellRoutes.Plan4Compliance => Wrap(new ComplianceContent()),
+                ShellRoutes.Plan4Hr => Wrap(new HrPartnersContent()),
+                ShellRoutes.Plan4Site => Wrap(new SiteControlContent()),
+                ShellRoutes.Plan4Finance => Wrap(new FinanceControlContent()),
+                ShellRoutes.Plan4Modules => Wrap(new ModulesContent()),
+                ShellRoutes.Plan4Postgres => Wrap(new PostgresContent()),
                 _ => throw new InvalidOperationException(
                     $"المسار {route.Key} ليس محتوى مستضافًا.")
             };
@@ -135,7 +153,7 @@ namespace SimpleAccountingAppNew.Services.Navigation
             FrameworkElement element) => element switch
         {
             HomeContentControl home => Home(home),
-            NotificationsPage page => WrapPage(page, p => p.RefreshAsync()),
+            NotificationsPage page => Notifications(page),
             TodoPage todo => Todo(todo),
             ProfessionalContractsPage contracts => Contracts(contracts),
             ClientsPageContent clients => Clients(clients),
@@ -167,6 +185,7 @@ namespace SimpleAccountingAppNew.Services.Navigation
             TreasuryHistoryContent history => TreasuryHistory(history),
             PartnersContent partners => Partners(partners),
             OwnersUnionContent owners => OwnersUnion(owners),
+            ServiceProviderContent provider => ServiceProvider(provider),
             DashboardPageContent dashboard => ReportsAdmin(dashboard),
             ReportsCenterWindowContent center => ReportsAdmin(center),
             AdvancedReportsWindowContent advanced => ReportsAdmin(advanced),
@@ -179,6 +198,10 @@ namespace SimpleAccountingAppNew.Services.Navigation
                 ReportsAdmin(exportAudit),
             AuditTrailWindowContent auditTrail =>
                 ReportsAdmin(auditTrail),
+            ShadowLedgerContent shadowLedger =>
+                ReportsAdmin(shadowLedger),
+            ProfessionalDraftsContent professionalDrafts =>
+                ReportsAdmin(professionalDrafts),
             HelpWindowContent help => ReportsAdmin(help),
             AboutWindowContent about => ReportsAdmin(about),
             AISettingsWindowContent aiSettings =>
@@ -191,6 +214,7 @@ namespace SimpleAccountingAppNew.Services.Navigation
             UserManagementPageContent users => ReportsAdmin(users),
             BackupRestoreWindowContent backup => ReportsAdmin(backup),
             SettingsPage settings => Settings(settings),
+            CompaniesPage companies => Wrap(companies),
             AIChatPage ai => ReportsAdminPage(
                 ai, page => page.IsShellHosted = true),
             ManageTemplatePlaceholdersPage placeholders =>
@@ -232,6 +256,7 @@ namespace SimpleAccountingAppNew.Services.Navigation
                 TreasuryHistoryContent => ShellRoutes.TreasuryHistory,
                 PartnersContent => ShellRoutes.Partners,
                 OwnersUnionContent => ShellRoutes.OwnersUnion,
+                ServiceProviderContent => ShellRoutes.ServiceProvider,
                 DashboardPageContent => ShellRoutes.Dashboard,
                 ReportsCenterWindowContent => ShellRoutes.ReportsCenter,
                 AdvancedReportsWindowContent => ShellRoutes.AdvancedReports,
@@ -241,6 +266,8 @@ namespace SimpleAccountingAppNew.Services.Navigation
                     ShellRoutes.CashFlowForecast,
                 ExportAuditWindowContent => ShellRoutes.ExportAudit,
                 AuditTrailWindowContent => ShellRoutes.AuditTrail,
+                ShadowLedgerContent => ShellRoutes.ShadowLedger,
+                ProfessionalDraftsContent => ShellRoutes.ProfessionalDrafts,
                 HelpWindowContent => ShellRoutes.Help,
                 AboutWindowContent => ShellRoutes.About,
                 AISettingsWindowContent => ShellRoutes.AiSettings,
@@ -252,6 +279,7 @@ namespace SimpleAccountingAppNew.Services.Navigation
                 UserManagementPageContent => ShellRoutes.Users,
                 BackupRestoreWindowContent => ShellRoutes.Backup,
                 SettingsPage => ShellRoutes.Settings,
+                CompaniesPage => ShellRoutes.Companies,
                 AIChatPage => ShellRoutes.AiChat,
                 ManageTemplatePlaceholdersPage =>
                     ShellRoutes.ManageTemplatePlaceholders,
@@ -275,9 +303,13 @@ namespace SimpleAccountingAppNew.Services.Navigation
                     new AboutWindow { Owner = owner },
                 ShellRoutes.AiSettings =>
                     new AISettingsWindow { Owner = owner },
-                ShellRoutes.MergeConflicts => new MergeConflictsWindow(
-                    GoogleDriveSyncService.GetLiveDatabasePath())
-                    { Owner = owner },
+                ShellRoutes.MergeConflicts => AppProfile.IsTrial
+                    ? new MergeConflictsWindow(
+                        GoogleDriveSyncService.GetLiveDatabasePath())
+                        { Owner = owner }
+                    : throw new InvalidOperationException(
+                        "تعارضات مزامنة SQLite غير متاحة إنتاجيًا؛ "
+                        + "PostgreSQL على السيرفر المُدار هي القاعدة الأساسية."),
                 _ => throw new InvalidOperationException(
                     $"المسار {route.Key} ليس حوارًا.")
             };
@@ -307,9 +339,14 @@ namespace SimpleAccountingAppNew.Services.Navigation
         private static ShellHostedContent Wrap(FrameworkElement element) =>
             new(element);
 
-        private static ShellHostedContent WrapPage<T>(
-            T page, Func<T, Task> refresh) where T : Page =>
-            new(page, () => refresh(page));
+        // الإشعارات: تحديث بالمعاملات حتى يصل رابط نواة
+        // اليوم العميق (notificationId) للصفحة نفسها.
+        private static ShellHostedContent Notifications(
+            NotificationsPage page) =>
+            new(page,
+                refresh: () => page.RefreshAsync(),
+                refreshWithParameters: parameters =>
+                    page.RefreshAsync(parameters));
 
         /// <summary>
         /// تغليف محتوى بعقد دورة الحياة الرسمي: تحديث
@@ -550,6 +587,17 @@ namespace SimpleAccountingAppNew.Services.Navigation
 
         private static ShellHostedContent OwnersUnion(
             OwnersUnionContent existing)
+        {
+            return new ShellHostedContent(existing,
+                refresh: () => existing.RefreshAsync(),
+                cleanup: existing.DisposeContent);
+        }
+
+        private static ShellHostedContent ServiceProvider() =>
+            ServiceProvider(new ServiceProviderContent());
+
+        private static ShellHostedContent ServiceProvider(
+            ServiceProviderContent existing)
         {
             return new ShellHostedContent(existing,
                 refresh: () => existing.RefreshAsync(),

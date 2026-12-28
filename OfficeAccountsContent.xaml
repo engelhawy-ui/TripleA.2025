@@ -9,7 +9,7 @@
         xmlns:oxy="http://oxyplot.org/wpf"
         mc:Ignorable="d"
         FlowDirection="RightToLeft"
-        Background="#2C3E50"
+        Background="{DynamicResource UiContentBackgroundBrush}"
         FontFamily="Segoe UI">
 
     <UserControl.Resources>
@@ -19,7 +19,7 @@
             </ResourceDictionary.MergedDictionaries>
 
             <Style x:Key="HeaderButtonStyle" TargetType="Button">
-                <Setter Property="Foreground" Value="White"/>
+                <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
                 <Setter Property="FontSize" Value="14"/>
                 <Setter Property="FontWeight" Value="Bold"/>
                 <Setter Property="Padding" Value="15,8"/>
@@ -37,7 +37,7 @@
             </Style>
 
             <Style x:Key="InputLabelStyle" TargetType="TextBlock">
-                <Setter Property="Foreground" Value="#BDC3C7"/>
+                <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
                 <Setter Property="FontSize" Value="14"/>
                 <Setter Property="VerticalAlignment" Value="Center"/>
                 <Setter Property="HorizontalAlignment" Value="Right"/>
@@ -46,10 +46,11 @@
 
             <Style x:Key="InputTextBoxStyle" TargetType="TextBox">
                 <Setter Property="Height" Value="35"/>
-                <Setter Property="Background" Value="#34495E"/>
-                <Setter Property="BorderBrush" Value="#566573"/>
+                <Setter Property="Background" Value="{DynamicResource UiInputBackgroundBrush}"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource UiBorderStrongBrush}"/>
                 <Setter Property="BorderThickness" Value="1"/>
-                <Setter Property="Foreground" Value="#ECF0F1"/>
+                <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
+                <Setter Property="CaretBrush" Value="{DynamicResource UiPrimaryTextBrush}"/>
                 <Setter Property="FontSize" Value="14"/>
                 <Setter Property="Padding" Value="10,0"/>
                 <Setter Property="VerticalContentAlignment" Value="Center"/>
@@ -59,8 +60,8 @@
 
 
             <Style x:Key="ComboBoxItemStyle" TargetType="ComboBoxItem">
-                <Setter Property="Background" Value="#ECF0F1"/>
-                <Setter Property="Foreground" Value="#2C3E50"/>
+                <Setter Property="Background" Value="{DynamicResource UiSurfaceAltBrush}"/>
+                <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
                 <Setter Property="FontWeight" Value="Bold"/>
                 <Setter Property="Padding" Value="10,5"/>
             </Style>
@@ -68,10 +69,10 @@
             <Style x:Key="InputDatePickerStyle" TargetType="DatePicker">
                 <Setter Property="Language" Value="ar-EG"/>
                 <Setter Property="Height" Value="35"/>
-                <Setter Property="Background" Value="#34495E"/>
-                <Setter Property="BorderBrush" Value="#566573"/>
+                <Setter Property="Background" Value="{DynamicResource UiInputBackgroundBrush}"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource UiBorderStrongBrush}"/>
                 <Setter Property="BorderThickness" Value="1"/>
-                <Setter Property="Foreground" Value="Black"/>
+                <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
                 <Setter Property="FontSize" Value="14"/>
                 <Setter Property="Padding" Value="10,0"/>
                 <Setter Property="HorizontalAlignment" Value="Stretch"/>
@@ -79,7 +80,9 @@
             </Style>
 
             <Style x:Key="CardStyle" TargetType="Border">
-                <Setter Property="Background" Value="#34495E"/>
+                <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource UiBorderBrush}"/>
+                <Setter Property="BorderThickness" Value="1"/>
                 <Setter Property="CornerRadius" Value="12"/>
                 <Setter Property="Padding" Value="15"/>
                 <Setter Property="Margin" Value="0,0,0,12"/>
@@ -89,15 +92,16 @@
                 <Setter Property="Width" Value="180"/>
                 <Setter Property="Height" Value="42"/>
                 <Setter Property="Margin" Value="0,4"/>
-                <Setter Property="Background" Value="#34495E"/>
-                <Setter Property="Foreground" Value="#ECF0F1"/>
+                <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/>
+                <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource UiBorderStrongBrush}"/>
                 <Setter Property="FontSize" Value="15"/>
                 <Setter Property="FontWeight" Value="Bold"/>
-                <Setter Property="BorderThickness" Value="0"/>
+                <Setter Property="BorderThickness" Value="1"/>
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="Button">
-                            <Border Background="{TemplateBinding Background}" CornerRadius="5">
+                            <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="5">
                                 <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             </Border>
                         </ControlTemplate>
@@ -105,7 +109,8 @@
                 </Setter>
                 <Style.Triggers>
                     <Trigger Property="IsMouseOver" Value="True">
-                        <Setter Property="Background" Value="#3498DB"/>
+                        <Setter Property="Background" Value="{DynamicResource UiPrimaryBrush}"/>
+                        <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
                     </Trigger>
                 </Style.Triggers>
             </Style>
@@ -132,7 +137,7 @@
             </Grid.RowDefinitions>
 
             <!-- Header -->
-            <Border Grid.Row="0" Background="#2C3E50" Padding="15">
+            <Border Grid.Row="0" Background="{DynamicResource UiHeaderBrush}" Padding="15">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
@@ -145,13 +150,13 @@
                         <Button x:Name="ExitButton" Content="الخروج من البرنامج" Style="{StaticResource UnifiedExitButtonStyle}" Click="ExitButton_Click"/>
                     </StackPanel>
 
-                    <TextBlock Grid.Column="1" Text="مصروفات المكتب" Foreground="#ECF0F1" FontSize="28" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="1" Text="مصروفات المكتب" Foreground="{DynamicResource UiHeaderTextBrush}" FontSize="28" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
 
                     <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                        <Button x:Name="RepeatLastMonthButton" Content="🔁 تكرار الشهر الماضي" Style="{StaticResource HeaderButtonStyle}" Background="#8E44AD" Click="RepeatLastMonthButton_Click" ToolTip="معاينة مصروفات الشهر الماضي (عدا الرواتب) للاختيار والتعديل قبل إدخالها في هذا الشهر"/>
-                        <Button Content="تحديث" Style="{StaticResource HeaderButtonStyle}" Background="#3498DB" Click="Refresh_Click"/>
-                        <Button Content="طباعة" Style="{StaticResource HeaderButtonStyle}" Background="#E74C3C" Click="Print_Click"/>
-                        <Button Content="تصدير" Style="{StaticResource HeaderButtonStyle}" Background="#27AE60" Click="Export_Click" ToolTip="Excel / HTML / PDF / CSV من نفس الكشف"/>
+                        <Button x:Name="RepeatLastMonthButton" Content="🔁 تكرار الشهر الماضي" Style="{StaticResource HeaderButtonStyle}" Background="{DynamicResource UiPurpleBrush}" Click="RepeatLastMonthButton_Click" ToolTip="معاينة مصروفات الشهر الماضي (عدا الرواتب) للاختيار والتعديل قبل إدخالها في هذا الشهر"/>
+                        <Button Content="تحديث" Style="{StaticResource HeaderButtonStyle}" Background="{DynamicResource UiPrimaryBrush}" Click="Refresh_Click"/>
+                        <Button Content="طباعة" Style="{StaticResource HeaderButtonStyle}" Background="{DynamicResource UiDangerBrush}" Click="Print_Click"/>
+                        <Button Content="تصدير" Style="{StaticResource HeaderButtonStyle}" Background="{DynamicResource UiSuccessBrush}" Click="Export_Click" ToolTip="Excel / HTML / PDF / CSV من نفس الكشف"/>
                     </StackPanel>
                 </Grid>
             </Border>
@@ -173,7 +178,7 @@
                                     <RowDefinition Height="Auto"/>
                                     <RowDefinition Height="*"/>
                                 </Grid.RowDefinitions>
-                                <TextBlock Grid.Row="0" x:Name="FormTitleTextBlock" Text="إضافة مصروف مكتبي" Foreground="White" FontSize="16" FontWeight="Bold" Margin="0,0,0,15"/>
+                                <TextBlock Grid.Row="0" x:Name="FormTitleTextBlock" Text="إضافة مصروف مكتبي" Foreground="{DynamicResource UiTextBrush}" FontSize="16" FontWeight="Bold" Margin="0,0,0,15"/>
 
                                 <Grid Grid.Row="1">
                                     <Grid.ColumnDefinitions>
@@ -224,9 +229,10 @@
 
                                 <StackPanel Grid.Row="9" Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal"
                                             HorizontalAlignment="Right" Margin="0,15,0,0">
-                                    <Button x:Name="CancelButton" Content="❌ إلغاء" Style="{StaticResource ActionButtonStyle}" Background="#E74C3C" Padding="20,0" Width="120" Click="CancelButton_Click" IsEnabled="False"/>
-                                    <Button x:Name="SaveButton" Content="💾 حفظ" Style="{StaticResource ActionButtonStyle}" Background="#2ECC71" Padding="20,0" Width="120" Click="SaveExpenseButton_Click" IsEnabled="False"/>
-                                    <Button x:Name="SaveAndAddAnotherButton" Content="حفظ وإضافة أخرى" Style="{StaticResource ActionButtonStyle}" Background="#1E8449" Padding="20,0" Width="170" Click="SaveAndAddAnotherButton_Click" IsEnabled="False"
+                                    <Button x:Name="CancelButton" Content="❌ إلغاء" Style="{StaticResource ActionButtonStyle}" Background="{DynamicResource UiDangerBrush}" Foreground="{DynamicResource UiOnColorBrush}" Padding="20,0" Width="120" Click="CancelButton_Click" IsEnabled="False"/>
+                                    <Button x:Name="SaveButton" Content="💾 حفظ" Style="{StaticResource ActionButtonStyle}" Background="{DynamicResource UiSuccessBrush}" Foreground="{DynamicResource UiOnColorBrush}" Padding="20,0" Width="120" Click="SaveExpenseButton_Click" IsEnabled="False"/>
+                                    <Button x:Name="SaveAndAddAnotherButton" Content="حفظ وإضافة أخرى" Style="{StaticResource ActionButtonStyle}" Background="{DynamicResource UiSuccessBrush}" Foreground="{DynamicResource UiOnColorBrush}" Padding="20,0" Width="170" Click="SaveAndAddAnotherButton_Click" IsEnabled="False"
+                                            ToolTipService.ShowOnDisabled="True"
                                             ToolTip="حفظ المصروف والبقاء في النموذج لمصروف تالٍ بنفس النوع والفئة وطريقة الدفع والتاريخ"/>
                                 </StackPanel>
                             </Grid>
@@ -240,7 +246,7 @@
                                     <RowDefinition Height="Auto"/>
                                     <RowDefinition Height="*"/>
                                 </Grid.RowDefinitions>
-                                <TextBlock Grid.Row="0" Text="تصفية البيانات" Foreground="White" FontSize="16" FontWeight="Bold" Margin="0,0,0,15"/>
+                                <TextBlock Grid.Row="0" Text="تصفية البيانات" Foreground="{DynamicResource UiTextBrush}" FontSize="16" FontWeight="Bold" Margin="0,0,0,15"/>
 
                                 <Grid Grid.Row="1">
                                     <Grid.ColumnDefinitions>
@@ -269,8 +275,8 @@
 
                                 <StackPanel Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal"
                                             HorizontalAlignment="Right" Margin="0,15,0,0">
-                                    <Button Content="مسح" Width="60" Height="32" Margin="5,0" Background="#4A5F73" Foreground="White" BorderThickness="0" Click="ClearFilter_Click"/>
-                                    <Button Content="عرض البيانات" Width="120" Height="32" Margin="5,0" Background="#3498DB" Foreground="White" BorderThickness="0" Click="ApplyFilter_Click"/>
+                                    <Button Content="مسح" Width="60" Height="32" Margin="5,0" Background="{DynamicResource UiNeutralButtonBrush}" Foreground="{DynamicResource UiOnColorBrush}" BorderThickness="0" Click="ClearFilter_Click"/>
+                                    <Button Content="عرض البيانات" Width="120" Height="32" Margin="5,0" Background="{DynamicResource UiPrimaryBrush}" Foreground="{DynamicResource UiOnColorBrush}" BorderThickness="0" Click="ApplyFilter_Click"/>
                                 </StackPanel>
                             </Grid>
                         </Grid>
@@ -291,7 +297,7 @@
                                     <RowDefinition Height="Auto"/>
                                     <RowDefinition Height="*"/>
                                 </Grid.RowDefinitions>
-                                <TextBlock Text="توزيع المصروفات" Foreground="White" FontSize="16" FontWeight="Bold" Margin="0,0,0,10"/>
+                                <TextBlock Text="توزيع المصروفات" Foreground="{DynamicResource UiTextBrush}" FontSize="16" FontWeight="Bold" Margin="0,0,0,10"/>
                                 <oxy:PlotView x:Name="ExpensePieChart" Grid.Row="1" MinHeight="200"/>
                             </Grid>
                         </Border>
@@ -303,7 +309,7 @@
                                     <RowDefinition Height="Auto"/>
                                     <RowDefinition Height="*"/>
                                 </Grid.RowDefinitions>
-                                <TextBlock Text="توزيع المصروفات حسب الفئة" Foreground="White" FontSize="16" FontWeight="Bold" Margin="0,0,0,10"/>
+                                <TextBlock Text="توزيع المصروفات حسب الفئة" Foreground="{DynamicResource UiTextBrush}" FontSize="16" FontWeight="Bold" Margin="0,0,0,10"/>
                                 <ItemsControl x:Name="CategorySummaryItemsControl" Grid.Row="1">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
@@ -312,8 +318,8 @@
                                                     <ColumnDefinition Width="*"/>
                                                     <ColumnDefinition Width="Auto"/>
                                                 </Grid.ColumnDefinitions>
-                                                <TextBlock Grid.Column="0" Text="{Binding Category}" Foreground="#ECF0F1" FontSize="14" VerticalAlignment="Center"/>
-                                                <TextBlock Grid.Column="1" Text="{Binding Total, StringFormat=N2}" Foreground="#ECF0F1" FontSize="14" FontWeight="Bold" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                                                <TextBlock Grid.Column="0" Text="{Binding Category}" Foreground="{DynamicResource UiTextSecondaryBrush}" FontSize="14" VerticalAlignment="Center"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding Total, StringFormat=N2}" Foreground="{DynamicResource UiTextBrush}" FontSize="14" FontWeight="Bold" VerticalAlignment="Center" Margin="10,0,0,0"/>
                                             </Grid>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
@@ -333,7 +339,7 @@
 
                             <!-- خانة إجمالي المصروفات حسب الفلتر: تُحسب من نفس
                                  الصفوف المعروضة في الجدول أسفلها وتتحدث مع كل فلتر -->
-                            <Border Grid.Row="0" Background="#1F2D3D" BorderBrush="#F39C12" BorderThickness="2" CornerRadius="8" Padding="15" Margin="0,0,0,10">
+                            <Border Grid.Row="0" Background="{DynamicResource UiWarningSoftBrush}" BorderBrush="{DynamicResource UiWarningBrush}" BorderThickness="2" CornerRadius="8" Padding="15" Margin="0,0,0,10">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto"/>
@@ -341,40 +347,49 @@
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                                        <TextBlock Text="إجمالي المصروفات حسب الفلتر" Foreground="#F5CBA7" FontSize="15" FontWeight="Bold"/>
-                                        <TextBlock x:Name="FilterTotalText" Text="0.00 ج.م" Foreground="#FFFFFF" FontSize="26" FontWeight="Bold" Margin="0,2,0,0"/>
+                                        <TextBlock Text="إجمالي المصروفات حسب الفلتر" Foreground="{DynamicResource UiWarningTextBrush}" FontSize="15" FontWeight="Bold"/>
+                                        <TextBlock x:Name="FilterTotalText" Text="0.00 ج.م" Foreground="{DynamicResource UiTextBrush}" FontSize="26" FontWeight="Bold" Margin="0,2,0,0"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="20,0,20,0">
-                                        <TextBlock x:Name="FilterTotalMetaText" Text="عدد الحركات: 0" Foreground="#ECF0F1" FontSize="14" TextWrapping="Wrap"/>
-                                        <TextBlock x:Name="FilterTotalBreakdownText" Foreground="#AED6F1" FontSize="14" FontWeight="Bold" Margin="0,4,0,0" TextWrapping="Wrap" Visibility="Collapsed"/>
+                                        <TextBlock x:Name="FilterTotalMetaText" Text="عدد الحركات: 0" Foreground="{DynamicResource UiTextSecondaryBrush}" FontSize="14" TextWrapping="Wrap"/>
+                                        <TextBlock x:Name="FilterTotalBreakdownText" Foreground="{DynamicResource UiPrimaryTextBrush}" FontSize="14" FontWeight="Bold" Margin="0,4,0,0" TextWrapping="Wrap" Visibility="Collapsed"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                        <TextBlock Text="أعلى مصروف:" Foreground="#BDC3C7" FontSize="14" VerticalAlignment="Center"/>
-                                        <TextBlock x:Name="MaxExpenseText" Text="0.00 ج.م" Foreground="#ECF0F1" FontSize="16" FontWeight="Bold" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                                        <TextBlock Text="أعلى مصروف:" Foreground="{DynamicResource UiTextSecondaryBrush}" FontSize="14" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="MaxExpenseText" Text="0.00 ج.م" Foreground="{DynamicResource UiTextBrush}" FontSize="16" FontWeight="Bold" Margin="10,0,0,0" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Grid>
                             </Border>
 
-                            <TextBlock Grid.Row="1" Text="📋 قائمة المصروفات" Foreground="White" FontSize="16" FontWeight="Bold" Margin="0,0,0,10"/>
-                            <TextBox x:Name="SearchTextBox" Grid.Row="1" Background="#2C3E50" BorderBrush="#4A5F73" Foreground="#ECF0F1" Height="32" Padding="8,0" BorderThickness="1" Margin="0,28,0,10" ToolTip="ابحث بالوصف أو الفئة أو المستلم" TextChanged="SearchTextBox_TextChanged"/>
+                            <TextBlock Grid.Row="1" Text="📋 قائمة المصروفات" Foreground="{DynamicResource UiTextBrush}" FontSize="16" FontWeight="Bold" Margin="0,0,0,10"/>
+                            <TextBox x:Name="SearchTextBox" Grid.Row="1" Background="{DynamicResource UiInputBackgroundBrush}" BorderBrush="{DynamicResource UiBorderStrongBrush}" Foreground="{DynamicResource UiTextBrush}" CaretBrush="{DynamicResource UiPrimaryTextBrush}" Height="32" Padding="8,0" BorderThickness="1" Margin="0,28,0,10" ToolTip="ابحث بالوصف أو الفئة أو المستلم" TextChanged="SearchTextBox_TextChanged"/>
 
                             <DataGrid x:Name="OfficeExpensesDataGrid" Grid.Row="2"
                                       AutoGenerateColumns="False" IsReadOnly="True"
-                                      AlternatingRowBackground="#3D566E" RowBackground="#2C3E50"
+                                      AlternatingRowBackground="{DynamicResource UiSurfaceBrush}" RowBackground="{DynamicResource UiSurfaceBrush}"
                                       HeadersVisibility="Column" SelectionMode="Single"
                                       SelectionChanged="OfficeExpensesDataGrid_SelectionChanged"
                                       Background="Transparent" BorderThickness="0"
-                                      Foreground="#ECF0F1" FontSize="13" MinHeight="300"
+                                      Foreground="{DynamicResource UiTextBrush}" FontSize="13" MinHeight="300"
                                       MaxHeight="520" EnableRowVirtualization="True">
                                 <DataGrid.Resources>
                                     <Style TargetType="DataGridCell">
-                                        <Setter Property="Foreground" Value="#ECF0F1"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
                                         <Setter Property="Background" Value="Transparent"/>
+                                        <Style.Triggers>
+                                            <Trigger Property="IsSelected" Value="True">
+                                                <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
+                                            </Trigger>
+                                        </Style.Triggers>
                                     </Style>
                                     <Style TargetType="DataGridColumnHeader">
-                                        <Setter Property="Foreground" Value="#ECF0F1"/>
-                                        <Setter Property="Background" Value="#34495E"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
+                                        <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/>
+                                        <Setter Property="BorderBrush" Value="{DynamicResource UiBorderBrush}"/>
+                                        <Setter Property="BorderThickness" Value="0,0,1,1"/>
                                         <Setter Property="FontWeight" Value="Bold"/>
+                                        <Setter Property="Padding" Value="10,8"/>
                                     </Style>
                                 </DataGrid.Resources>
                                 <DataGrid.Columns>
@@ -390,10 +405,10 @@
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
                                                 <StackPanel Orientation="Horizontal">
-                                                    <Button Content="✏️" Margin="3" Padding="8,3" Click="EditExpenseButton_Click" CommandParameter="{Binding}" Style="{StaticResource ActionButtonStyle}" Background="#F39C12" Width="35"/>
-                                                    <Button Content="تكرار" Margin="3" Padding="8,3" Click="DuplicateExpenseButton_Click" CommandParameter="{Binding}" Style="{StaticResource ActionButtonStyle}" Background="#2E86C1" Width="60"
+                                                    <Button Content="✏️" Margin="3" Padding="8,3" Click="EditExpenseButton_Click" CommandParameter="{Binding}" Style="{StaticResource ActionButtonStyle}" Background="{DynamicResource UiWarningBrush}" Foreground="{DynamicResource UiOnColorBrush}" Width="35"/>
+                                                    <Button Content="تكرار" Margin="3" Padding="8,3" Click="DuplicateExpenseButton_Click" CommandParameter="{Binding}" Style="{StaticResource ActionButtonStyle}" Background="{DynamicResource UiPrimaryBrush}" Foreground="{DynamicResource UiOnColorBrush}" Width="60"
                                                             ToolTip="نسخ هذا المصروف بتاريخ اليوم عبر مسار الحفظ نفسه"/>
-                                                    <Button Content="🗑️" Margin="3" Padding="8,3" Click="DeleteExpenseButton_Click" CommandParameter="{Binding}" Style="{StaticResource ActionButtonStyle}" Background="#E74C3C" Width="35"/>
+                                                    <Button Content="🗑️" Margin="3" Padding="8,3" Click="DeleteExpenseButton_Click" CommandParameter="{Binding}" Style="{StaticResource ActionButtonStyle}" Background="{DynamicResource UiDangerBrush}" Foreground="{DynamicResource UiOnColorBrush}" Width="35"/>
                                                 </StackPanel>
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>

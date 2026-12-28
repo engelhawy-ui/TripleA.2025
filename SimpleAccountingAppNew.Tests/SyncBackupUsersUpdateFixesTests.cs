@@ -24,6 +24,58 @@ namespace SimpleAccountingAppNew.Tests
     [Collection("PermissionService")]
     public class SyncBackupUsersUpdateFixesTests : IDisposable
     {
+
+        // صنف مفكك إلى partials مرقمة (موجة الشاشات الكبيرة
+        // 2026-12-26/27): مصدره مجموع أجزائه بترتيبها، النواة
+        // أولًا ثم الأجزاء المرقمة وبقية partials، لا ملف واحد
+        // بعينه. ملف بلا أجزاء مرقمة يُقرأ كما هو حرفيًا.
+        private static string ReadPartialAware(
+            string root, params string[] parts)
+        {
+            string path = Path.Combine(
+                new[] { root }.Concat(parts).ToArray());
+            string name = Path.GetFileName(path);
+            string? baseName =
+                name.EndsWith(".xaml.cs", StringComparison.Ordinal)
+                    ? name[..^".xaml.cs".Length]
+                : name.EndsWith(".cs", StringComparison.Ordinal)
+                    && !name[..^3].Contains('.')
+                    ? name[..^3]
+                    : null;
+            if (baseName == null)
+                return File.ReadAllText(path).Replace("\r\n", "\n");
+            string? dirName = Path.GetDirectoryName(path);
+            string dir = string.IsNullOrEmpty(dirName)
+                ? "." : dirName;
+            if (!Directory.Exists(dir))
+                return File.ReadAllText(path).Replace("\r\n", "\n");
+            string[] siblings = Directory.GetFiles(
+                dir, baseName + ".*.cs");
+            bool split = siblings.Any(f =>
+            {
+                string rest = Path.GetFileName(f)
+                    [(baseName.Length + 1)..];
+                return rest.Length > 2
+                    && char.IsDigit(rest[0])
+                    && char.IsDigit(rest[1]);
+            });
+            if (!split)
+                return File.ReadAllText(path).Replace("\r\n", "\n");
+            string fullPath = Path.GetFullPath(path);
+            return string.Concat(siblings
+                .Concat(File.Exists(path)
+                    ? new[] { path }
+                    : Array.Empty<string>())
+                .GroupBy(f => Path.GetFullPath(f),
+                    StringComparer.OrdinalIgnoreCase)
+                .Select(g => g.First())
+                .OrderBy(f => string.Equals(
+                    Path.GetFullPath(f), fullPath,
+                    StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+                .ThenBy(f => f, StringComparer.Ordinal)
+                .Select(f => File.ReadAllText(f)
+                    .Replace("\r\n", "\n")));
+        }
         private readonly string _dir;
 
         public SyncBackupUsersUpdateFixesTests()
@@ -54,7 +106,7 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         private static string Read(params string[] parts) =>
-            File.ReadAllText(Path.Combine(new[] { RepoRoot() }.Concat(parts).ToArray())).Replace("\r\n", "\n");
+            ReadPartialAware(RepoRoot(), parts);
 
         private void CreateSqlite(string path, string marker = "x")
         {
@@ -210,7 +262,15 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void DisconnectAndReconcile_UnderSyncGateBusyReject()
         {
-            string sync = Read("Services", "GoogleDriveSyncService.cs");
+            // الخدمة مفككة partials (معمارية كاتب 1): النص الكامل
+            // هو مجموع ملفاتها، وDisconnectAsync في FirstRun
+            // والمصالحة في Restore — قراءة النواة وحدها لا تراهما
+            string sync = string.Join("\n", Directory
+                .GetFiles(Path.Combine(RepoRoot(), "Services"),
+                    "GoogleDriveSyncService*.cs")
+                .OrderBy(p => p, StringComparer.Ordinal)
+                .Select(p => File.ReadAllText(p)
+                    .Replace("\r\n", "\n")));
             Assert.Contains("TryEnterSyncGateBusyReject", sync);
             int disconnect = sync.IndexOf(
                 "public async Task DisconnectAsync()", StringComparison.Ordinal);

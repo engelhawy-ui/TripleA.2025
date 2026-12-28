@@ -58,7 +58,10 @@
 // رصيد المورد المستحق على المكتب (كشف المورد): فواتير
 // PurchaseInvoices بدافع SupplierDebtPayer (Office) فقط —
 // فواتير دفع العميل مباشرة توثيقية خارج الرصيد مسددة كانت أو
-// مستحقة على العميل — ناقص دفعات SupplierPayments العادية:
+// مستحقة على العميل — زائد صافي التزام فواتير مستخلصات
+// المقاولين بدافع المكتب (إجمالي قبل الاحتجاز ناقص خصومات
+// المعتمد؛ CertificateLedgerMovements) ناقص دفعات
+// SupplierPayments العادية:
 // بلا فاتورة مرتبطة، أو مرتبطة بفاتورة Office. أي دفعة مرتبطة
 // خطأً بفاتورة عميل مباشرة مستبعدة من الدائن كما في الكشف
 // (SupplierBalancePaymentFilter هو صيغة الاستبعاد نفسها).
@@ -75,12 +78,11 @@
 // ونوعاهما) فحُذفتا في بند 6؛ بقيت الخدمة لأنها أصبحت المصدر
 // الموحّد نفسه، وبقي GetTreasuryBasedSummary لمستدعيه القائم
 // (بطاقات تقارير الخزينة) بنفس أرقامه تمامًا.
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using System.Linq.Expressions;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Models.SiteManagement;
+using SimpleAccountingAppNew.Services.Navigation;
+using SimpleAccountingAppNew.Services.Plan4.Modules;
 
 namespace SimpleAccountingAppNew.Services
 {
@@ -141,7 +143,7 @@ namespace SimpleAccountingAppNew.Services
         public int TodayExpenseCount { get; set; }
     }
 
-    public static class FinancialSummaryService
+    public static partial class FinancialSummaryService
     {
         // ---------- التعريفات نفسها: مصفوفات واحدة تشتق منها كل الصيغ ----------
         // (المصفوفة تصلح أيضًا داخل استعلام EF: Contains تُترجم إلى IN.)
@@ -194,36 +196,6 @@ namespace SimpleAccountingAppNew.Services
             TransactionType.Transfer,
             TransactionType.TreasuryTransfer
         };
-
-        /// <summary>
-        /// قيود مرآة غير نقدية: استحقاق أتعاب إشراف على العميل.
-        /// ليست دخلًا (الدخل هو المحصّل فقط) ولا مصروف مكتب ولا
-        /// حركة خزينة — خارج كل الأسس، ورصيدها في الخزينة صفر.
-        /// </summary>
-        public static readonly TransactionType[] NonCashMirrorTypes =
-        {
-            TransactionType.SupervisionFeeAccrual
-        };
-
-        /// <summary>
-        /// أنواع تزيد رصيد العميل (تعريف كشف العميل الضيق، لا دخل
-        /// التقارير الموحّد): وارد فقط — الإيداع ودفع العميل خارجان.
-        /// </summary>
-        public static readonly TransactionType[] ClientBalanceCreditTypes =
-        {
-            TransactionType.Income
-        };
-
-        /// <summary>
-        /// أنواع تنقص رصيد العميل خصمًا: مصروف + تكلفة مشتريات +
-        /// مرآة أتعاب الإشراف المستحقة (من NonCashMirrorTypes حتى
-        /// لا تنفصل المرآة عن تعريفها). قيمة خامات دفعها العميل
-        /// مباشرة خارج الرصيد؛ المستحق عليه هو الأتعاب فقط.
-        /// </summary>
-        public static readonly TransactionType[] ClientBalanceDebitTypes =
-            new[] { TransactionType.Expense, TransactionType.CostOfPurchase }
-                .Concat(NonCashMirrorTypes)
-                .ToArray();
 
         /// <summary>
         /// دافع فاتورة الشراء الوحيد الذي يصنع مديونية مورد على
@@ -279,6 +251,243 @@ namespace SimpleAccountingAppNew.Services
                                      && sp.ID <= paymentId)))
                 .Sum(sp => sp.Amount);
             return invoicesTotal - paidTotal;
+        }
+
+        /// <summary>حركة فاتورة مستخلص مقاول في دفتر المورد.</summary>
+        public sealed record SupplierCertificateLedgerMovement(
+            DateTime Date, int Id, string Description,
+            string DocumentNumber, string ClientName,
+            decimal Debit, decimal Credit);
+
+        /// <summary>
+        /// ربط فاتورة مستخلص المقاول بدفتر المورد (موجة مقارنة
+        /// 2026-12-26 §10): فاتورة/إشعار دائن بدافع المكتب فقط
+        /// مدينًا بإجمالي الفترة قبل الاحتجاز، وخصومات المستخلص
+        /// المعتمد دائنًا بتاريخ فاتورتها. عكس المستخلص بإشعار دائن
+        /// لا يمحو خصوماته رجعيًا: تبقى دائنة في تاريخها ويقابلها
+        /// مدين «عكس خصومات» بتاريخ الإشعار الدائن نفسه، فلا
+        /// يقفز الرصيد الافتتاحي لفترة العكس ولا يُخصم الخصم
+        /// مرتين. الاحتجاز واسترداد الدفعة المقدمة لا
+        /// حركتان هنا: الاحتجاز التزام قائم داخل الإجمالي
+        /// (مستحق لاحقًا لا الآن)، والدفعة المقدمة نقدية دخلت
+        /// رصيد المورد أصلًا كدفعة على الحساب فخصم استردادها
+        /// ثانية ازدواج. بهذا رصيد الكشف = صافي مركز المكتب
+        /// تجاه المقاول (مستحق الآن + محتجَز − متبقي دفعة
+        /// مقدمة)، و«المستحق الآن» التفصيلي في شاشة BOQ.
+        /// دفع العميل مباشرة خارج مديونية المكتب كفواتير
+        /// الشراء تمامًا.
+        /// </summary>
+        public static IReadOnlyList<SupplierCertificateLedgerMovement>
+            CertificateLedgerMovements(
+                IEnumerable<ContractorCertificateInvoice> invoices,
+                IEnumerable<ProgressCertificate> certificates,
+                IReadOnlyDictionary<int, string> clientNameByProjectId)
+        {
+            var officeInvoices = invoices
+                .Where(i => i.PaidBy == SiteExpensePaidBy.Office)
+                .OrderBy(i => i.IssueDate).ThenBy(i => i.Id)
+                .ToList();
+            var movements =
+                new List<SupplierCertificateLedgerMovement>();
+            foreach (var invoice in officeInvoices)
+            {
+                string clientName = clientNameByProjectId
+                    .TryGetValue(invoice.ProjectId, out var name)
+                    ? name : $"مشروع {invoice.ProjectId}";
+                bool creditNote = invoice.Kind
+                    == CertificateInvoiceKinds.CreditNote;
+                movements.Add(new SupplierCertificateLedgerMovement(
+                    invoice.IssueDate, invoice.Id,
+                    creditNote
+                        ? "إشعار دائن مستخلص مقاول"
+                        : "فاتورة مستخلص مقاول (إجمالي قبل الاحتجاز)",
+                    string.IsNullOrWhiteSpace(invoice.DocumentNumber)
+                        ? "غير محدد" : invoice.DocumentNumber,
+                    clientName,
+                    invoice.GrossAmount > 0m
+                        ? invoice.GrossAmount : 0m,
+                    invoice.GrossAmount < 0m
+                        ? -invoice.GrossAmount : 0m));
+            }
+            var invoiceByCertificate = officeInvoices
+                .Where(i => i.Kind
+                    == CertificateInvoiceKinds.CertificateInvoice)
+                .GroupBy(i => i.CertificateId)
+                .ToDictionary(g => g.Key, g => g.First());
+            var creditNoteByCertificate = officeInvoices
+                .Where(i => i.Kind
+                    == CertificateInvoiceKinds.CreditNote)
+                .GroupBy(i => i.CertificateId)
+                .ToDictionary(g => g.Key, g => g.First());
+            foreach (var certificate in certificates
+                         .Where(c => (c.State
+                                 == ProgressCertificateStates.Approved
+                             || c.State
+                                 == ProgressCertificateStates.Reversed)
+                             && c.DeductionsAmount > 0m
+                             && invoiceByCertificate.ContainsKey(c.Id))
+                         .OrderBy(c => c.MeasurementDate)
+                         .ThenBy(c => c.Id))
+            {
+                var invoice = invoiceByCertificate[certificate.Id];
+                // تاريخ الخصومات تاريخ فاتورتها (الاعتراف
+                // بالالتزام) لا تاريخ القياس: في المسار
+                // الطبيعي متطابقان، وعند اختلافهما ببيانات
+                // مستوردة/مصححة لا تظهر خصومات بلا إجماليها
+                // ولا إجمالي بلا خصوماته حول حد فترة/قطع.
+                movements.Add(new SupplierCertificateLedgerMovement(
+                    invoice.IssueDate, invoice.Id,
+                    "خصومات مستخلص مقاول معتمد",
+                    string.IsNullOrWhiteSpace(invoice.DocumentNumber)
+                        ? "غير محدد" : invoice.DocumentNumber,
+                    clientNameByProjectId.TryGetValue(
+                        invoice.ProjectId, out var name)
+                        ? name : $"مشروع {invoice.ProjectId}",
+                    0m, certificate.DeductionsAmount));
+                // الإشعار الدائن يعكس الإجمالي كله؛ خصوماته
+                // تُعكس معه مدينًا بتاريخه وإلا بقيت دائنة
+                // وحدها بعد صفر الإجمالي (خصم بلا أصل)، أو
+                // مُحيت رجعيًا فاختلف افتتاحي فترة العكس
+                // عما أظهره الكشف قبلها.
+                if (creditNoteByCertificate.TryGetValue(
+                        certificate.Id, out var creditNote))
+                {
+                    movements.Add(
+                        new SupplierCertificateLedgerMovement(
+                            creditNote.IssueDate, creditNote.Id,
+                            "عكس خصومات مستخلص مقاول معكوس",
+                            string.IsNullOrWhiteSpace(
+                                creditNote.DocumentNumber)
+                                ? "غير محدد"
+                                : creditNote.DocumentNumber,
+                            clientNameByProjectId.TryGetValue(
+                                creditNote.ProjectId, out var cnName)
+                                ? cnName
+                                : $"مشروع {creditNote.ProjectId}",
+                            certificate.DeductionsAmount, 0m));
+                }
+            }
+            return movements;
+        }
+
+        /// <summary>
+        /// صافي التزام مستخلصات مقاول على المكتب حتى تاريخ:
+        /// إجمالي فواتير/إشعارات دافعها المكتب ناقص خصومات
+        /// المعتمد منها — بنفس تعريف حركات الدفتر أعلاه،
+        /// فيُضاف لرصيد المورد بلا ازدواج دفعات على الحساب.
+        /// </summary>
+        public static decimal CertificateNetLiability(
+            IEnumerable<ContractorCertificateInvoice> invoices,
+            IEnumerable<ProgressCertificate> certificates,
+            int supplierId, DateTime asOfDate)
+        {
+            // الدفتر كاملًا ثم القطع بتاريخ الحركة نفسه: قطع
+            // الفواتير والمستخلصات منفصلين كان يُسقط خصومات
+            // مستخلص قياسه قبل التاريخ وفاتورته بعده (أو
+            // عكس خصومات إشعاره قبل التاريخ وقياسه بعده)
+            // فيختلف الالتزام عن كشف الفترة نفسه.
+            var movements = CertificateLedgerMovements(
+                invoices.Where(i =>
+                    i.SupplierOrContractorId == supplierId),
+                certificates,
+                new Dictionary<int, string>());
+            return movements
+                .Where(m => m.Date <= asOfDate)
+                .Sum(m => m.Debit - m.Credit);
+        }
+
+        /// <summary>
+        /// «المتبقي للمورد بعد الدفعة» شاملًا التزام مستخلصات
+        /// المقاول حتى تاريخ الدفعة — نفس تعريف كشف المورد
+        /// بعد ربط فاتورة المستخلص بدفتره.
+        /// </summary>
+        public static decimal SupplierRemainingAfterPayment(
+            IEnumerable<PurchaseInvoice> invoices,
+            IEnumerable<SupplierPayment> payments,
+            IEnumerable<ContractorCertificateInvoice>
+                certificateInvoices,
+            IEnumerable<ProgressCertificate> certificates,
+            int supplierId, DateTime paymentDate, int paymentId) =>
+            SupplierRemainingAfterPayment(
+                invoices, payments, supplierId,
+                paymentDate, paymentId)
+            + CertificateNetLiability(
+                certificateInvoices, certificates,
+                supplierId, paymentDate);
+
+        /// <summary>
+        /// صافي التزام مستخلصات BOQ لكل مقاول حتى تاريخ، بتعريف
+        /// CertificateNetLiability نفسه — مصدر واحد للملخص
+        /// (لوحة الصباح/التنبيهات) والتدفق النقدي حتى لا يختلف
+        /// رقم المقاول بين كشفه والملخص والتدفق.
+        /// </summary>
+        public static IReadOnlyDictionary<int, decimal>
+            CertificateNetLiabilityBySupplier(
+                IEnumerable<ContractorCertificateInvoice> invoices,
+                IEnumerable<ProgressCertificate> certificates,
+                DateTime asOfDate)
+        {
+            var invoiceList = invoices.ToList();
+            var certificateList = certificates.ToList();
+            return invoiceList
+                .Select(i => i.SupplierOrContractorId)
+                .Distinct()
+                .ToDictionary(
+                    id => id,
+                    id => CertificateNetLiability(
+                        invoiceList, certificateList, id, asOfDate));
+        }
+
+        /// <summary>مستخلص قديم له فاتورة شراء مطابقة محتملة.</summary>
+        public sealed record CertificatePurchaseInvoiceMatch(
+            int CertificateInvoiceId, int PurchaseInvoiceId,
+            int SupplierOrContractorId, decimal Amount,
+            DateTime Date);
+
+        /// <summary>
+        /// عدّ المستخلصات القديمة اللي ليها فاتورة شراء مطابقة
+        /// (أولوية سند، ليلة مسار الفلوس): عمل مقاول سُجّل قبل
+        /// BOQ فاتورةَ شراء ثم أُدخل مستخلصًا، فيُعدّ الالتزام
+        /// مرتين في كشف المقاول. المطابقة صارمة ومستهلِكة: نفس
+        /// المقاول، نفس المبلغ الإجمالي تمامًا، نفس اليوم،
+        /// فاتورة شراء بدافع المكتب، وكل فاتورة تطابق مستخلصًا
+        /// واحدًا فقط. عدّ وتقرير فقط — لا حذف ولا خصم من أي
+        /// رقم؛ الحسم قرار محاسبي يقف عند سند قبل أي كود يغيّر
+        /// رقمًا.
+        /// </summary>
+        public static IReadOnlyList<CertificatePurchaseInvoiceMatch>
+            FindCertificatesWithMatchingPurchaseInvoice(
+                IEnumerable<ContractorCertificateInvoice>
+                    certificateInvoices,
+                IEnumerable<PurchaseInvoice> purchaseInvoices)
+        {
+            var available = purchaseInvoices
+                .Where(pi => pi.Payer == SupplierDebtPayer)
+                .OrderBy(pi => pi.InvoiceDate).ThenBy(pi => pi.ID)
+                .ToList();
+            var matches =
+                new List<CertificatePurchaseInvoiceMatch>();
+            foreach (var cert in certificateInvoices
+                         .Where(i => i.PaidBy
+                                 == SiteExpensePaidBy.Office
+                             && i.Kind
+                                 == CertificateInvoiceKinds
+                                     .CertificateInvoice)
+                         .OrderBy(i => i.IssueDate).ThenBy(i => i.Id))
+            {
+                var match = available.FirstOrDefault(pi =>
+                    pi.SupplierOrContractorId
+                        == cert.SupplierOrContractorId
+                    && pi.TotalAmount == cert.GrossAmount
+                    && pi.InvoiceDate.Date == cert.IssueDate.Date);
+                if (match == null)
+                    continue;
+                available.Remove(match);
+                matches.Add(new CertificatePurchaseInvoiceMatch(
+                    cert.Id, match.ID, cert.SupplierOrContractorId,
+                    cert.GrossAmount, cert.IssueDate.Date));
+            }
+            return matches;
         }
 
         /// <summary>
@@ -371,37 +580,6 @@ namespace SimpleAccountingAppNew.Services
         /// <summary>هل النوع تحويل (خارج الإيرادات والمصروفات دائمًا)؟</summary>
         public static bool IsTransferType(TransactionType type) => TransferTypes.Contains(type);
 
-        /// <summary>
-        /// هل النوع مرآة استحقاق أتعاب إشراف؟ قيد على العميل فقط:
-        /// لا دخل مكتب ولا مصروف مكتب ولا حركة خزينة على أي أساس.
-        /// </summary>
-        public static bool IsSupervisionFeeMirrorType(TransactionType type) =>
-            NonCashMirrorTypes.Contains(type);
-
-        /// <summary>هل النوع يزيد رصيد العميل بتعريف كشفه (وارد فقط)؟</summary>
-        public static bool IsClientBalanceCreditType(TransactionType type) =>
-            ClientBalanceCreditTypes.Contains(type);
-
-        /// <summary>
-        /// تصفية مكرر تأكيد أتعاب أمر تغيير من جهازين قبل
-        /// المزامنة (بند 7، مراجعة سند): مرآتان/استحقاقان
-        /// لنفس الأمر يبقيان في السجل، والأول زمنيًا يحكم
-        /// أي حساب وحده — دالة واحدة مشتركة قبل أي جمع
-        /// لرصيد عميل أو مستحق، لا قيد فريد يرفض الدمج.
-        /// </summary>
-        public static List<Transaction> DeduplicateChangeOrderMirrors(
-            IEnumerable<Transaction> transactions) =>
-            transactions
-                .Select((t, i) => (t, i))
-                .GroupBy(x => x.t.ChangeOrderId.HasValue
-                    && x.t.Type
-                        == TransactionType.SupervisionFeeAccrual
-                    ? $"CO:{x.t.ChangeOrderId.Value}"
-                    : $"T:{x.i}")
-                .Select(g => g.OrderBy(x => x.t.Date)
-                    .ThenBy(x => x.t.ID).First().t)
-                .ToList();
-
         /// <summary>نفس القاعدة على سجل الاستحقاق نفسه.</summary>
         public static List<SupervisionFeeAccrual>
             DeduplicateChangeOrderAccruals(
@@ -416,10 +594,6 @@ namespace SimpleAccountingAppNew.Services
                 .Select(g => g.OrderBy(x => x.a.CreatedAt)
                     .ThenBy(x => x.a.Id).First().a)
                 .ToList();
-
-        /// <summary>هل النوع ينقص رصيد العميل خصمًا (مصروف/مشتريات/مرآة أتعاب)؟</summary>
-        public static bool IsClientBalanceDebitType(TransactionType type) =>
-            ClientBalanceDebitTypes.Contains(type);
 
         /// <summary>اتجاه النوع على أساس معيّن: إيراد/مصروف/خارج المجموعتين
         /// (مرآة أتعاب الإشراف Outside دائمًا — ليست دخلًا ولا مصروفًا).</summary>
@@ -533,17 +707,8 @@ namespace SimpleAccountingAppNew.Services
         // ---------- الجمع الموحّد ----------
 
         /// <summary>مجموع الدخل الموحّد لصفوف أي جدول (معاملات أو حركات خزينة أو صفوف لقطة).</summary>
-        public static decimal SumIncome<T>(
-            IEnumerable<T> rows, Func<T, TransactionType> typeOf, Func<T, decimal> amountOf) =>
-            rows.Where(r => IsIncomeType(typeOf(r))).Sum(amountOf);
-
-        /// <summary>مجموع المصروفات على أساس محدد لصفوف أي جدول.</summary>
-        public static decimal SumExpense<T>(
-            IEnumerable<T> rows, FinancialBasis basis,
-            Func<T, TransactionType> typeOf, Func<T, decimal> amountOf) =>
-            rows.Where(r => IsExpenseType(typeOf(r), basis)).Sum(amountOf);
-
-        /// <summary>
+         /// <summary>مجموع المصروفات على أساس محدد لصفوف أي جدول.</summary>
+         /// <summary>
         /// إيرادات ومصروفات وعدداهما في مرور واحد على الصفوف — الرقم
         /// الذي تعرضه البطاقات والجداول الشهرية في كل الشاشات.
         /// </summary>
@@ -579,6 +744,12 @@ namespace SimpleAccountingAppNew.Services
         /// </summary>
         public static TreasurySummary GetTreasuryBasedSummary(AppDbContext context)
         {
+            // خطة 4 مهمة 39: ملخص الخزينة سجل مديول
+            // التقارير بسياسة السجل وصلاحية وجهته.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.TreasuryReports,
+                "treasury-summary", "all", RecordAction.View,
+                AppPermission.ViewReports);
             var today = DateTime.Today;
 
             // مرآة أتعاب الإشراف ليست حركة خزينة أبدًا: تُستبعد قبل

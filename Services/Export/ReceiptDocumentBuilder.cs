@@ -1,9 +1,5 @@
-using System;
-using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
-using System.Linq;
-using System.Threading.Tasks;
 using System.Windows;
 
 namespace SimpleAccountingAppNew.Services.Export
@@ -239,82 +235,6 @@ namespace SimpleAccountingAppNew.Services.Export
                     && !string.IsNullOrWhiteSpace(website)
                     ? website.Trim() : data.OfficeWebsite
             };
-
-        public static async Task PrintOrSaveAsync(ReceiptData data, Window? owner)
-        {
-            var settings = SettingsManager.CurrentSettings;
-            data = WithOfficeContact(data,
-                settings?.OfficeWhatsApp, settings?.OfficeWebsite);
-            var document = ReceiptDocumentBuilder.Build(data);
-            var choice = MessageBox.Show(
-                "نعم: طباعة الإيصال على الطابعة الافتراضية.\n" +
-                "لا: حفظ نسخة PDF أو HTML.\n" +
-                "إلغاء: لا شيء.",
-                document.Header.Title,
-                MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.Cancel);
-            if (choice == MessageBoxResult.Cancel)
-                return;
-
-            // طباعة الإيصال المباشرة تكتب PDF مؤقتًا خارج ExportService
-            // فحارسها هنا قبل أي كتابة (الحفظ يمر بحارس حوار التصدير)
-            if (choice == MessageBoxResult.Yes
-                && !PermissionService.RequireOrWarn(AppPermission.Print, owner))
-                return;
-
-            // سياق تسجيل الإيصال: الطرف ورقم الإيصال مرجعًا وتاريخه
-            // فترةً — من بيانات الإيصال نفسها، لا شيء مخترع.
-            var auditContext = new ExportAuditContext(
-                choice == MessageBoxResult.No
-                    ? ExportAuditAction.ReceiptSave
-                    : ExportAuditAction.ReceiptPrint,
-                document.Header.ReportType,
-                document.Header.Title,
-                entityName: data.PartyName.Trim(),
-                entityCode: string.IsNullOrWhiteSpace(data.PartyCode)
-                    ? null : data.PartyCode.Trim(),
-                periodText: data.Date.ToString(ReportTheme.DateFormat,
-                    CultureInfo.InvariantCulture),
-                reference: string.IsNullOrWhiteSpace(data.ReceiptNumber)
-                    ? null : data.ReceiptNumber.Trim());
-
-            var service = new ExportService();
-            if (choice == MessageBoxResult.No)
-            {
-                await service.ShowSaveDialogAndExportAsync(document,
-                    new[] { ExportFormat.Pdf, ExportFormat.Html }, owner,
-                    auditContext: auditContext);
-                return;
-            }
-
-            string printDir = Path.Combine(AppProfile.TempRoot, "TRIPLE.A", "Print");
-            Directory.CreateDirectory(printDir);
-            string tempPath = Path.Combine(printDir,
-                service.BuildFileName(document, ExportFormat.Pdf));
-            try
-            {
-                await Task.Run(() =>
-                {
-                    using var stream = File.Create(tempPath);
-                    ReceiptPdfWriter.Write(data, stream);
-                });
-            }
-            catch (Exception ex)
-            {
-                // فشل إنشاء ملف الطباعة محاولة طباعة إيصال فاشلة تُسجَّل.
-                ExportAuditRecorder.TryRecord(auditContext,
-                    ExportAuditOutcome.Failure, "Pdf", "الطابعة الافتراضية",
-                    copies: 1, error: ex.Message);
-                ArabicError.Show(owner, "إنشاء ملف طباعة الإيصال", ex,
-                    "خطأ في الطباعة");
-                return;
-            }
-
-            await Task.Run(() => ShellPrintService.PrintFile(tempPath, 1, auditContext));
-            MessageBox.Show(
-                "أُرسل الإيصال إلى الطابعة الافتراضية عبر التطبيق المقترن بملفات PDF في النظام.\n" +
-                $"لم يُحذف الملف المؤقت؛ مكانه:\n{tempPath}\nويمكن حذفه بعد انتهاء الطباعة.",
-                "طباعة إيصال", MessageBoxButton.OK, MessageBoxImage.Information);
-        }
 
         /// <summary>
         /// فتح نافذة معاينة/طباعة الإيصال حوارية: معاينة بتصميم

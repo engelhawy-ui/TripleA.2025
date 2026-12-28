@@ -667,8 +667,8 @@ VALUES (1, 1, NULL, NULL, 3, NULL, '5000', NULL, NULL,
                 root, "SupervisionContractForm.xaml.cs"));
             string licenseForm = File.ReadAllText(Path.Combine(
                 root, "LicenseContractForm.xaml.cs"));
-            string page = File.ReadAllText(Path.Combine(
-                root, "ProfessionalContractsPage.xaml.cs"));
+            string page = ReadPartialAware(
+                root, "ProfessionalContractsPage.xaml.cs");
 
             // النموذجان يحفظان العلمين ويمنعان حفظ المؤرشف
             Assert.Contains("PreserveArchiveState", supervisionForm);
@@ -690,8 +690,8 @@ VALUES (1, 1, NULL, NULL, 3, NULL, '5000', NULL, NULL,
             string root = RepoRoot();
             string xaml = File.ReadAllText(Path.Combine(
                 root, "ProfessionalContractsPage.xaml"));
-            string code = File.ReadAllText(Path.Combine(
-                root, "ProfessionalContractsPage.xaml.cs"));
+            string code = ReadPartialAware(
+                root, "ProfessionalContractsPage.xaml.cs");
 
             Assert.Contains("x:Name=\"ArchiveButton\"", xaml);
             Assert.Contains("Click=\"ArchiveButton_Click\"", xaml);
@@ -707,6 +707,57 @@ VALUES (1, 1, NULL, NULL, 3, NULL, '5000', NULL, NULL,
             Assert.Contains("deletion.BlockedMessage", code);
         }
 
+        // صنف مفكك إلى partials مرقمة (موجة الشاشات الكبيرة
+        // 2026-12-26/27): مصدره مجموع أجزائه بترتيبها، النواة
+        // أولًا ثم الأجزاء المرقمة وبقية partials، لا ملف واحد
+        // بعينه. ملف بلا أجزاء مرقمة يُقرأ كما هو حرفيًا.
+        private static string ReadPartialAware(
+            string root, params string[] parts)
+        {
+            string path = Path.Combine(
+                new[] { root }.Concat(parts).ToArray());
+            string name = Path.GetFileName(path);
+            string? baseName =
+                name.EndsWith(".xaml.cs", StringComparison.Ordinal)
+                    ? name[..^".xaml.cs".Length]
+                : name.EndsWith(".cs", StringComparison.Ordinal)
+                    && !name[..^3].Contains('.')
+                    ? name[..^3]
+                    : null;
+            if (baseName == null)
+                return File.ReadAllText(path).Replace("\r\n", "\n");
+            string? dirName = Path.GetDirectoryName(path);
+            string dir = string.IsNullOrEmpty(dirName)
+                ? "." : dirName;
+            if (!Directory.Exists(dir))
+                return File.ReadAllText(path).Replace("\r\n", "\n");
+            string[] siblings = Directory.GetFiles(
+                dir, baseName + ".*.cs");
+            bool split = siblings.Any(f =>
+            {
+                string rest = Path.GetFileName(f)
+                    [(baseName.Length + 1)..];
+                return rest.Length > 2
+                    && char.IsDigit(rest[0])
+                    && char.IsDigit(rest[1]);
+            });
+            if (!split)
+                return File.ReadAllText(path).Replace("\r\n", "\n");
+            string fullPath = Path.GetFullPath(path);
+            return string.Concat(siblings
+                .Concat(File.Exists(path)
+                    ? new[] { path }
+                    : Array.Empty<string>())
+                .GroupBy(f => Path.GetFullPath(f),
+                    StringComparer.OrdinalIgnoreCase)
+                .Select(g => g.First())
+                .OrderBy(f => string.Equals(
+                    Path.GetFullPath(f), fullPath,
+                    StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+                .ThenBy(f => f, StringComparer.Ordinal)
+                .Select(f => File.ReadAllText(f)
+                    .Replace("\r\n", "\n")));
+        }
         private static string RepoRoot()
         {
             var dir = new DirectoryInfo(AppContext.BaseDirectory);

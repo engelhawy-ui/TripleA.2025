@@ -31,5 +31,20 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Equal("#FFFFFF", ThemeService.LightPalette["ShellSurfaceBrush"]);
             Assert.Equal(ThemeService.DarkPalette.Count, ThemeService.LightPalette.Count);
         }
+
+        [Fact]
+        public void Palettes_CoverSidebarBrushes()
+        {
+            foreach (string key in new[]
+                     {
+                         "ShellNavyActiveBrush",
+                         "ShellSidebarTextBrush",
+                         "ShellSidebarMutedBrush",
+                     })
+            {
+                Assert.True(ThemeService.DarkPalette.ContainsKey(key), key);
+                Assert.True(ThemeService.LightPalette.ContainsKey(key), key);
+            }
+        }
     }
 }

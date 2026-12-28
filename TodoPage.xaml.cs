@@ -1,7 +1,5 @@
-using System;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -11,6 +9,7 @@ using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.Navigation;
 using SimpleAccountingAppNew.Views.SiteManagement;
+using SimpleAccountingAppNew.Views.Ui;
 
 namespace SimpleAccountingAppNew
 {
@@ -25,6 +24,7 @@ namespace SimpleAccountingAppNew
         private bool _loadedOnce;
         private bool _disposed;
         private string? _pendingIntent;
+        private int? _pendingTodoId;
         private bool _leavePrompting;
         private Window? _guardRegisteredHost;
 
@@ -95,6 +95,10 @@ namespace SimpleAccountingAppNew
         {
             _pendingIntent = parameters.GetString(
                 ShellParameterKeys.Intent);
+            // رابط عميق من نواة اليوم (مهمة 38): مهمة
+            // بعينها تُبرز في قائمتها بعد التحميل.
+            _pendingTodoId = parameters.GetInt(
+                ShellParameterKeys.TodoId);
             string? dateText = parameters.GetString("date");
             if (DateTime.TryParseExact(dateText, "yyyy-MM-dd",
                     System.Globalization.CultureInfo.InvariantCulture,
@@ -186,8 +190,7 @@ namespace SimpleAccountingAppNew
         {
             QuickAddTextBox.Text = "أضف مهمة جديدة...";
             QuickAddTextBox.Foreground =
-                new System.Windows.Media.SolidColorBrush(
-                    System.Windows.Media.Color.FromRgb(189, 195, 199));
+                ThemeService.Brush("UiTextMutedBrush");
             ReminderTimeTextBox.Text = "";
             CategoryTextBox.Text = "";
             if (ClientComboBox.Items.Count > 0)
@@ -320,7 +323,7 @@ namespace SimpleAccountingAppNew
 
         private ITodoService GetTodoService()
         {
-            return new TodoService(new AppDbContext());
+            return new TodoService(AppDbContextFactory.Default.CreateDbContext());
         }
 
         /// <summary>خيار ربط في قائمة (عميل/مشروع) — الرقم اختياري.</summary>
@@ -350,7 +353,7 @@ namespace SimpleAccountingAppNew
         {
             try
             {
-                using var context = new AppDbContext();
+                using var context = AppDbContextFactory.Default.CreateDbContext();
                 // اسم العرض مميز بالقطعة حتى لا تختلط سجلات
                 // الشخص صاحب أكثر من قطعة عند ربط المهمة
                 var clients = (await context.Clients
@@ -465,6 +468,7 @@ namespace SimpleAccountingAppNew
             OnPropertyChanged(nameof(CompletionPercentage));
 
             UpdateEmptyState();
+            BringPendingTodoIntoView();
             }
             catch (Exception ex)
             {
@@ -473,6 +477,28 @@ namespace SimpleAccountingAppNew
                     ArabicError.Show(Window.GetWindow(this),
                         "تحميل المهام", ex);
             }
+        }
+
+        /// <summary>
+        /// إبراز مهمة الرابط العميق (نواة اليوم) في
+        /// القائمة المحملة: تمريرها للعرض مرة واحدة،
+        /// وغيابها (حُذفت/تاريخ آخر) لا يرمي ولا يدّعي.
+        /// </summary>
+        private void BringPendingTodoIntoView()
+        {
+            if (_pendingTodoId is not { } todoId)
+                return;
+            _pendingTodoId = null;
+            var task = Tasks.FirstOrDefault(t => t.Id == todoId);
+            if (task is null)
+                return;
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (TasksItemsControl.ItemContainerGenerator
+                        .ContainerFromItem(task)
+                    is FrameworkElement container)
+                    container.BringIntoView();
+            }), DispatcherPriority.Loaded);
         }
 
         private void UpdateEmptyState()
@@ -488,7 +514,7 @@ namespace SimpleAccountingAppNew
             if (QuickAddTextBox.Text == "أضف مهمة جديدة...")
             {
                 QuickAddTextBox.Text = "";
-                QuickAddTextBox.Foreground = System.Windows.Media.Brushes.Black;
+                QuickAddTextBox.Foreground = SimpleAccountingAppNew.Services.ThemeService.Brush("UiTextBrush");
             }
         }
 
@@ -497,7 +523,7 @@ namespace SimpleAccountingAppNew
             if (string.IsNullOrWhiteSpace(QuickAddTextBox.Text))
             {
                 QuickAddTextBox.Text = "أضف مهمة جديدة...";
-                QuickAddTextBox.Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(189, 195, 199));
+                QuickAddTextBox.Foreground = SimpleAccountingAppNew.Services.ThemeService.Brush("UiTextMutedBrush");
             }
         }
 
@@ -533,7 +559,7 @@ namespace SimpleAccountingAppNew
             var title = QuickAddTextBox.Text.Trim();
             if (title == "أضف مهمة جديدة..." || string.IsNullOrWhiteSpace(title))
             {
-                MessageBox.Show("اكتب عنوان المهمة أولًا ثم اضغط إضافة.",
+                AppDialogs.Show("اكتب عنوان المهمة أولًا ثم اضغط إضافة.",
                     "قائمة المهام", MessageBoxButton.OK,
                     MessageBoxImage.Warning);
                 QuickAddTextBox.Focus();
@@ -545,7 +571,7 @@ namespace SimpleAccountingAppNew
             if (!TodoReminderLogic.TryParseReminderTime(
                     ReminderTimeTextBox.Text, out var reminderTime, out var timeError))
             {
-                MessageBox.Show(timeError, "وقت التذكير",
+                AppDialogs.Show(timeError, "وقت التذكير",
                     MessageBoxButton.OK, MessageBoxImage.Warning);
                 ReminderTimeTextBox.Focus();
                 ReminderTimeTextBox.SelectAll();
@@ -578,7 +604,7 @@ namespace SimpleAccountingAppNew
                 }
 
                 QuickAddTextBox.Text = "أضف مهمة جديدة...";
-                QuickAddTextBox.Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(189, 195, 199));
+                QuickAddTextBox.Foreground = SimpleAccountingAppNew.Services.ThemeService.Brush("UiTextMutedBrush");
                 ReminderTimeTextBox.Text = "";
                 CategoryTextBox.Text = "";
                 ClientComboBox.SelectedIndex = 0;
@@ -597,7 +623,7 @@ namespace SimpleAccountingAppNew
         {
             try
             {
-                using (var context = new AppDbContext())
+                using (var context = AppDbContextFactory.Default.CreateDbContext())
                 {
                     // مربوط بمعرف المهمة في AdditionalData لدورة
                     // حياته، ومقروء ما دام موعده في المستقبل
@@ -721,7 +747,7 @@ namespace SimpleAccountingAppNew
                                $"{notes}\n" +
                                $"{rollover}";
 
-                MessageBox.Show(message, "تفاصيل المهمة", MessageBoxButton.OK, MessageBoxImage.Information);
+                AppDialogs.Show(message, "تفاصيل المهمة", MessageBoxButton.OK, MessageBoxImage.Information);
             }
         }
 

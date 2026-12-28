@@ -1,9 +1,5 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.Linq;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -11,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.Export;
+using SimpleAccountingAppNew.Views.Ui;
 
 namespace SimpleAccountingAppNew
 {
@@ -220,7 +217,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ أثناء التصدير: {ex.Message}", "خطأ في التصدير",
+                AppDialogs.Show($"حدث خطأ أثناء التصدير: {ex.Message}", "خطأ في التصدير",
                     MessageBoxButton.OK, MessageBoxImage.Error);
             }
             finally
@@ -258,7 +255,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ أثناء الطباعة: {ex.Message}", "خطأ في الطباعة",
+                AppDialogs.Show($"حدث خطأ أثناء الطباعة: {ex.Message}", "خطأ في الطباعة",
                     MessageBoxButton.OK, MessageBoxImage.Error);
             }
             finally

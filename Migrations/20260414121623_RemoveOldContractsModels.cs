@@ -11,6 +11,53 @@ namespace SimpleAccountingAppNew.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            // حفظ قبل الإسقاط: عقود الجدول الأقدم (Contracts) لا نوع
+            // ولا مهندس مسجلًا لها، فإسقاطها كان يمحوها ببنودها.
+            // تُنقل إلى NewContracts بنوع 0 (غير معروف — لا اختراع
+            // لكونها إشرافًا أو ترخيصًا) وبرقم LEGACY-CONTRACTS-#،
+            // مع عنوان المشروع والبنود حرفيًا في الملاحظات، فتبقى
+            // ظاهرة للمراجعة اليدوية ولا يحوّلها/يحذفها التحويل
+            // التلقائي. الربط بأول مهندس (أو مهندس/عميل حافظ صريح
+            // عند غياب أيٍّ منهما) للحفظ فقط ومصرّح به في الملاحظة.
+            migrationBuilder.Sql(@"
+INSERT INTO Engineers (Name, EngineeringRegistry, SyndicateRegistration)
+SELECT 'غير مسجل (عقد قديم محفوظ)', '', ''
+WHERE EXISTS (SELECT 1 FROM Contracts)
+  AND NOT EXISTS (SELECT 1 FROM Engineers);
+INSERT INTO Clients
+    (ClientCode, OwnerName, GroundFloor, HasWaterTank, HasMezzanineFloor, Balance)
+SELECT 'LEGACY-CONTRACTS', 'عميل غير مسجل (عقد قديم محفوظ)', 0, 0, 0, 0
+WHERE EXISTS (
+    SELECT 1 FROM Contracts c
+    WHERE NOT EXISTS (SELECT 1 FROM Clients cl WHERE cl.ID = c.ClientId));
+INSERT INTO NewContracts
+    (ContractType, ClientId, EngineerId, ContractDate, ContractNumber,
+     TotalCost, TotalFees, GrandTotal, Notes, CreatedDate, LastModifiedDate)
+SELECT 0,
+    CASE WHEN EXISTS (SELECT 1 FROM Clients cl WHERE cl.ID = c.ClientId)
+         THEN c.ClientId
+         ELSE (SELECT MAX(ID) FROM Clients
+               WHERE ClientCode = 'LEGACY-CONTRACTS') END,
+    (SELECT MIN(Id) FROM Engineers),
+    c.ContractDate,
+    'LEGACY-CONTRACTS-' || c.ID,
+    c.TotalCost, c.TotalFees, c.GrandTotal,
+    TRIM(COALESCE(c.Notes, '') ||
+        ' [عقد قديم محفوظ من جدول Contracts #' || c.ID ||
+        '، عميله الأصلي #' || c.ClientId ||
+        ' — نوعه ومهندسه غير مسجلين في الأصل، رُبط بأول مهندس للحفظ فقط ويحتاج مراجعة يدوية]' ||
+        CASE WHEN c.ProjectAddress IS NOT NULL
+                  AND TRIM(c.ProjectAddress) <> ''
+             THEN ' عنوان المشروع: ' || c.ProjectAddress ELSE '' END ||
+        COALESCE((SELECT ' بنوده: ' || GROUP_CONCAT(
+                i.ItemDescription || ' (تكلفة ' || i.Cost ||
+                '، أتعاب ' || i.Fees || '، نسبة ' || i.FeesPercentage ||
+                '، إجمالي ' || i.ItemTotal || ')', '؛ ')
+            FROM ContractItems i WHERE i.ContractId = c.ID), '')),
+    c.CreatedDate, c.LastModifiedDate
+FROM Contracts c;
+");
+
             migrationBuilder.DropTable(
                 name: "ContractItems");
 

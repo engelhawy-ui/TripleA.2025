@@ -5,7 +5,7 @@
         MinHeight="620" MinWidth="920"
         WindowStartupLocation="CenterOwner"
         FlowDirection="RightToLeft"
-        Background="#F8F9FA">
+        Background="{DynamicResource UiContentBackgroundBrush}">
     <Grid Margin="16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -15,13 +15,13 @@
         </Grid.RowDefinitions>
 
         <!-- الترويسة -->
-        <Border Grid.Row="0" Background="#2C3E50" Padding="18,12" CornerRadius="8"
+        <Border Grid.Row="0" Background="{DynamicResource UiHeaderBrush}" Padding="18,12" CornerRadius="8"
                 Margin="0,0,0,14">
             <StackPanel>
                 <TextBlock x:Name="WindowTitleText" Text="معاينة الطباعة"
-                           FontSize="19" FontWeight="Bold" Foreground="White"/>
+                           FontSize="19" FontWeight="Bold" Foreground="{DynamicResource UiOnColorBrush}"/>
                 <TextBlock Text="راجع المستند كما سيخرج، واختر الطابعة والنسخ والاتجاه ومقاس الورقة والألوان، ثم اطبع مباشرة أو احفظ نسخة."
-                           FontSize="12" Foreground="#BDC3C7" Margin="0,4,0,0"
+                           FontSize="12" Foreground="{DynamicResource ShellSidebarMutedBrush}" Margin="0,4,0,0"
                            TextWrapping="Wrap"/>
             </StackPanel>
         </Border>
@@ -33,51 +33,51 @@
             </Grid.ColumnDefinitions>
 
             <!-- خيارات الطباعة (أول عمود = أقصى اليمين في RTL) -->
-            <Border Grid.Column="0" Background="White" BorderBrush="#E5E7EB"
+            <Border Grid.Column="0" Background="{DynamicResource UiSurfaceBrush}" BorderBrush="{DynamicResource UiBorderBrush}"
                     BorderThickness="1" CornerRadius="8" Padding="16"
                     Margin="0,0,14,0" VerticalAlignment="Stretch">
                 <ScrollViewer VerticalScrollBarVisibility="Auto"
                               HorizontalScrollBarVisibility="Disabled">
                     <StackPanel>
                         <TextBlock Text="الطابعة" FontSize="13" FontWeight="SemiBold"
-                                   Foreground="#374151" Margin="0,0,0,6"/>
+                                   Foreground="{DynamicResource UiTextBrush}" Margin="0,0,0,6"/>
                         <ComboBox x:Name="PrinterCombo" Height="36" FontSize="13"
                                   VerticalContentAlignment="Center" Style="{StaticResource ComboBoxStyle}"/>
                         <TextBlock x:Name="NoPrinterText" Visibility="Collapsed"
                                    Text="لا توجد طابعات مثبتة على هذا الجهاز. يمكنك حفظ نسخة PDF أو بتنسيق آخر، أو تثبيت طابعة ثم إعادة فتح النافذة."
-                                   FontSize="12.5" Foreground="#C0392B"
+                                   FontSize="12.5" Foreground="{DynamicResource UiDangerTextBrush}"
                                    TextWrapping="Wrap" Margin="0,8,0,0"/>
 
                         <TextBlock Text="عدد النسخ" FontSize="13" FontWeight="SemiBold"
-                                   Foreground="#374151" Margin="0,16,0,6"/>
+                                   Foreground="{DynamicResource UiTextBrush}" Margin="0,16,0,6"/>
                         <TextBox x:Name="CopiesBox" Height="36" FontSize="13"
                                  Text="1" Padding="8,0"
                                  VerticalContentAlignment="Center"
                                  FlowDirection="LeftToRight" TextAlignment="Center"/>
 
                         <TextBlock Text="اتجاه الورقة" FontSize="13" FontWeight="SemiBold"
-                                   Foreground="#374151" Margin="0,16,0,6"/>
+                                   Foreground="{DynamicResource UiTextBrush}" Margin="0,16,0,6"/>
                         <ComboBox x:Name="OrientationCombo" Height="36" FontSize="13"
                                   VerticalContentAlignment="Center" Style="{StaticResource ComboBoxStyle}"/>
 
                         <TextBlock Text="مقاس الورقة" FontSize="13" FontWeight="SemiBold"
-                                   Foreground="#374151" Margin="0,16,0,6"/>
+                                   Foreground="{DynamicResource UiTextBrush}" Margin="0,16,0,6"/>
                         <ComboBox x:Name="PaperCombo" Height="36" FontSize="13"
                                   VerticalContentAlignment="Center" Style="{StaticResource ComboBoxStyle}"/>
 
                         <CheckBox x:Name="FitToPageCheck" IsChecked="True"
                                   Content="ملاءمة للصفحة"
-                                  FontSize="13" Foreground="#374151"
+                                  FontSize="13" Foreground="{DynamicResource UiTextBrush}"
                                   Margin="0,18,0,0"/>
 
                         <TextBlock Text="الألوان" FontSize="13" FontWeight="SemiBold"
-                                   Foreground="#374151" Margin="0,18,0,6"/>
+                                   Foreground="{DynamicResource UiTextBrush}" Margin="0,18,0,6"/>
                         <RadioButton x:Name="ColorRadio" GroupName="PrintColors"
                                      Content="ملون" IsChecked="True"
-                                     FontSize="13" Foreground="#374151"/>
+                                     FontSize="13" Foreground="{DynamicResource UiTextBrush}"/>
                         <RadioButton x:Name="GrayscaleRadio" GroupName="PrintColors"
                                      Content="أبيض وأسود"
-                                     FontSize="13" Foreground="#374151"
+                                     FontSize="13" Foreground="{DynamicResource UiTextBrush}"
                                      Margin="0,8,0,0"/>
                     </StackPanel>
                 </ScrollViewer>
@@ -101,16 +101,16 @@
                          شريط العارض الافتراضي إنجليزي وينقلب ترتيبه
                          بصريًا داخل نافذة RTL فيُقرأ «3 من 1». -->
                     <TextBlock x:Name="PageNumberText" Text="صفحة 1 من 1"
-                               FontSize="12.5" Foreground="#374151"
+                               FontSize="12.5" Foreground="{DynamicResource UiTextBrush}"
                                VerticalAlignment="Center" Margin="10,0,4,0"/>
                 </StackPanel>
-                <Border Grid.Row="1" Background="#374151" CornerRadius="8"
+                <Border Grid.Row="1" Background="{DynamicResource UiMutedBackgroundBrush}" CornerRadius="8"
                         Padding="14">
                     <!-- اتجاه العارض LTR حتى يظهر شريطه الافتراضي
                          وترقيمه بترتيبه الصحيح؛ المستند نفسه RTL
                          صراحة في بانيه فلا يتأثر محتواه. -->
                     <FlowDocumentPageViewer x:Name="PreviewViewer"
-                                            Background="White"
+                                            Background="{DynamicResource UiSurfaceBrush}"
                                             FlowDirection="LeftToRight"
                                             Zoom="50"/>
                 </Border>
@@ -118,22 +118,22 @@
         </Grid>
 
         <TextBlock x:Name="StatusText" Grid.Row="2" FontSize="12.5"
-                   Foreground="#374151" TextWrapping="Wrap"
+                   Foreground="{DynamicResource UiTextBrush}" TextWrapping="Wrap"
                    Margin="2,12,2,0"/>
 
         <!-- الأزرار -->
         <StackPanel Grid.Row="3" Orientation="Horizontal"
                     HorizontalAlignment="Center" Margin="0,14,0,0">
             <Button x:Name="PrintButton" Content="طباعة" Width="140" Height="38"
-                    Margin="6,0" Background="#2C3E50" Foreground="White"
+                    Margin="6,0" Background="{DynamicResource UiHeaderBrush}" Foreground="{DynamicResource UiOnColorBrush}"
                     FontSize="14" FontWeight="SemiBold" Click="PrintButton_Click"/>
             <Button x:Name="SavePdfButton" Content="حفظ PDF" Width="140" Height="38"
-                    Margin="6,0" Background="#34495E" Foreground="White"
+                    Margin="6,0" Background="{DynamicResource UiNeutralButtonBrush}" Foreground="{DynamicResource UiOnColorBrush}"
                     FontSize="14" FontWeight="SemiBold" Click="SavePdfButton_Click"/>
             <Button x:Name="SaveOtherButton" Content="حفظ بتنسيق آخر"
                     Width="160" Height="38" Margin="6,0"
-                    Background="White" Foreground="#2C3E50"
-                    BorderBrush="#2C3E50" BorderThickness="1"
+                    Background="{DynamicResource UiSurfaceBrush}" Foreground="{DynamicResource UiTextBrush}"
+                    BorderBrush="{DynamicResource UiBorderStrongBrush}" BorderThickness="1"
                     FontSize="14" FontWeight="SemiBold" Click="SaveOtherButton_Click">
                 <Button.ContextMenu>
                     <ContextMenu FlowDirection="RightToLeft">
@@ -145,7 +145,7 @@
                 </Button.ContextMenu>
             </Button>
             <Button x:Name="CancelButton" Content="إلغاء" Width="120" Height="38"
-                    Margin="6,0" Background="#5D6D7E" Foreground="White"
+                    Margin="6,0" Background="{DynamicResource UiNeutralButtonBrush}" Foreground="{DynamicResource UiOnColorBrush}"
                     FontSize="14" FontWeight="SemiBold" Click="CancelButton_Click"
                     IsCancel="True"/>
         </StackPanel>

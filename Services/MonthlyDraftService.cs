@@ -27,13 +27,12 @@
 // فوقها ManageEmployees في صفحة الموظفين لأن الصافي لا يظهر
 // لغير المدير أصلًا. رصيد الحساب غير الكافي تحذير صريح في
 // التأكيد (كما في الحفظ الفردي) لا منع صامت ولا تجاوز صامت.
-using System;
-using System.Collections.Generic;
 using System.ComponentModel;
-using System.Linq;
 using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
+using SimpleAccountingAppNew.Services.Navigation;
+using SimpleAccountingAppNew.Services.Plan4.Modules;
 
 namespace SimpleAccountingAppNew.Services
 {
@@ -418,6 +417,12 @@ namespace SimpleAccountingAppNew.Services
                     AppPermission.Create,
                     PermissionService.DeniedMessage(
                         PermissionService.CurrentRole, AppPermission.Create));
+            // خطة 4 مهمة 39: إدخال المسودة سجلات مديول
+            // الحسابات بسياسة صلاحية السجل قبل أي إدخال.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.OfficeExpenses,
+                "monthly-draft", kind.ToString(),
+                RecordAction.Create);
 
             var selected = rows.Where(r => r.IsSelected).ToList();
             var errors = ValidateSelection(rows);

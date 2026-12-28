@@ -1,0 +1,138 @@
+<UserControl x:Class="SimpleAccountingAppNew.Views.ServiceProviders.ServiceProviderContent"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             FlowDirection="RightToLeft" Background="{DynamicResource UiContentBackgroundBrush}">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="20">
+            <TextBlock Text="مقدم خدمة" FontSize="24" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}"/>
+            <TextBlock Text="طرف مستقل بخدمات مسندة وأجر ومدفوع ومتبقي وكشف حساب، مع ربط اختياري بعميل و/أو عقد للمتابعة. قسم مستقل تمامًا: لا يغيّر حساب عميل ولا حركة خزينة ولا أي رقم قائم، ولا حذف نهائي فيه — الإيقاف والإلغاء بسبب مكتوب."
+                       FontSize="13" Foreground="{DynamicResource UiTextSecondaryBrush}" Margin="0,4,0,14" TextWrapping="Wrap"/>
+
+            <!-- مقدم خدمة: قائمة وبيانات -->
+            <Border Background="{DynamicResource UiSurfaceBrush}" CornerRadius="10" Padding="16" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="مقدم خدمة" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}" Margin="0,0,0,8"/>
+                    <DataGrid x:Name="ProvidersGrid" AutoGenerateColumns="False" IsReadOnly="True"
+                              Height="190" SelectionChanged="ProvidersGrid_SelectionChanged">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="الاسم" Binding="{Binding Name}" Width="*"/>
+                            <DataGridTextColumn Header="المجال" Binding="{Binding Specialty}" Width="160"/>
+                            <DataGridTextColumn Header="الهاتف" Binding="{Binding PhoneNumber}" Width="130"/>
+                            <DataGridTextColumn Header="خدمات" Binding="{Binding AssignmentsCount}" Width="70"/>
+                            <DataGridTextColumn Header="مفتوحة" Binding="{Binding OpenAssignmentsCount}" Width="70"/>
+                            <DataGridTextColumn Header="إجمالي الأجر" Binding="{Binding TotalFee, StringFormat=N2}" Width="130"/>
+                            <DataGridTextColumn Header="المدفوع" Binding="{Binding TotalPaid, StringFormat=N2}" Width="120"/>
+                            <DataGridTextColumn Header="المتبقي" Binding="{Binding Remaining, StringFormat=N2}" Width="120"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <WrapPanel Margin="0,12,0,0">
+                        <StackPanel Margin="0,0,10,8"><TextBlock Text="الاسم *"/><TextBox x:Name="ProviderNameBox" Width="220" Height="32" Padding="5"/></StackPanel>
+                        <StackPanel Margin="0,0,10,8"><TextBlock Text="المجال"/><TextBox x:Name="ProviderSpecialtyBox" Width="170" Height="32" Padding="5"/></StackPanel>
+                        <StackPanel Margin="0,0,10,8"><TextBlock Text="الهاتف"/><TextBox x:Name="ProviderPhoneBox" Width="140" Height="32" Padding="5"/></StackPanel>
+                        <StackPanel Margin="0,0,10,8"><TextBlock Text="البريد الإلكتروني"/><TextBox x:Name="ProviderEmailBox" Width="200" Height="32" Padding="5"/></StackPanel>
+                        <StackPanel Margin="0,0,10,8"><TextBlock Text="العنوان"/><TextBox x:Name="ProviderAddressBox" Width="220" Height="32" Padding="5"/></StackPanel>
+                        <StackPanel Margin="0,0,10,8"><TextBlock Text="الرقم الضريبي"/><TextBox x:Name="ProviderTaxBox" Width="140" Height="32" Padding="5"/></StackPanel>
+                        <StackPanel Margin="0,0,10,8"><TextBlock Text="ملاحظات"/><TextBox x:Name="ProviderNotesBox" Width="220" Height="32" Padding="5"/></StackPanel>
+                        <CheckBox x:Name="ProviderActiveCheck" Content="نشط" IsChecked="True" Margin="0,22,12,8"/>
+                        <Button Content="حفظ مقدم خدمة" Height="32" Width="150" Margin="0,18,8,8"
+                                Background="{DynamicResource UiPrimaryBrush}" Foreground="{DynamicResource UiOnColorBrush}" FontWeight="Bold" Click="SaveProvider_Click"/>
+                        <Button Content="مقدم خدمة جديد" Height="32" Width="150" Margin="0,18,0,8" Click="NewProvider_Click"/>
+                    </WrapPanel>
+                    <TextBlock x:Name="SummaryText" FontSize="14" Foreground="{DynamicResource UiTextBrush}"
+                               Margin="0,6,0,0" TextWrapping="Wrap"
+                               Text="اختر مقدم خدمة لعرض خدماته وكشف حسابه."/>
+                </StackPanel>
+            </Border>
+
+            <!-- الخدمات المسندة -->
+            <Border Background="{DynamicResource UiSurfaceBrush}" CornerRadius="10" Padding="16" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="الخدمات المسندة" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}" Margin="0,0,0,8"/>
+                    <DataGrid x:Name="AssignmentsGrid" AutoGenerateColumns="False" IsReadOnly="True"
+                              Height="210" SelectionChanged="AssignmentsGrid_SelectionChanged">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="الخدمة" Binding="{Binding Title}" Width="*"/>
+                            <DataGridTextColumn Header="الأجر" Binding="{Binding AgreedFee, StringFormat=N2}" Width="110"/>
+                            <DataGridTextColumn Header="المدفوع" Binding="{Binding Paid, StringFormat=N2}" Width="110"/>
+                            <DataGridTextColumn Header="المتبقي" Binding="{Binding Remaining, StringFormat=N2}" Width="110"/>
+                            <DataGridTextColumn Header="الإسناد" Binding="{Binding AssignedDate, StringFormat=yyyy-MM-dd}" Width="105"/>
+                            <DataGridTextColumn Header="الاستحقاق" Binding="{Binding DueText}" Width="105"/>
+                            <DataGridTextColumn Header="الحالة" Binding="{Binding Status}" Width="90"/>
+                            <DataGridTextColumn Header="الربط (عميل/عقد)" Binding="{Binding LinkText}" Width="220"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <WrapPanel Margin="0,12,0,0">
+                        <StackPanel Margin="0,0,10,8"><TextBlock Text="عنوان الخدمة *"/><TextBox x:Name="AssignmentTitleBox" Width="250" Height="32" Padding="5"/></StackPanel>
+                        <StackPanel Margin="0,0,10,8"><TextBlock Text="الأجر المتفق عليه (جنيه) *"/><TextBox x:Name="AssignmentFeeBox" Width="160" Height="32" Padding="5"/></StackPanel>
+                        <StackPanel Margin="0,0,10,8"><TextBlock Text="تاريخ الإسناد"/><DatePicker x:Name="AssignmentDatePicker" Width="150" Height="32"/></StackPanel>
+                        <StackPanel Margin="0,0,10,8"><TextBlock Text="ميعاد الاستحقاق"/><DatePicker x:Name="AssignmentDuePicker" Width="150" Height="32"/></StackPanel>
+                        <StackPanel Margin="0,0,10,8"><TextBlock Text="الحالة"/><ComboBox x:Name="AssignmentStatusCombo" Width="130" Height="32"/></StackPanel>
+                        <StackPanel Margin="0,0,10,8">
+                            <TextBlock Text="عميل مرتبط (اختياري)"/>
+                            <ComboBox x:Name="AssignmentClientCombo" Width="260" Height="32"
+                                      DisplayMemberPath="DisplayName" SelectedValuePath="ID"
+                                      SelectionChanged="AssignmentClientCombo_SelectionChanged"/>
+                        </StackPanel>
+                        <StackPanel Margin="0,0,10,8">
+                            <TextBlock Text="عقد مرتبط (اختياري)"/>
+                            <ComboBox x:Name="AssignmentContractCombo" Width="240" Height="32"
+                                      DisplayMemberPath="Label" SelectedValuePath="Id"/>
+                        </StackPanel>
+                        <StackPanel Margin="0,0,10,8"><TextBlock Text="سبب الإلغاء (عند الإلغاء)"/><TextBox x:Name="AssignmentCancelReasonBox" Width="220" Height="32" Padding="5"/></StackPanel>
+                        <StackPanel Margin="0,0,10,8"><TextBlock Text="ملاحظات"/><TextBox x:Name="AssignmentNotesBox" Width="220" Height="32" Padding="5"/></StackPanel>
+                        <Button Content="حفظ الخدمة" Height="32" Width="130" Margin="0,18,8,8"
+                                Background="{DynamicResource UiSuccessBrush}" Foreground="{DynamicResource UiOnColorBrush}" FontWeight="Bold" Click="SaveAssignment_Click"/>
+                        <Button Content="خدمة جديدة" Height="32" Width="120" Margin="0,18,0,8" Click="NewAssignment_Click"/>
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- المدفوعات -->
+            <Border Background="{DynamicResource UiSurfaceBrush}" CornerRadius="10" Padding="16" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="المدفوعات" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}" Margin="0,0,0,8"/>
+                    <TextBlock Text="تسجيل المدفوع هنا للمتابعة وكشف الحساب فقط — لا ينشئ حركة خزينة ولا قيدًا على عميل. المدفوع لا يتجاوز متبقي خدمته."
+                               FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}" Margin="0,0,0,8" TextWrapping="Wrap"/>
+                    <DataGrid x:Name="PaymentsGrid" AutoGenerateColumns="False" IsReadOnly="True" Height="190">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="التاريخ" Binding="{Binding PaidDate, StringFormat=yyyy-MM-dd}" Width="110"/>
+                            <DataGridTextColumn Header="الخدمة" Binding="{Binding AssignmentTitle}" Width="*"/>
+                            <DataGridTextColumn Header="المبلغ" Binding="{Binding Amount, StringFormat=N2}" Width="120"/>
+                            <DataGridTextColumn Header="الطريقة" Binding="{Binding Method}" Width="130"/>
+                            <DataGridTextColumn Header="مرجع" Binding="{Binding Reference}" Width="150"/>
+                            <DataGridTextColumn Header="الحالة" Binding="{Binding Status}" Width="90"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <WrapPanel Margin="0,12,0,0">
+                        <StackPanel Margin="0,0,10,8"><TextBlock Text="مبلغ مدفوع للخدمة المختارة *"/><TextBox x:Name="PaymentAmountBox" Width="180" Height="32" Padding="5"/></StackPanel>
+                        <StackPanel Margin="0,0,10,8"><TextBlock Text="تاريخ الدفع"/><DatePicker x:Name="PaymentDatePicker" Width="150" Height="32"/></StackPanel>
+                        <StackPanel Margin="0,0,10,8"><TextBlock Text="الطريقة"/><ComboBox x:Name="PaymentMethodCombo" Width="160" Height="32" IsEditable="True"/></StackPanel>
+                        <StackPanel Margin="0,0,10,8"><TextBlock Text="مرجع إيصال/تحويل"/><TextBox x:Name="PaymentReferenceBox" Width="170" Height="32" Padding="5"/></StackPanel>
+                        <StackPanel Margin="0,0,10,8"><TextBlock Text="ملاحظات"/><TextBox x:Name="PaymentNotesBox" Width="200" Height="32" Padding="5"/></StackPanel>
+                        <Button Content="تسجيل المدفوع" Height="32" Width="150" Margin="0,18,8,8"
+                                Background="{DynamicResource UiSuccessBrush}" Foreground="{DynamicResource UiOnColorBrush}" FontWeight="Bold" Click="RecordPayment_Click"/>
+                        <StackPanel Margin="0,0,10,8"><TextBlock Text="سبب إلغاء المدفوع المختار"/><TextBox x:Name="PaymentCancelReasonBox" Width="220" Height="32" Padding="5"/></StackPanel>
+                        <Button Content="إلغاء المدفوع المختار" Height="32" Width="180" Margin="0,18,0,8"
+                                Background="{DynamicResource UiDangerBrush}" Foreground="{DynamicResource UiOnColorBrush}" FontWeight="Bold" Click="CancelPayment_Click"/>
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- كشف الحساب -->
+            <Border Background="{DynamicResource UiSurfaceBrush}" CornerRadius="10" Padding="16">
+                <StackPanel>
+                    <TextBlock Text="كشف الحساب" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}" Margin="0,0,0,8"/>
+                    <WrapPanel Margin="0,0,0,10">
+                        <Button Content="بناء كشف الحساب" Height="32" Width="170" Margin="0,0,8,8"
+                                Background="{DynamicResource UiPrimaryBrush}" Foreground="{DynamicResource UiOnColorBrush}" FontWeight="Bold" Click="BuildStatement_Click"/>
+                        <Button Content="طباعة كشف الحساب" Height="32" Width="170" Margin="0,0,0,8"
+                                Background="{DynamicResource UiNeutralButtonBrush}" Foreground="{DynamicResource UiOnColorBrush}" FontWeight="Bold" Click="PrintStatement_Click"/>
+                    </WrapPanel>
+                    <TextBox x:Name="StatementBox" Height="300" Padding="10" FontSize="13"
+                             TextWrapping="Wrap" AcceptsReturn="True" IsReadOnly="True"
+                             VerticalScrollBarVisibility="Auto" FontFamily="Consolas"/>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

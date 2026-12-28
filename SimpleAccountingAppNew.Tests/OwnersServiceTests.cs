@@ -494,6 +494,248 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Contains("4 قسط", alert.Detail);
         }
 
+        // ---------- اتساق حالة الوحدة المعتمد ----------
+        private static OwnersUnit StatusUnit(int associationId,
+            string code, string status, string? name = null,
+            decimal? price = null, bool participates = true,
+            int id = 0) => new()
+            {
+                Id = id, AssociationId = associationId,
+                UnitCode = code, AreaSqm = 100m, Coefficient = 1m,
+                OwnerName = name, SalePrice = price, Status = status,
+                ParticipatesInCharges = participates
+            };
+
+        [Fact]
+        public void UnitStatusRule_LabelsAndParticipationDefaults()
+        {
+            var available = OwnersUnionLogic.RuleForUnitStatus(
+                OwnersUnionConstants.UnitAvailable);
+            Assert.Contains("بدون اسم", available.NameLabel);
+            Assert.Contains("سعر العرض", available.PriceLabel);
+            Assert.False(available.NameAllowed);
+            Assert.False(available.PriceRequired);
+            // افتراضي المتاحة الجديدة: عدم مشاركة في المطالبات
+            Assert.False(available.DefaultParticipatesInCharges);
+
+            var reserved = OwnersUnionLogic.RuleForUnitStatus(
+                OwnersUnionConstants.UnitReserved);
+            Assert.Contains("الحاجز", reserved.NameLabel);
+            Assert.Contains("المتفق عليه", reserved.PriceLabel);
+            Assert.True(reserved.NameRequired);
+            Assert.False(reserved.PriceRequired);
+            Assert.True(reserved.DefaultParticipatesInCharges);
+
+            var sold = OwnersUnionLogic.RuleForUnitStatus(
+                OwnersUnionConstants.UnitSold);
+            Assert.Contains("المشتري", sold.NameLabel);
+            Assert.Contains("سعر البيع", sold.PriceLabel);
+            Assert.True(sold.NameRequired);
+            Assert.True(sold.PriceRequired);
+            Assert.True(sold.DefaultParticipatesInCharges);
+
+            var owned = OwnersUnionLogic.RuleForUnitStatus(
+                OwnersUnionConstants.UnitOwned);
+            Assert.Contains("المالك", owned.NameLabel);
+            Assert.Contains("بدون سعر", owned.PriceLabel);
+            Assert.True(owned.NameRequired);
+            Assert.False(owned.PriceAllowed);
+            Assert.True(owned.DefaultParticipatesInCharges);
+
+            Assert.Throws<OwnersUnionException>(() =>
+                OwnersUnionLogic.RuleForUnitStatus("مؤجرة"));
+        }
+
+        [Fact]
+        public async Task SaveUnit_Available_NoName_OfferPriceOptional()
+        {
+            using var context = NewContext();
+            var (service, associationId) = await SeedAsync(context);
+
+            // بلا اسم وبلا سعر، وبافتراضي عدم المشاركة
+            var plain = await service.SaveUnitAsync(StatusUnit(
+                associationId, "201",
+                OwnersUnionConstants.UnitAvailable,
+                participates: OwnersUnionLogic.RuleForUnitStatus(
+                    OwnersUnionConstants.UnitAvailable)
+                    .DefaultParticipatesInCharges));
+            Assert.Null(plain.OwnerName);
+            Assert.Null(plain.SalePrice);
+            Assert.False(plain.ParticipatesInCharges);
+
+            // سعر عرض اختياري، ومشاركة صريحة تُحفظ كما اختيرت
+            var offered = await service.SaveUnitAsync(StatusUnit(
+                associationId, "202",
+                OwnersUnionConstants.UnitAvailable,
+                price: 900000m, participates: true));
+            Assert.Equal(900000m, offered.SalePrice);
+            Assert.True(offered.ParticipatesInCharges);
+
+            // اسم مع متاحة مرفوض في الخدمة نفسها لا الشاشة فقط
+            var named = await Assert.ThrowsAsync<OwnersUnionException>(
+                () => service.SaveUnitAsync(StatusUnit(
+                    associationId, "203",
+                    OwnersUnionConstants.UnitAvailable,
+                    name: "اسم لا يصح")));
+            Assert.Contains("بدون اسم", named.Message);
+            var zero = await Assert.ThrowsAsync<OwnersUnionException>(
+                () => service.SaveUnitAsync(StatusUnit(
+                    associationId, "204",
+                    OwnersUnionConstants.UnitAvailable, price: 0m)));
+            Assert.Contains("سعر العرض", zero.Message);
+            Assert.Contains("أكبر من صفر", zero.Message);
+            // المرفوض لم يُحفظ: وحدتا البذر + المتاحتان فقط
+            Assert.Equal(4, await context.OwnersUnits.CountAsync());
+        }
+
+        [Fact]
+        public async Task SaveUnit_Reserved_ReserverRequired_PriceOptional()
+        {
+            using var context = NewContext();
+            var (service, associationId) = await SeedAsync(context);
+
+            var noReserver =
+                await Assert.ThrowsAsync<OwnersUnionException>(
+                    () => service.SaveUnitAsync(StatusUnit(
+                        associationId, "211",
+                        OwnersUnionConstants.UnitReserved)));
+            Assert.Contains("اسم الحاجز مطلوب", noReserver.Message);
+
+            // حاجز بلا سعر متفق عليه بعد: يصح
+            var reserved = await service.SaveUnitAsync(StatusUnit(
+                associationId, "211",
+                OwnersUnionConstants.UnitReserved, name: "حاجز أول"));
+            Assert.Null(reserved.SalePrice);
+            // وسعر متفق عليه إن وُجد يُحفظ
+            var agreed = await service.SaveUnitAsync(StatusUnit(
+                associationId, "212",
+                OwnersUnionConstants.UnitReserved,
+                name: "حاجز ثانٍ", price: 850000m));
+            Assert.Equal(850000m, agreed.SalePrice);
+
+            var zero = await Assert.ThrowsAsync<OwnersUnionException>(
+                () => service.SaveUnitAsync(StatusUnit(
+                    associationId, "213",
+                    OwnersUnionConstants.UnitReserved,
+                    name: "حاجز ثالث", price: 0m)));
+            Assert.Contains("السعر المتفق عليه", zero.Message);
+        }
+
+        [Fact]
+        public async Task SaveUnit_Sold_BuyerAndPriceRequired()
+        {
+            using var context = NewContext();
+            var (service, associationId) = await SeedAsync(context);
+
+            var noBuyer =
+                await Assert.ThrowsAsync<OwnersUnionException>(
+                    () => service.SaveUnitAsync(StatusUnit(
+                        associationId, "221",
+                        OwnersUnionConstants.UnitSold,
+                        price: 1000000m)));
+            Assert.Contains("اسم المشتري مطلوب", noBuyer.Message);
+
+            var noPrice =
+                await Assert.ThrowsAsync<OwnersUnionException>(
+                    () => service.SaveUnitAsync(StatusUnit(
+                        associationId, "221",
+                        OwnersUnionConstants.UnitSold,
+                        name: "مشتري أول")));
+            Assert.Contains("سعر البيع مطلوب", noPrice.Message);
+
+            var zeroPrice =
+                await Assert.ThrowsAsync<OwnersUnionException>(
+                    () => service.SaveUnitAsync(StatusUnit(
+                        associationId, "221",
+                        OwnersUnionConstants.UnitSold,
+                        name: "مشتري أول", price: 0m)));
+            Assert.Contains("سعر البيع", zeroPrice.Message);
+            Assert.Contains("أكبر من صفر", zeroPrice.Message);
+
+            // مكتملة تصح، وعدم مشاركة صريح يبقى رغم افتراضي
+            // المباعة المشاركة — الاختيار الصريح هو الحاكم
+            var sold = await service.SaveUnitAsync(StatusUnit(
+                associationId, "221", OwnersUnionConstants.UnitSold,
+                name: "مشتري أول", price: 1000000m,
+                participates: false));
+            Assert.Equal("مشتري أول", sold.OwnerName);
+            Assert.Equal(1000000m, sold.SalePrice);
+            Assert.False(sold.ParticipatesInCharges);
+        }
+
+        [Fact]
+        public async Task SaveUnit_Owned_OwnerRequired_NoPrice()
+        {
+            using var context = NewContext();
+            var (service, associationId) = await SeedAsync(context);
+
+            var noOwner =
+                await Assert.ThrowsAsync<OwnersUnionException>(
+                    () => service.SaveUnitAsync(StatusUnit(
+                        associationId, "231",
+                        OwnersUnionConstants.UnitOwned)));
+            Assert.Contains("اسم المالك مطلوب", noOwner.Message);
+
+            var priced =
+                await Assert.ThrowsAsync<OwnersUnionException>(
+                    () => service.SaveUnitAsync(StatusUnit(
+                        associationId, "231",
+                        OwnersUnionConstants.UnitOwned,
+                        name: "مالك قائم", price: 700000m)));
+            Assert.Contains("بدون سعر", priced.Message);
+
+            var owned = await service.SaveUnitAsync(StatusUnit(
+                associationId, "231", OwnersUnionConstants.UnitOwned,
+                name: "مالك قائم"));
+            Assert.Null(owned.SalePrice);
+            Assert.True(owned.ParticipatesInCharges);
+        }
+
+        [Fact]
+        public async Task SaveUnit_StatusChange_NeverFlipsParticipation()
+        {
+            using var context = NewContext();
+            var (service, associationId) = await SeedAsync(context);
+            var unit = await service.SaveUnitAsync(StatusUnit(
+                associationId, "301", OwnersUnionConstants.UnitOwned,
+                name: "مالك مشارك", participates: true));
+
+            // قائمة مشاركة صارت متاحة: مشاركتها القائمة لا
+            // تُقلب لافتراضي المتاحة ما دام الاختيار كما هو
+            var available = await service.SaveUnitAsync(StatusUnit(
+                associationId, "301",
+                OwnersUnionConstants.UnitAvailable,
+                price: 950000m, participates: true, id: unit.Id));
+            Assert.True(available.ParticipatesInCharges);
+            Assert.Null(available.OwnerName);
+
+            // ثم محجوزة ثم مباعة باختيار صريح بعدم المشاركة
+            var reserved = await service.SaveUnitAsync(StatusUnit(
+                associationId, "301",
+                OwnersUnionConstants.UnitReserved,
+                name: "حاجز صريح", participates: false,
+                id: unit.Id));
+            Assert.False(reserved.ParticipatesInCharges);
+            var sold = await service.SaveUnitAsync(StatusUnit(
+                associationId, "301", OwnersUnionConstants.UnitSold,
+                name: "حاجز صريح", price: 940000m,
+                participates: false, id: unit.Id));
+            Assert.False(sold.ParticipatesInCharges);
+
+            // تعديل مرفوض (ملك قائم بسعر) لا يغيّر المخزّن
+            await Assert.ThrowsAsync<OwnersUnionException>(
+                () => service.SaveUnitAsync(StatusUnit(
+                    associationId, "301",
+                    OwnersUnionConstants.UnitOwned,
+                    name: "حاجز صريح", price: 940000m,
+                    participates: true, id: unit.Id)));
+            var stored = (await service.ListUnitsAsync(associationId))
+                .Single(u => u.Id == unit.Id);
+            Assert.Equal(OwnersUnionConstants.UnitSold, stored.Status);
+            Assert.Equal(940000m, stored.SalePrice);
+            Assert.False(stored.ParticipatesInCharges);
+        }
+
         // ---------- هجرة وتدقيق ----------
         [Fact]
         public async Task Migration_CreatesServiceTablesAndUniqueIndex()

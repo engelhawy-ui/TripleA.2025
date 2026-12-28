@@ -6,7 +6,7 @@
         xmlns:views="clr-namespace:SimpleAccountingAppNew.Views"
         mc:Ignorable="d"
         FlowDirection="RightToLeft"
-        Background="#F5F5F5"
+        Background="{DynamicResource UiSurfaceAltBrush}"
         AutomationProperties.AutomationId="W6.BackupRestoreWindow">
 
     <views:ReportsAdminContentBase.Resources>
@@ -17,23 +17,24 @@
 
         <!-- Card Style -->
         <Style x:Key="CardStyle" TargetType="Border">
-            <Setter Property="Background" Value="White"/>
-            <Setter Property="BorderBrush" Value="#E5E7EB"/>
+            <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiBorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius" Value="8"/>
             <Setter Property="Padding" Value="15"/>
             <Setter Property="Effect">
                 <Setter.Value>
-                    <DropShadowEffect Color="#000000" Direction="270" ShadowDepth="2" BlurRadius="8" Opacity="0.1"/>
+                    <!-- لون الظل مركزي: مفاتيح *BrushColor لا يبدّلها الثيم فتبقى داكنة في الوضعين كالظل الطبيعي -->
+                    <DropShadowEffect Color="{DynamicResource ShellNavyDeepBrushColor}" Direction="270" ShadowDepth="2" BlurRadius="8" Opacity="0.1"/>
                 </Setter.Value>
             </Setter>
         </Style>
 
         <!-- Primary Button Style -->
         <Style x:Key="PrimaryButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="#3B82F6"/>
-            <Setter Property="Foreground" Value="White"/>
-            <Setter Property="BorderBrush" Value="#2563EB"/>
+            <Setter Property="Background" Value="{DynamicResource UiPrimaryBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiOnColorBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiPrimaryBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="14,8"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
@@ -53,16 +54,16 @@
             </Setter>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#2563EB"/>
+                    <Setter Property="Background" Value="{DynamicResource UiPrimaryBrush}"/>
                 </Trigger>
             </Style.Triggers>
         </Style>
 
         <!-- Secondary Button Style -->
         <Style x:Key="SecondaryButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="#6C757D"/>
-            <Setter Property="Foreground" Value="White"/>
-            <Setter Property="BorderBrush" Value="#5A6268"/>
+            <Setter Property="Background" Value="{DynamicResource UiNeutralButtonBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiOnColorBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiBorderStrongBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="14,8"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
@@ -82,16 +83,16 @@
             </Setter>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#5A6268"/>
+                    <Setter Property="Background" Value="{DynamicResource UiNeutralButtonBrush}"/>
                 </Trigger>
             </Style.Triggers>
         </Style>
 
         <!-- Info Button Style -->
         <Style x:Key="InfoButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="#17A2B8"/>
-            <Setter Property="Foreground" Value="White"/>
-            <Setter Property="BorderBrush" Value="#138496"/>
+            <Setter Property="Background" Value="{DynamicResource UiTealBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiOnColorBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiTealBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="14,8"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
@@ -111,16 +112,16 @@
             </Setter>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#138496"/>
+                    <Setter Property="Background" Value="{DynamicResource UiTealBrush}"/>
                 </Trigger>
             </Style.Triggers>
         </Style>
 
         <!-- Danger Button Style -->
         <Style x:Key="DangerButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="#E74C3C"/>
-            <Setter Property="Foreground" Value="White"/>
-            <Setter Property="BorderBrush" Value="#C0392B"/>
+            <Setter Property="Background" Value="{DynamicResource UiDangerBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiOnColorBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiDangerBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="14,8"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
@@ -140,7 +141,7 @@
             </Setter>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#C0392B"/>
+                    <Setter Property="Background" Value="{DynamicResource UiDangerBrush}"/>
                 </Trigger>
             </Style.Triggers>
         </Style>
@@ -184,7 +185,7 @@
 
                 <!-- Title in Center -->
                 <TextBlock Grid.Column="1" Text="النسخ الاحتياطي والمزامنة" FontSize="20" FontWeight="Bold"
-                           Foreground="#2C3E50" HorizontalAlignment="Center"/>
+                           Foreground="{DynamicResource UiTextBrush}" HorizontalAlignment="Center"/>
             </Grid>
 
             <!-- Main Content -->
@@ -199,7 +200,7 @@
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <StackPanel>
                             <TextBlock Text="النسخ الاحتياطي" FontSize="16" FontWeight="Bold"
-                                       Foreground="#2C3E50" Margin="0,0,0,15" HorizontalAlignment="Center"/>
+                                       Foreground="{DynamicResource UiTextBrush}" Margin="0,0,0,15" HorizontalAlignment="Center"/>
 
                             <!-- Backup Location Selection -->
                             <TextBlock Text="مكان حفظ النسخ الاحتياطي:" FontWeight="Bold" Margin="0,5,0,5"/>
@@ -223,9 +224,9 @@
                                          Content="قاعدة بيانات فقط (.db) — بلا مرفقات"
                                          Margin="0,3"/>
                             <TextBlock Text="النسخ التلقائي واليومي أدناه قاعدة بيانات فقط دائمًا. النسخة الشاملة المجدولة تُضبط وجهتها المحلية وفترتها أدناه في هذه الصفحة، ولا يدخل الأرشيف الشامل في مزامنة Drive ولا يُرفع سحابيًا."
-                                       Foreground="#566573" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,4"/>
+                                       Foreground="{DynamicResource UiTextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,4"/>
                             <TextBlock x:Name="FullBackupStatusTextBlock"
-                                       Foreground="#566573" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,4"/>
+                                       Foreground="{DynamicResource UiTextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,4"/>
 
                             <!-- Create Backup with Location -->
                             <Button x:Name="CreateBackupButton" Content="إنشاء نسخة احتياطية الآن"
@@ -233,7 +234,7 @@
                                     Height="38" Margin="0,8"/>
 
                             <!-- Auto Backup Settings -->
-                            <Border Background="#F8F9FA" CornerRadius="5" Padding="10" Margin="0,8">
+                            <Border Background="{DynamicResource UiSurfaceBrush}" CornerRadius="5" Padding="10" Margin="0,8">
                                 <StackPanel>
                                     <TextBlock Text="النسخ الاحتياطي التلقائي" FontWeight="Bold" Margin="0,0,0,8"/>
                                     <CheckBox x:Name="AutoBackupCheckBox" Content="تفعيل النسخ التلقائي"
@@ -254,7 +255,7 @@
 
                             <!-- النسخة الشاملة المجدولة: انتقلت من الإعدادات
                                  بقرار توحيد النسخ في هذه الصفحة -->
-                            <Border Background="#F8F9FA" CornerRadius="5" Padding="10" Margin="0,8">
+                            <Border Background="{DynamicResource UiSurfaceBrush}" CornerRadius="5" Padding="10" Margin="0,8">
                                 <StackPanel>
                                     <TextBlock Text="النسخة الشاملة المجدولة" FontWeight="Bold" Margin="0,0,0,8"/>
                                     <TextBlock Text="وجهة النسخة الشاملة المجدولة:" Margin="0,4,0,4"/>
@@ -281,24 +282,24 @@
 
                             <!-- أمان النسخ والمزامنة: انتقل من الإعدادات
                                  بقرار توحيد النسخ في هذه الصفحة -->
-                            <Border Background="#F8F9FA" CornerRadius="5" Padding="10" Margin="0,8">
+                            <Border Background="{DynamicResource UiSurfaceBrush}" CornerRadius="5" Padding="10" Margin="0,8">
                                 <StackPanel>
                                     <TextBlock Text="أمان النسخ والمزامنة" FontWeight="Bold" Margin="0,0,0,8"/>
                                     <CheckBox x:Name="BackupEncryptionCheckBox"
                                               Content="تشفير النسخ الاحتياطية وملف Google Drive بكلمة سر (AES-256-GCM)"
                                               Margin="0,4"/>
-                                    <TextBlock TextWrapping="Wrap" Foreground="#B03A2E" FontWeight="Bold" Margin="0,4,0,8"
+                                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource UiDangerTextBrush}" FontWeight="Bold" Margin="0,4,0,8"
                                                Text="⚠️ تحذير صريح: نسيان كلمة السر يعني فقدان النسخ المشفرة ونسخة Google Drive المشفرة نهائيًا — لا توجد طريقة استرداد عندنا ولا عند أي أحد. احفظها في مكان آمن خارج هذا الجهاز، وفعّل التشفير بنفس كلمة السر على كل جهاز يزامن نفس الحساب. القاعدة الحية على الجهاز لا تُشفَّر."/>
                                     <TextBlock Text="كلمة سر التشفير:" Margin="0,4,0,4"/>
                                     <PasswordBox x:Name="BackupEncryptionPasswordBox" Height="30" Margin="0,4" VerticalContentAlignment="Center"
                                                  ToolTip="اتركها فارغة للإبقاء على كلمة السر المحفوظة الحالية"/>
                                     <TextBlock Text="تأكيد كلمة السر:" Margin="0,4,0,4"/>
                                     <PasswordBox x:Name="BackupEncryptionConfirmBox" Height="30" Margin="0,4" VerticalContentAlignment="Center"/>
-                                    <TextBlock x:Name="BackupEncryptionStatusTextBlock" Margin="0,4" TextWrapping="Wrap" Foreground="#566573"/>
+                                    <TextBlock x:Name="BackupEncryptionStatusTextBlock" Margin="0,4" TextWrapping="Wrap" Foreground="{DynamicResource UiTextSecondaryBrush}"/>
                                     <Button x:Name="DeleteBackupPasswordButton" Content="حذف كلمة السر المحفوظة"
                                             AutomationProperties.AutomationId="BackupRestoreWindow.DeleteBackupPasswordButton" Click="DeleteBackupPasswordButton_Click"
                                             Height="34" Margin="0,4" Style="{StaticResource SecondaryButtonStyle}"/>
-                                    <TextBlock TextWrapping="Wrap" Foreground="#566573" Margin="0,4"
+                                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource UiTextSecondaryBrush}" Margin="0,4"
                                                Text="تغيير كلمة السر يسري على النسخ الجديدة ورفع Drive التالي فقط؛ النسخ القديمة تبقى بكلمة سرها القديمة. تعطيل التشفير يجعل النسخ الجديدة ونسخة Drive صريحة من المزامنة التالية، والمشفر القديم يبقى يحتاج كلمة سره."/>
                                 </StackPanel>
                             </Border>
@@ -311,11 +312,11 @@
                                  الإعدادات بقرار توحيد النسخ والمزامنة هنا -->
 <Border x:Name="CloudSyncCard" Style="{StaticResource CardStyle}" Margin="0,0,0,20">
                     <StackPanel>
-                        <TextBlock Text="المزامنة السحابية (Google Drive)" FontWeight="Bold" FontSize="18" Margin="0,0,0,15" Foreground="{StaticResource DarkTextColor}"/>
+                        <TextBlock Text="المزامنة السحابية (Google Drive)" FontWeight="Bold" FontSize="18" Margin="0,0,0,15" Foreground="{DynamicResource DarkTextColor}"/>
                         <TextBlock x:Name="CloudSyncStatusText"
                                   Text="غير متصل بحساب جوجل"
                                   FontSize="13"
-                                  Foreground="#566573"
+                                  Foreground="{DynamicResource UiTextSecondaryBrush}"
                                   Margin="0,0,0,15"
                                   TextWrapping="Wrap"/>
                         <!-- WrapPanel لا StackPanel: أزرار البطاقة قد تزيد (إعادة
@@ -389,13 +390,13 @@
                                     Height="38" Margin="0,8"
                                     ToolTip="يجرّب استعادة النسخة المختارة في بيئة معزولة: سلامة القاعدة ومفاتيحها ومخططها وعدّاداتها وبصمات مرفقاتها، ويسجل النتيجة وتاريخها"/>
                             <TextBlock x:Name="RestoreTrialStatusTextBlock"
-                                       Foreground="#566573" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,4"/>
+                                       Foreground="{DynamicResource UiTextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,4"/>
                             <!-- حدود التجربة مصرحة (شرط سند للنشر):
                                  لا مرفق يُفتح بقارئه، ونفس الجهاز -->
-                            <TextBlock Foreground="#7D6608" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,4"
+                            <TextBlock Foreground="{DynamicResource UiWarningTextBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,4"
                                        Text="حدود التجربة: تتحقق من سلامة القاعدة ومفاتيحها ومخططها وعدّاداتها وبصمات المرفقات، لكنها لا تفتح أي مرفق ببرنامجه القارئ، وتجري على نفس الجهاز في مجلد معزول لا في بيئة منفصلة. نجاحها يعني نسخة سليمة البنية قابلة للاستعادة، لا أن كل مرفق يفتح أو أن الاستعادة على جهاز جديد مجرَّبة."/>
                             <TextBlock x:Name="ProtectionStatusTextBlock"
-                                       Foreground="#566573" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,4"/>
+                                       Foreground="{DynamicResource UiTextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,4"/>
 
                             <Button x:Name="OpenBackupFolderButton" Content="فتح مجلد النسخ الاحتياطي"
                                     AutomationProperties.AutomationId="BackupRestoreWindow.OpenBackupFolderButton" Click="OpenBackupFolderButton_Click" Style="{StaticResource InfoButtonStyle}"
@@ -417,7 +418,7 @@
                                      SelectionChanged="BackupFilesListBox_SelectionChanged"/>
 
                             <TextBlock x:Name="BackupInfoTextBlock" Text="اختر نسخة احتياطية لعرض التفاصيل"
-                                       Foreground="#566573" Margin="0,8" TextWrapping="Wrap"/>
+                                       Foreground="{DynamicResource UiTextSecondaryBrush}" Margin="0,8" TextWrapping="Wrap"/>
                         </StackPanel>
                     </ScrollViewer>
                 </Border>
@@ -427,7 +428,7 @@
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <StackPanel>
                             <TextBlock Text="المزامنة السحابية" FontSize="16" FontWeight="Bold"
-                                       Foreground="#2C3E50" Margin="0,0,0,15" HorizontalAlignment="Center"/>
+                                       Foreground="{DynamicResource UiTextBrush}" Margin="0,0,0,15" HorizontalAlignment="Center"/>
 
                             <Button x:Name="SyncToCloudButton" Content="مزامنة مع السحابة"
                                     AutomationProperties.AutomationId="BackupRestoreWindow.SyncToCloudButton" Click="SyncToCloudButton_Click" Style="{StaticResource PrimaryButtonStyle}"
@@ -466,16 +467,16 @@
                                     Height="38" Margin="0,8"/>
 
                             <TextBlock x:Name="CloudSyncInfoTextBlock" Text="اختر مزود الخدمة السحابية"
-                                       Foreground="#566573" Margin="0,15" TextWrapping="Wrap"/>
+                                       Foreground="{DynamicResource UiTextSecondaryBrush}" Margin="0,15" TextWrapping="Wrap"/>
                         </StackPanel>
                     </ScrollViewer>
                 </Border>
             </Grid>
 
             <!-- Status Bar -->
-            <Border Grid.Row="3" Background="#34495E" Padding="8" Margin="0,12,0,0" CornerRadius="5">
+            <Border Grid.Row="3" Background="{DynamicResource UiHeaderBrush}" Padding="8" Margin="0,12,0,0" CornerRadius="5">
                 <StackPanel Orientation="Horizontal">
-                    <TextBlock x:Name="StatusTextBlock" Text="جاهز" Foreground="White"
+                    <TextBlock x:Name="StatusTextBlock" Text="جاهز" Foreground="{DynamicResource UiOnColorBrush}"
                                VerticalAlignment="Center" Margin="5,0"/>
                     <ProgressBar x:Name="ProgressBar" Height="8" Width="180"
                                  Visibility="Collapsed" Margin="10,0"/>

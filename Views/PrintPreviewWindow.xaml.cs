@@ -1,10 +1,6 @@
-using System;
-using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
-using System.Linq;
 using System.Printing;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -14,6 +10,7 @@ using System.Windows.Xps;
 using Microsoft.Win32;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.Export;
+using SimpleAccountingAppNew.Views.Ui;
 
 namespace SimpleAccountingAppNew.Views
 {
@@ -716,7 +713,7 @@ namespace SimpleAccountingAppNew.Views
         private void ShowError(string message)
         {
             StatusText.Text = message;
-            MessageBox.Show(this, message, Title,
+            AppDialogs.Show(this, message, Title,
                 MessageBoxButton.OK, MessageBoxImage.Warning);
         }
 

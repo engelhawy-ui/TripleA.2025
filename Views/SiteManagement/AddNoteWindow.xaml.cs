@@ -1,10 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models.SiteManagement;
-using System;
-using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Views.Ui;
 
 namespace SimpleAccountingAppNew.Views.SiteManagement
 {
@@ -22,7 +21,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         public AddNoteWindow(int projectId, int? noteId)
         {
             InitializeComponent();
-            _context = new AppDbContext();
+            _context = AppDbContextFactory.Default.CreateDbContext();
             _projectId = projectId;
             _noteId = noteId;
             if (noteId.HasValue)
@@ -53,7 +52,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                     {
                         // بند التسليم له نافذته وانتقالاته الموثقة؛
                         // تحريره من هنا كان سيغيّر حالته/ظهوره بلا حدث
-                        MessageBox.Show(this,
+                        AppDialogs.Show(this,
                             "هذه ملاحظة تسليم (Snag) تُحرَّر من قسم «ملاحظات التسليم» في تفاصيل المشروع، لا من نافذة الملاحظة العامة.",
                             "ملاحظة تسليم", MessageBoxButton.OK,
                             MessageBoxImage.Information);
@@ -100,7 +99,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 // التحقق من العنوان
                 if (string.IsNullOrWhiteSpace(TitleTextBox.Text))
                 {
-                    MessageBox.Show("العنوان مطلوب", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    AppDialogs.Show("العنوان مطلوب", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
 
@@ -118,13 +117,13 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                         .FirstOrDefaultAsync(n => n.Id == _noteId.Value);
                     if (existing != null && existing.IsSnag)
                     {
-                        MessageBox.Show("ملاحظة التسليم تُحرَّر من قسمها المخصص.", "خطأ",
+                        AppDialogs.Show("ملاحظة التسليم تُحرَّر من قسمها المخصص.", "خطأ",
                             MessageBoxButton.OK, MessageBoxImage.Warning);
                         return;
                     }
                     if (existing == null)
                     {
-                        MessageBox.Show("الملاحظة لم تعد موجودة", "خطأ",
+                        AppDialogs.Show("الملاحظة لم تعد موجودة", "خطأ",
                             MessageBoxButton.OK, MessageBoxImage.Error);
                         return;
                     }
@@ -141,7 +140,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                     if (status != "مغلقة")
                         existing.ClosedAt = null;
                     await _context.SaveChangesAsync();
-                    MessageBox.Show("تم حفظ الملاحظة بنجاح", "نجاح",
+                    AppDialogs.Show("تم حفظ الملاحظة بنجاح", "نجاح",
                         MessageBoxButton.OK, MessageBoxImage.Information);
                 }
                 else
@@ -162,7 +161,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                     };
                     _context.SiteNotes.Add(note);
                     await _context.SaveChangesAsync();
-                    MessageBox.Show("تم إضافة الملاحظة بنجاح", "نجاح",
+                    AppDialogs.Show("تم إضافة الملاحظة بنجاح", "نجاح",
                         MessageBoxButton.OK, MessageBoxImage.Information);
                 }
                 DialogResult = true;

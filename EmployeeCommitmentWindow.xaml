@@ -8,14 +8,15 @@
         Title="إدارة عهد الموظفين"
         Height="500" Width="800"
         WindowStartupLocation="CenterScreen"
-        FlowDirection="RightToLeft">
+        FlowDirection="RightToLeft"
+        Background="{DynamicResource UiContentBackgroundBrush}">
 
     <Window.Resources>
         <!-- نمط أساسي لجميع الأزرار داخل هذه النافذة -->
         <Style TargetType="Button">
-            <Setter Property="Background" Value="#3498DB"/>
-            <Setter Property="Foreground" Value="White"/>
-            <Setter Property="BorderBrush" Value="#2980B9"/>
+            <Setter Property="Background" Value="{DynamicResource UiPrimaryBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiOnColorBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiPrimaryBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="10,5"/>
             <Setter Property="Margin" Value="0,5"/>
@@ -36,16 +37,16 @@
             </Setter>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#2980B9"/>
+                    <Setter Property="Background" Value="{DynamicResource UiPrimaryBrush}"/>
                 </Trigger>
                 <Trigger Property="IsPressed" Value="True">
-                    <Setter Property="Background" Value="#1F618D"/>
+                    <Setter Property="Background" Value="{DynamicResource UiPrimaryBrush}"/>
                 </Trigger>
             </Style.Triggers>
         </Style>
     </Window.Resources>
 
-    <Grid Background="#F0F0F0">
+    <Grid Background="{DynamicResource UiSurfaceAltBrush}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
@@ -58,15 +59,15 @@
                        FontSize="24" FontWeight="Bold"
                        HorizontalAlignment="Center"/>
             <TextBlock Text="تعريف العهدة: مال المكتب لدى فرد (أي حساب يحمل «عهدة») — رصيدها (إلى − من) من حركات الخزينة، وهي داخلة في رصيد الخزينة الرسمي (كاش + بنك + محفظة + عهد) لا فوقه. صرف العهدة للخارج يخصم من الخزينة، وإرجاعها/تصفيتها تحويل داخلي."
-                       FontSize="13" Foreground="#34495E" TextWrapping="Wrap"
+                       FontSize="13" Foreground="{DynamicResource UiTextBrush}" TextWrapping="Wrap"
                        HorizontalAlignment="Center" Margin="0,8,0,0"/>
             <TextBlock Text="{Binding TotalCustody, StringFormat='إجمالي العهد لدى الأفراد: {0:N2} ج.م'}"
-                       FontSize="16" FontWeight="Bold" Foreground="#2C3E50"
+                       FontSize="16" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}"
                        HorizontalAlignment="Center" Margin="0,8,0,0"/>
         </StackPanel>
 
         <!-- Content -->
-        <Border Grid.Row="1" Background="White" Margin="20,0,20,20" CornerRadius="10" BorderBrush="#E0E0E0" BorderThickness="1">
+        <Border Grid.Row="1" Background="{DynamicResource UiSurfaceBrush}" Margin="20,0,20,20" CornerRadius="10" BorderBrush="{DynamicResource UiBorderStrongBrush}" BorderThickness="1">
             <DataGrid Margin="20"
                       ItemsSource="{Binding EmployeeCommitmentList}"
                       AutoGenerateColumns="False"

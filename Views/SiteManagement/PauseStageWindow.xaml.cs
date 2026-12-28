@@ -1,4 +1,5 @@
 using System.Windows;
+using SimpleAccountingAppNew.Views.Ui;
 
 namespace SimpleAccountingAppNew.Views.SiteManagement
 {
@@ -19,7 +20,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         {
             if (string.IsNullOrWhiteSpace(ReasonTextBox.Text))
             {
-                MessageBox.Show("سبب التوقف مطلوب", "تنبيه",
+                AppDialogs.Show("سبب التوقف مطلوب", "تنبيه",
                     MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }

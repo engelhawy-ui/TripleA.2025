@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 
 namespace SimpleAccountingAppNew.Models
@@ -38,6 +38,18 @@ namespace SimpleAccountingAppNew.Models
         public int? EmployeeId { get; set; } // يمكن أن يكون قابلاً للقيم الفارغة إذا لم يكن كل مستخدم موظفًا
         [ForeignKey("EmployeeId")]
         public virtual Employee? Employee { get; set; } // خاصية التنقل لربطها بجدول الموظفين
+
+        /// <summary>
+        /// خطة 4 مهمة 60: اتحاد الملاك المرتبط بعضو المجلس
+        /// (دور BoardMember وحده). إلزامي لهذا الدور وممنوع
+        /// لغيره — تفرضه شاشة إدارة المستخدمين وحراس
+        /// الخدمة (OwnersBoardAccess)؛ عضو مجلس بلا ربط
+        /// لا يرى أي اتحاد (فشل مغلق).
+        /// </summary>
+        public int? OwnersAssociationId { get; set; }
+        [ForeignKey("OwnersAssociationId")]
+        public virtual SimpleAccountingAppNew.Models.OwnersUnion
+            .OwnersAssociation? OwnersAssociation { get; set; }
 
         [NotMapped]
         public string Password { get; set; } = string.Empty;

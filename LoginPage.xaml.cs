@@ -1,22 +1,20 @@
-using System;
-using System.Linq;
-using System.Media;
-using System.Security.Cryptography;
-using System.Text;
+﻿using System.Media;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Views.Ui;
 
 namespace SimpleAccountingAppNew
 {
     public partial class LoginPage : Window
     {
-        // بادئة القيم المشفرة بـ DPAPI في الريجستري (لتمييزها عن القيم القديمة المحفوظة بنص صريح)
-        private const string DpapiPrefix = "DPAPI:";
-
+        // «تذكّرني» يحفظ اسم المستخدم وحده: لا تُحفظ كلمة المرور
+        // في الريجستري ولا تُعبَّأ تلقائيًا أبدًا (حتى مشفرة بـ
+        // DPAPI كانت تُفك بنفس حساب ويندوز فتفتح الباب لمن يصل
+        // للجهاز). أي قيمة Password قديمة تُمسح عند أول فتح.
         private bool _isPasswordVisible = false;
 
         // قفل خمول الجلسة (بند 22): نفس شاشة الدخول، لكن بلا تعبئة
@@ -37,7 +35,7 @@ namespace SimpleAccountingAppNew
             _lockedUsername = lockedUsername;
             InitializeComponent();
             LoadCompanyInfo();
-            LoadLoginCredentials();
+            LoadRememberedUsername();
             if (_idleLock)
             {
                 if (!string.IsNullOrEmpty(_lockedUsername))
@@ -93,7 +91,7 @@ namespace SimpleAccountingAppNew
                     var titleTextBlock = this.FindName("SystemTitleTextBlock") as TextBlock;
                     if (titleTextBlock != null)
                     {
-                        titleTextBlock.Text = $"نظام {SettingsManager.CurrentSettings.CompanyName} المحاسبي";
+                        titleTextBlock.Text = "TRIPLE.A";
                     }
                 }
 
@@ -177,7 +175,7 @@ namespace SimpleAccountingAppNew
 
             if (string.IsNullOrEmpty(username) || string.IsNullOrEmpty(password))
             {
-                MessageBox.Show("الرجاء إدخال اسم المستخدم وكلمة المرور.", "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppDialogs.Show("الرجاء إدخال اسم المستخدم وكلمة المرور.", "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
@@ -198,7 +196,7 @@ namespace SimpleAccountingAppNew
 
             try
             {
-                using (var dbContext = new AppDbContext())
+                using (var dbContext = AppDbContextFactory.Default.CreateDbContext())
                 {
                     // مقارنة بمفتاح موحد بلا حساسية لحالة الحروف
                     // كقاعدة منع التكرار نفسها؛ جدول المستخدمين
@@ -261,7 +259,7 @@ namespace SimpleAccountingAppNew
                                         }
                                         if (changeWindow.NewPassword == password)
                                         {
-                                            MessageBox.Show("كلمة المرور الجديدة يجب أن تختلف عن الحالية.",
+                                            AppDialogs.Show("كلمة المرور الجديدة يجب أن تختلف عن الحالية.",
                                                 "تغيير كلمة المرور", MessageBoxButton.OK, MessageBoxImage.Warning);
                                             continue;
                                         }
@@ -316,15 +314,15 @@ namespace SimpleAccountingAppNew
                                     username: user.Username,
                                     userRole: user.Role.ToString());
 
-                                // Save login credentials if "Remember Me" is checked
+                                // «تذكّرني»: اسم المستخدم فقط، بلا كلمة مرور
                                 if (RememberMeCheckBox.IsChecked == true)
                                 {
-                                    SaveLoginCredentials(username, password);
+                                    SaveRememberedUsername(username);
                                 }
                                 else
                                 {
                                     // إلغاء «تذكرني» يجب أن يمحو المحفوظ سابقاً لا أن يتركه يُملأ تلقائياً
-                                    ClearSavedLoginCredentials();
+                                    ClearRememberedUsername();
                                 }
 
                                 if (_idleLock)
@@ -339,7 +337,7 @@ namespace SimpleAccountingAppNew
 
                                 // Show success message briefly
                                 if (!SimpleAccountingAppNew.Services.AppProfile.IsTrial)
-                                    MessageBox.Show($"مرحباً بك، {user.Username}!", "تسجيل دخول ناجح", MessageBoxButton.OK, MessageBoxImage.Information);
+                                    AppDialogs.Show($"مرحباً بك، {user.Username}!", "تسجيل دخول ناجح", MessageBoxButton.OK, MessageBoxImage.Information);
 
                                 // لا تنبيه منبثق هنا: عُرض مرة واحدة عند
                                 // أول اكتشاف في بدء التشغيل، وبعدها يظهر
@@ -351,7 +349,7 @@ namespace SimpleAccountingAppNew
                                     && !SimpleAccountingAppNew.Services.AppProfile.IsTrial)
                                 {
                                     SystemSounds.Exclamation.Play();
-                                    MessageBox.Show($"لديك {unreadCount} إشعار غير مقروء. اضغط على زر الإشعارات 🔔 لعرضها.", "إشعارات جديدة", MessageBoxButton.OK, MessageBoxImage.Information);
+                                    AppDialogs.Show($"لديك {unreadCount} إشعار غير مقروء. اضغط على زر الإشعارات 🔔 لعرضها.", "إشعارات جديدة", MessageBoxButton.OK, MessageBoxImage.Information);
                                 }
 
                                 // W1 Shell: بعد الدخول يفتح هيكل الـShell
@@ -386,7 +384,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"حدث خطأ أثناء تسجيل الدخول:\n\n{ex.Message}\n\nيرجى المحاولة مرة أخرى.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                AppDialogs.Show($"حدث خطأ أثناء تسجيل الدخول:\n\n{ex.Message}\n\nيرجى المحاولة مرة أخرى.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 
@@ -396,8 +394,8 @@ namespace SimpleAccountingAppNew
             ErrorMessageTextBlock.Visibility = Visibility.Visible;
 
             // Add red border to username and password fields
-            UsernameBorder.BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(239, 68, 68));
-            PasswordBorder.BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(239, 68, 68));
+            UsernameBorder.BorderBrush = SimpleAccountingAppNew.Services.ThemeService.Brush("UiDangerBrush");
+            PasswordBorder.BorderBrush = SimpleAccountingAppNew.Services.ThemeService.Brush("UiDangerBrush");
         }
 
         protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
@@ -452,24 +450,24 @@ namespace SimpleAccountingAppNew
             base.OnKeyDown(e);
         }
 
-        private void SaveLoginCredentials(string username, string password)
+        private static void SaveRememberedUsername(string username)
         {
             try
             {
-                // Save to Registry
-                Microsoft.Win32.RegistryKey key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(AppProfile.LoginRegistryPath);
+                using var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(AppProfile.LoginRegistryPath);
                 key.SetValue("Username", username);
-                key.SetValue("Password", ProtectPassword(password));
                 key.SetValue("RememberMe", true);
-                key.Close();
+                // ترحيل: أي كلمة مرور محفوظة من إصدار سابق تُمسح
+                // هنا أيضًا حتى لا تبقى في الريجستري بعد الدخول.
+                key.DeleteValue("Password", throwOnMissingValue: false);
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"Error saving login credentials: {ex.Message}");
+                System.Diagnostics.Debug.WriteLine($"Error saving remembered username: {ex.Message}");
             }
         }
 
-        private static void ClearSavedLoginCredentials()
+        private static void ClearRememberedUsername()
         {
             try
             {
@@ -483,74 +481,44 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"Error clearing login credentials: {ex.Message}");
+                System.Diagnostics.Debug.WriteLine($"Error clearing remembered username: {ex.Message}");
             }
         }
 
-        private void LoadLoginCredentials()
+        private void LoadRememberedUsername()
         {
             try
             {
-                // Load from Registry
-                Microsoft.Win32.RegistryKey key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(AppProfile.LoginRegistryPath);
-                if (key != null)
+                // قابل للكتابة لأن أول فتح بعد التحديث يمسح أي
+                // كلمة مرور قديمة محفوظة (نص صريح أو DPAPI) نهائيًا،
+                // ولا تُقرأ ولا تُعبَّأ في أي حال.
+                using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(AppProfile.LoginRegistryPath, writable: true);
+                if (key == null)
+                    return;
+
+                key.DeleteValue("Password", throwOnMissingValue: false);
+
+                string username = key.GetValue("Username") as string;
+                bool rememberMe = Convert.ToBoolean(key.GetValue("RememberMe", false));
+
+                if (!string.IsNullOrEmpty(username) && rememberMe)
                 {
-                    string username = key.GetValue("Username") as string;
-                    string storedPassword = key.GetValue("Password") as string;
-                    bool rememberMe = Convert.ToBoolean(key.GetValue("RememberMe", false));
-
-                    if (!string.IsNullOrEmpty(username) && rememberMe)
-                    {
-                        UsernameTextBox.Text = username;
-
-                        if (!string.IsNullOrEmpty(storedPassword))
-                        {
-                            if (storedPassword.StartsWith(DpapiPrefix, StringComparison.Ordinal))
-                            {
-                                // قيمة مشفرة بـ DPAPI
-                                try
-                                {
-                                    PasswordBox.Password = UnprotectPassword(storedPassword);
-                                }
-                                catch
-                                {
-                                    PasswordBox.Password = string.Empty;
-                                }
-                            }
-                            else
-                            {
-                                // قيمة قديمة محفوظة بنص صريح: تُستخدم مرة واحدة ثم تُعاد كتابتها مشفرة
-                                PasswordBox.Password = storedPassword;
-                                SaveLoginCredentials(username, storedPassword);
-                            }
-                        }
-
-                        RememberMeCheckBox.IsChecked = true;
-                    }
-
-                    key.Close();
+                    UsernameTextBox.Text = username;
+                    RememberMeCheckBox.IsChecked = true;
+                    // الاسم جاهز؛ التركيز على كلمة المرور الفارغة
+                    PasswordBox.Focus();
+                }
+                else if (!rememberMe)
+                {
+                    // بقايا بلا «تذكرني» لا تبقى لتُعبَّأ لاحقًا
+                    key.DeleteValue("Username", throwOnMissingValue: false);
+                    key.DeleteValue("RememberMe", throwOnMissingValue: false);
                 }
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"Error loading login credentials: {ex.Message}");
+                System.Diagnostics.Debug.WriteLine($"Error loading remembered username: {ex.Message}");
             }
-        }
-
-        // تشفير كلمة المرور بـ DPAPI قبل حفظها في الريجستري (نفس أسلوب تشفير مفتاح Gemini في GeminiAIService)
-        private static string ProtectPassword(string password)
-        {
-            var bytes = Encoding.UTF8.GetBytes(password);
-            var encrypted = ProtectedData.Protect(bytes, null, DataProtectionScope.CurrentUser);
-            return DpapiPrefix + Convert.ToBase64String(encrypted);
-        }
-
-        // فك تشفير كلمة المرور المحفوظة (يجب أن تبدأ القيمة بـ DpapiPrefix)
-        private static string UnprotectPassword(string storedValue)
-        {
-            var encrypted = Convert.FromBase64String(storedValue.Substring(DpapiPrefix.Length));
-            var decrypted = ProtectedData.Unprotect(encrypted, null, DataProtectionScope.CurrentUser);
-            return Encoding.UTF8.GetString(decrypted);
         }
 
     }

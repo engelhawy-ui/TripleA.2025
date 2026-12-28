@@ -1,14 +1,12 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Globalization;
+﻿using System.Globalization;
 using System.IO;
-using System.Linq;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using Microsoft.Data.Sqlite;
 using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Views.Ui;
 
 namespace SimpleAccountingAppNew.Views
 {
@@ -99,7 +97,7 @@ namespace SimpleAccountingAppNew.Views
                 {
                     Text = "كل البيانات محسومة — لا شيء يحتاج قرارك.",
                     FontSize = 14,
-                    Foreground = new SolidColorBrush(Color.FromRgb(0x27, 0xAE, 0x60)),
+                    Foreground = SimpleAccountingAppNew.Services.ThemeService.Brush("UiSuccessTextBrush"),
                     Margin = new Thickness(4, 10, 4, 10)
                 });
                 return;
@@ -166,7 +164,7 @@ namespace SimpleAccountingAppNew.Views
                 Text = header,
                 FontWeight = FontWeights.Bold,
                 FontSize = 13.5,
-                Foreground = new SolidColorBrush(Color.FromRgb(0x2C, 0x3E, 0x50)),
+                Foreground = SimpleAccountingAppNew.Services.ThemeService.Brush("UiTextBrush"),
                 TextWrapping = TextWrapping.Wrap
             });
 
@@ -194,7 +192,7 @@ namespace SimpleAccountingAppNew.Views
 
             return new Border
             {
-                Background = Brushes.White,
+                Background = SimpleAccountingAppNew.Services.ThemeService.Brush("UiSurfaceBrush"),
                 CornerRadius = new CornerRadius(8),
                 Padding = new Thickness(14),
                 Margin = new Thickness(0, 0, 0, 10),
@@ -347,7 +345,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                MessageBox.Show("تعذّر تطبيق الاختيار حالياً. حاول مرة أخرى، ولو استمرت المشكلة أعد تشغيل البرنامج.", "بيانات محتاجة اختيارك",
+                AppDialogs.Show("تعذّر تطبيق الاختيار حالياً. حاول مرة أخرى، ولو استمرت المشكلة أعد تشغيل البرنامج.", "بيانات محتاجة اختيارك",
                     MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }

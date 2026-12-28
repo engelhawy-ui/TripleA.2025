@@ -1,7 +1,4 @@
-using System;
-using System.Collections.Generic;
 using System.Globalization;
-using System.Linq;
 using System.Text;
 using SimpleAccountingAppNew.Models.OwnersUnion;
 
@@ -86,6 +83,20 @@ namespace SimpleAccountingAppNew.Services.OwnersUnion
         decimal FundBalance);
 
     /// <summary>
+    /// قاعدة حالة وحدة واحدة كما اعتمدها المكتب: عنوان خانة
+    /// الاسم وعنوان خانة السعر في الشاشة، وهل الاسم/السعر
+    /// مطلوب أو اختياري أو ممنوع، وافتراضي المشاركة في
+    /// المطالبات لوحدة جديدة. مصدر واحد تقرأه الشاشة للعناوين
+    /// والافتراضي وتطبّقه الخدمة تحققًا قبل أي حفظ — فلا
+    /// تنحرف الشاشة عن الخدمة ولا يُحفظ تناقض من أي طريق آخر.
+    /// </summary>
+    public sealed record OwnersUnitStatusRule(
+        string Status, string NameLabel, string PriceLabel,
+        bool NameRequired, bool NameAllowed,
+        bool PriceRequired, bool PriceAllowed,
+        bool DefaultParticipatesInCharges);
+
+    /// <summary>
     /// منطق اتحاد الملاك النقي: توزيع مطالبة بأساس مساحة×معامل أو
     /// ثابت لكل وحدة، وبناء بيان فترة. بلا قاعدة بيانات ولا واجهة —
     /// قابل للاختبار وحده، والخدمة تطبّقه وتحفظ لقطاته.
@@ -99,6 +110,101 @@ namespace SimpleAccountingAppNew.Services.OwnersUnion
     {
         public static decimal RoundMoney(decimal value) =>
             Math.Round(value, 2, MidpointRounding.AwayFromZero);
+
+        // ---------- اتساق حالة الوحدة (المعتمد) ----------
+        /// <summary>
+        /// قاعدة الحالة: متاحة للبيع بلا اسم وسعر عرض اختياري،
+        /// محجوزة بحاجز مطلوب وسعر متفق عليه اختياري، مباعة
+        /// بمشترٍ وسعر بيع مطلوبين، ملك قائم بمالك مطلوب وبلا
+        /// سعر. افتراضي المشاركة في المطالبات: المتاحة لا
+        /// تشارك، وغيرها يشارك — افتراضي لوحدة جديدة فقط،
+        /// والمشاركة نفسها اختيار صريح لا تقلبه الحالة.
+        /// </summary>
+        public static OwnersUnitStatusRule RuleForUnitStatus(
+            string status) => status switch
+            {
+                OwnersUnionConstants.UnitAvailable => new(
+                    status, "الاسم (بدون اسم — متاحة للبيع)",
+                    "سعر العرض (اختياري)",
+                    NameRequired: false, NameAllowed: false,
+                    PriceRequired: false, PriceAllowed: true,
+                    DefaultParticipatesInCharges: false),
+                OwnersUnionConstants.UnitReserved => new(
+                    status, "اسم الحاجز *",
+                    "السعر المتفق عليه (اختياري)",
+                    NameRequired: true, NameAllowed: true,
+                    PriceRequired: false, PriceAllowed: true,
+                    DefaultParticipatesInCharges: true),
+                OwnersUnionConstants.UnitSold => new(
+                    status, "اسم المشتري *", "سعر البيع *",
+                    NameRequired: true, NameAllowed: true,
+                    PriceRequired: true, PriceAllowed: true,
+                    DefaultParticipatesInCharges: true),
+                OwnersUnionConstants.UnitOwned => new(
+                    status, "اسم المالك *",
+                    "السعر (بدون سعر — ملك قائم)",
+                    NameRequired: true, NameAllowed: true,
+                    PriceRequired: false, PriceAllowed: false,
+                    DefaultParticipatesInCharges: true),
+                _ => throw new OwnersUnionException(
+                    $"حالة وحدة غير معروفة: {status}.")
+            };
+
+        /// <summary>
+        /// تحقق اتساق حالة الوحدة برسائل عربية واضحة، ويطبّقه
+        /// حفظ الخدمة قبل الكتابة فلا يكفي تحقق الشاشة. الاسم
+        /// يُقصّ ويُصفَّر إن كان فراغًا. المشاركة في المطالبات
+        /// لا تُمس هنا أبدًا: اختيار صريح من المستخدم، وتغيير
+        /// الحالة وحده لا يقلب مشاركة وحدة قائمة.
+        /// </summary>
+        public static void ValidateUnitStatus(OwnersUnit unit)
+        {
+            var rule = RuleForUnitStatus(unit.Status);
+            unit.OwnerName = string.IsNullOrWhiteSpace(unit.OwnerName)
+                ? null : unit.OwnerName.Trim();
+
+            if (!rule.NameAllowed && unit.OwnerName != null)
+                throw new OwnersUnionException(
+                    "الوحدة المتاحة للبيع تُحفظ بدون اسم — احذف الاسم، " +
+                    "أو غيّر الحالة إلى «محجوزة» أو «مباعة» أو " +
+                    "«ملك قائم» إن كان للوحدة صاحب فعلًا.");
+            if (rule.NameRequired && unit.OwnerName == null)
+                throw new OwnersUnionException(unit.Status switch
+                {
+                    OwnersUnionConstants.UnitReserved =>
+                        "اسم الحاجز مطلوب للوحدة المحجوزة — " +
+                        "اكتب اسم من حجز الوحدة.",
+                    OwnersUnionConstants.UnitSold =>
+                        "اسم المشتري مطلوب للوحدة المباعة — " +
+                        "اكتب اسم من اشترى الوحدة.",
+                    _ =>
+                        "اسم المالك مطلوب للوحدة «ملك قائم» — " +
+                        "اكتب اسم مالك الوحدة."
+                });
+
+            if (!rule.PriceAllowed && unit.SalePrice != null)
+                throw new OwnersUnionException(
+                    "الوحدة «ملك قائم» تُحفظ بدون سعر — احذف السعر، " +
+                    "أو غيّر الحالة إن كانت الوحدة معروضة أو محجوزة " +
+                    "أو مباعة فعلًا.");
+            if (rule.PriceRequired && unit.SalePrice == null)
+                throw new OwnersUnionException(
+                    "سعر البيع مطلوب للوحدة المباعة — " +
+                    "اكتب السعر الذي بيعت به الوحدة.");
+            if (unit.SalePrice is <= 0)
+                throw new OwnersUnionException(unit.Status switch
+                {
+                    OwnersUnionConstants.UnitAvailable =>
+                        "سعر العرض إن كُتب يجب أن يكون أكبر من صفر — " +
+                        "صحّح السعر أو اتركه فارغًا.",
+                    OwnersUnionConstants.UnitReserved =>
+                        "السعر المتفق عليه إن كُتب يجب أن يكون أكبر " +
+                        "من صفر — صحّح السعر أو اتركه فارغًا.",
+                    _ =>
+                        "سعر البيع يجب أن يكون أكبر من صفر — " +
+                        "صحّح سعر بيع الوحدة."
+                });
+        }
 
         /// <summary>وزن وحدة بحسب الأساس: مساحة×معامل، أو 1 للثابت.</summary>
         public static decimal WeightOf(OwnersUnit unit, string basis) =>
@@ -224,16 +330,18 @@ namespace SimpleAccountingAppNew.Services.OwnersUnion
                     .Sum(x => x.Line.Amount);
                 var payments = lines
                     .SelectMany(x => x.Line.Payments).ToList();
+                // المعكوس خارج مسدد الفترة والكلي معًا:
+                // البيان موقف حالي لا دفتر حركات.
                 decimal paidInPeriod = payments
                     .Where(p => p.PaidAt.Date >= from.Date
                                 && p.PaidAt.Date <= to.Date)
-                    .Sum(p => p.Amount);
+                    .Sum(p => p.EffectiveAmount);
                 decimal totalCharged = lines.Sum(x => x.Line.Amount);
-                decimal totalPaid = payments.Sum(p => p.Amount);
+                decimal totalPaid = payments.Sum(p => p.EffectiveAmount);
                 var overdue = lines
                     .Where(x => x.Charge.DueDate.Date < today.Date)
                     .Select(x => Remaining(x.Line.Amount,
-                        x.Line.Payments.Select(p => p.Amount)))
+                        x.Line.Payments.Select(p => p.EffectiveAmount)))
                     .Where(r => r > 0).ToList();
                 rows.Add(new OwnersStatementRow(
                     unit.Id, unit.UnitCode, unit.OwnerName,
@@ -371,7 +479,7 @@ namespace SimpleAccountingAppNew.Services.OwnersUnion
                 foreach (var line in charge.Lines)
                 {
                     decimal remaining = Remaining(line.Amount,
-                        line.Payments.Select(p => p.Amount));
+                        line.Payments.Select(p => p.EffectiveAmount));
                     if (remaining <= 0) continue;
                     alerts.Add(new OwnersDueAlert(
                         association.Id, association.Name,
@@ -412,11 +520,11 @@ namespace SimpleAccountingAppNew.Services.OwnersUnion
                         .Where(l => l.UnitId == unit.Id)
                         .Select(l => (Charge: c, Line: l,
                             Remaining: Remaining(l.Amount,
-                                l.Payments.Select(p => p.Amount)))))
+                                l.Payments.Select(p => p.EffectiveAmount)))))
                     .ToList();
                 decimal charged = lines.Sum(x => x.Line.Amount);
                 decimal paid = lines.Sum(x =>
-                    x.Line.Payments.Sum(p => p.Amount));
+                    x.Line.Payments.Sum(p => p.EffectiveAmount));
                 var overdue = lines
                     .Where(x => x.Charge.DueDate.Date < today.Date
                                 && x.Remaining > 0).ToList();

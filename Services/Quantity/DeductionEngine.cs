@@ -66,22 +66,8 @@ namespace SimpleAccountingAppNew.Services.Quantity
         /// <summary>
         /// التحقق من عدم وجود خصم مزدوج
         /// </summary>
-        public bool CheckForDuplicateDeductions(Wall wall)
-        {
-            // التحقق من أن نفس الفتحة لا تخصم مرتين
-            var deductionNumbers = wall.Deductions.Select(d => d.DeductionNumber).ToList();
-            var uniqueNumbers = deductionNumbers.Distinct().ToList();
-
-            return deductionNumbers.Count == uniqueNumbers.Count;
-        }
-
-        /// <summary>
+         /// <summary>
         /// التحقق من أن الخصم لا يتجاوز مساحة الحائط
         /// </summary>
-        public bool ValidateDeductions(Wall wall)
-        {
-            double totalDeductions = wall.Deductions.Sum(d => d.FinalDeductionArea);
-            return totalDeductions <= wall.TotalArea;
-        }
-    }
+     }
 }

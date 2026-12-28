@@ -1,0 +1,15 @@
+<Router AppAssembly="typeof(App).Assembly">
+    <Found Context="routeData">
+        <RouteView RouteData="routeData"
+                   DefaultLayout="typeof(MainLayout)" />
+        <FocusOnNavigate RouteData="routeData" Selector="h1" />
+    </Found>
+    <NotFound>
+        <LayoutView Layout="typeof(MainLayout)">
+            <div class="card">
+                <h1>الصفحة غير موجودة</h1>
+                <p>هذا المسار ليس من شاشات البوابة.</p>
+            </div>
+        </LayoutView>
+    </NotFound>
+</Router>

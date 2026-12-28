@@ -1,9 +1,7 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models.OwnersUnion;
+using SimpleAccountingAppNew.Services.Plan4.Modules;
+using SimpleAccountingAppNew.Services.Plan4.OwnersUnion;
 
 namespace SimpleAccountingAppNew.Services.OwnersUnion
 {
@@ -54,23 +52,81 @@ namespace SimpleAccountingAppNew.Services.OwnersUnion
     public sealed class OwnersUnionService
     {
         private readonly AppDbContext _context;
+        private readonly RecordSubject? _recordSubject;
 
-        public OwnersUnionService(AppDbContext context) =>
+        public OwnersUnionService(
+            AppDbContext context, RecordSubject? recordSubject = null)
+        {
             _context = context;
+            _recordSubject = recordSubject;
+        }
+
+        // مهمة 39: سجلات الاتحاد تمر بإنفاذ RecordAccessPolicy
+        // في الخدمة نفسها (مديولها المالك معطّل لهذا المكتب أو
+        // دور بلا عرض سجلات مالية/حذف = رفض عربي أو ترشيح
+        // قائمة)، لا بحارس وجهة الاتحاد في التنقّل وحده.
+        private void RequireUnion(
+            string kind, int recordId, RecordAction action,
+            decimal? amount = null,
+            AppPermission? requiredPermission =
+                AppPermission.ViewFinancialRecords) =>
+            RecordAccessGate.Require(
+                _recordSubject,
+                RecordAccessGate.OwnersUnionRecord(
+                    kind, recordId, amount),
+                action, requiredPermission);
 
         private static string? CurrentUsername =>
             CurrentUser.LoggedInUser?.Username;
 
+        // مهمة 60 موجة ثانية: عضو المجلس قراءة اتحاده
+        // المرتبط وحده في هذه الخدمة أيضًا — كتابة مرفوضة
+        // ونطاق اتحاد مفروض قبل أي قراءة بمعرّفه.
+        private static void RequireNotBoardWrite()
+        {
+            if (OwnersBoardAccess.IsBoardMember)
+                throw new OwnersUnionException(
+                    "عضو مجلس الاتحاد للعرض فقط داخل اتحاده " +
+                    "المرتبط؛ الكتابة والتعديل والحذف للمكتب.");
+        }
+
+        private static void RequireBoardScope(
+            int associationId) =>
+            OwnersBoardAccess.RequireExistingAssociation(
+                associationId);
+
         // ---------- الاتحادات ----------
-        public Task<List<OwnersAssociation>> ListAssociationsAsync() =>
-            _context.OwnersAssociations
+        public async Task<List<OwnersAssociation>> ListAssociationsAsync()
+        {
+            var associations = await _context.OwnersAssociations
                 .OrderByDescending(a => a.IsActive)
                 .ThenBy(a => a.Name)
                 .ToListAsync();
+            if (OwnersBoardAccess.IsBoardMember)
+            {
+                int? linked = OwnersBoardAccess
+                    .LinkedExistingAssociationId;
+                // بلا ربط: قائمة فارغة لا كل الاتحادات.
+                return associations
+                    .Where(x => linked.HasValue
+                        && x.Id == linked.Value)
+                    .ToList();
+            }
+            return RecordAccessGate.Filter(
+                _recordSubject, associations,
+                a => RecordAccessGate.OwnersUnionRecord(
+                    "association", a.Id),
+                RecordAction.View,
+                AppPermission.ViewFinancialRecords).ToList();
+        }
 
         public async Task<OwnersAssociation> SaveAssociationAsync(
             OwnersAssociation association)
         {
+            RequireNotBoardWrite();
+            RequireUnion("association", association.Id,
+                association.Id == 0
+                    ? RecordAction.Create : RecordAction.Edit);
             if (string.IsNullOrWhiteSpace(association.Name))
                 throw new OwnersUnionException("اسم الاتحاد مطلوب.");
             if (!OwnersUnionConstants.Bases.Contains(association.DefaultBasis))
@@ -102,25 +158,43 @@ namespace SimpleAccountingAppNew.Services.OwnersUnion
         }
 
         // ---------- الوحدات ----------
-        public Task<List<OwnersUnit>> ListUnitsAsync(int associationId) =>
+        public Task<List<OwnersUnit>> ListUnitsAsync(int associationId)
+        {
+            RequireBoardScope(associationId);
+            return
             _context.OwnersUnits
                 .Where(u => u.AssociationId == associationId)
                 .OrderBy(u => u.UnitCode)
                 .ToListAsync();
+        }
 
+        /// <summary>
+        /// حفظ وحدة باتساق حالتها المعتمد يُتحقق منه هنا في
+        /// الخدمة قبل أي كتابة (لا تحقق شاشة فقط): متاحة للبيع
+        /// بلا اسم وسعر عرض اختياري، محجوزة بحاجز مطلوب وسعر
+        /// متفق عليه اختياري، مباعة بمشترٍ وسعر مطلوبين، ملك
+        /// قائم بمالك مطلوب وبلا سعر. المشاركة في المطالبات
+        /// اختيار صريح يصل كما اختاره المستخدم وتُحفظ كما هي —
+        /// تغيير الحالة لا يقلب مشاركة وحدة قائمة، وافتراضي
+        /// المتاحة الجديدة عدم المشاركة تضعه الشاشة من قاعدة
+        /// الحالة قبل أن يختار المستخدم بنفسه.
+        /// </summary>
         public async Task<OwnersUnit> SaveUnitAsync(OwnersUnit unit)
         {
+            RequireNotBoardWrite();
+            RequireUnion("unit", unit.Id,
+                unit.Id == 0 ? RecordAction.Create : RecordAction.Edit,
+                unit.SalePrice);
             if (string.IsNullOrWhiteSpace(unit.UnitCode))
                 throw new OwnersUnionException("رقم/كود الوحدة مطلوب.");
             if (unit.AreaSqm < 0)
                 throw new OwnersUnionException("مساحة الوحدة لا تكون سالبة.");
             if (unit.Coefficient < 0)
                 throw new OwnersUnionException("معامل الوحدة لا يكون سالبًا.");
-            if (unit.SalePrice is < 0)
-                throw new OwnersUnionException("سعر بيع الوحدة لا يكون سالبًا.");
-            if (!OwnersUnionConstants.UnitStatuses.Contains(unit.Status))
-                throw new OwnersUnionException(
-                    $"حالة وحدة غير معروفة: {unit.Status}.");
+            // اتساق الحالة (اسم/سعر بحسبها) برسائل عربية —
+            // قبل فحص التكرار وقبل لمس أي صف قائم، فحفظ مرفوض
+            // لا يغيّر المخزّن ولا يحفظ نصف وحدة.
+            OwnersUnionLogic.ValidateUnitStatus(unit);
             unit.UnitCode = unit.UnitCode.Trim();
             bool duplicate = await _context.OwnersUnits.AnyAsync(u =>
                 u.AssociationId == unit.AssociationId
@@ -163,6 +237,9 @@ namespace SimpleAccountingAppNew.Services.OwnersUnion
         /// </summary>
         public async Task DeleteUnitAsync(int unitId)
         {
+            RequireNotBoardWrite();
+            RequireUnion("unit", unitId, RecordAction.Delete,
+                requiredPermission: null);
             var unit = await _context.OwnersUnits.FindAsync(unitId)
                 ?? throw new OwnersUnionException("الوحدة غير موجودة.");
             if (await _context.OwnersChargeLines
@@ -184,6 +261,7 @@ namespace SimpleAccountingAppNew.Services.OwnersUnion
             int associationId, string title, string? periodLabel,
             decimal totalAmount, string basis, DateTime dueDate)
         {
+            RequireNotBoardWrite();
             if (string.IsNullOrWhiteSpace(title))
                 throw new OwnersUnionException("عنوان المطالبة/القسط مطلوب.");
             var association = await _context.OwnersAssociations
@@ -242,6 +320,7 @@ namespace SimpleAccountingAppNew.Services.OwnersUnion
         /// </summary>
         public async Task CancelChargeAsync(int chargeId, string reason)
         {
+            RequireNotBoardWrite();
             if (string.IsNullOrWhiteSpace(reason))
                 throw new OwnersUnionException(
                     "سبب إلغاء المطالبة مطلوب ويُحفظ معها.");
@@ -251,7 +330,7 @@ namespace SimpleAccountingAppNew.Services.OwnersUnion
                 ?? throw new OwnersUnionException("المطالبة غير موجودة.");
             if (charge.Status == OwnersUnionConstants.ChargeCancelled)
                 throw new OwnersUnionException("المطالبة ملغاة أصلًا.");
-            if (charge.Lines.Any(l => l.Payments.Count > 0))
+            if (charge.Lines.Any(l => l.Payments.Any(p => !p.IsReversed)))
                 throw new OwnersUnionException(
                     "المطالبة عليها سدادات مسجلة فلا تُلغى؛ صحّح بسداد/تسوية " +
                     "موثقة بدلًا من محو مطالبة دُفع منها.");
@@ -262,14 +341,17 @@ namespace SimpleAccountingAppNew.Services.OwnersUnion
         }
 
         public async Task<List<OwnersCharge>> ListChargesAsync(
-            int associationId) =>
-            await _context.OwnersCharges
+            int associationId)
+        {
+            RequireBoardScope(associationId);
+            return await _context.OwnersCharges
                 .Include(c => c.Lines).ThenInclude(l => l.Unit)
                 .Include(c => c.Lines).ThenInclude(l => l.Payments)
                 .Where(c => c.AssociationId == associationId)
                 .OrderByDescending(c => c.DueDate)
                 .ThenByDescending(c => c.Id)
                 .ToListAsync();
+        }
 
         /// <summary>أسطر مطالبة واحدة بمسدد كل وحدة ومتبقيها وحالتها.</summary>
         public async Task<List<OwnersLineView>> ChargeLinesAsync(
@@ -280,38 +362,25 @@ namespace SimpleAccountingAppNew.Services.OwnersUnion
                 .Include(c => c.Lines).ThenInclude(l => l.Payments)
                 .FirstOrDefaultAsync(c => c.Id == chargeId)
                 ?? throw new OwnersUnionException("المطالبة غير موجودة.");
+            RequireBoardScope(charge.AssociationId);
             return ToViews(new[] { charge }, today ?? DateTime.Today);
         }
 
         /// <summary>كل أقساط وحدة واحدة بميعادها ومسددها (بيعًا وإدارة).</summary>
-        public async Task<List<OwnersLineView>> UnitLinesAsync(
-            int unitId, DateTime? today = null)
-        {
-            var charges = await _context.OwnersCharges
-                .Include(c => c.Lines).ThenInclude(l => l.Unit)
-                .Include(c => c.Lines).ThenInclude(l => l.Payments)
-                .Where(c => c.Status == OwnersUnionConstants.ChargeIssued
-                            && c.Lines.Any(l => l.UnitId == unitId))
-                .OrderBy(c => c.DueDate)
-                .ToListAsync();
-            return ToViews(charges, today ?? DateTime.Today)
-                .Where(v => v.UnitId == unitId).ToList();
-        }
-
-        private static List<OwnersLineView> ToViews(
+         private static List<OwnersLineView> ToViews(
             IEnumerable<OwnersCharge> charges, DateTime today) =>
             charges.SelectMany(c => c.Lines
                     .OrderBy(l => l.Unit.UnitCode, StringComparer.Ordinal)
                     .Select(l =>
                     {
                         decimal paid = OwnersUnionLogic.RoundMoney(
-                            l.Payments.Sum(p => p.Amount));
+                            l.Payments.Sum(p => p.EffectiveAmount));
                         return new OwnersLineView(
                             l.Id, c.Id, c.Title, c.PeriodLabel, c.DueDate,
                             l.UnitId, l.Unit.UnitCode, l.Unit.OwnerName,
                             l.Amount, paid,
                             OwnersUnionLogic.Remaining(l.Amount,
-                                l.Payments.Select(p => p.Amount)),
+                                l.Payments.Select(p => p.EffectiveAmount)),
                             c.Status == OwnersUnionConstants.ChargeCancelled
                                 ? "ملغاة"
                                 : OwnersUnionLogic.LineStatus(
@@ -329,12 +398,15 @@ namespace SimpleAccountingAppNew.Services.OwnersUnion
             int chargeLineId, decimal amount, DateTime paidAt,
             string? method, string? reference, string? notes)
         {
+            RequireNotBoardWrite();
             if (amount <= 0)
                 throw new OwnersUnionException(
                     "مبلغ السداد يجب أن يكون أكبر من صفر.");
             if (paidAt.Date > DateTime.Today)
                 throw new OwnersUnionException(
                     "تاريخ السداد في المستقبل — صحّح التاريخ.");
+            RequireUnion("charge-line", chargeLineId,
+                RecordAction.Edit, amount);
             var line = await _context.OwnersChargeLines
                 .Include(l => l.Charge)
                 .Include(l => l.Unit)
@@ -345,7 +417,7 @@ namespace SimpleAccountingAppNew.Services.OwnersUnion
                 throw new OwnersUnionException(
                     "المطالبة ملغاة فلا يُسجَّل عليها سداد.");
             decimal remaining = OwnersUnionLogic.Remaining(
-                line.Amount, line.Payments.Select(p => p.Amount));
+                line.Amount, line.Payments.Select(p => p.EffectiveAmount));
             amount = OwnersUnionLogic.RoundMoney(amount);
             if (amount > remaining)
                 throw new OwnersUnionException(
@@ -373,11 +445,52 @@ namespace SimpleAccountingAppNew.Services.OwnersUnion
             return payment;
         }
 
+        /// <summary>
+        /// خطة 4 مهمة 57 (موجة ثانية): عكس سداد قائم
+        /// (PAY-…) بأمان — لا حذف ولا تعديل مبلغ: الصف
+        /// يبقى بسبب ووقت وصاحب عكس، ويخرج من المتبقي
+        /// والبيان والصندوق والمرآة، فيُعاد فتح نصيب
+        /// الوحدة بمقداره. سبب مكتوب إلزامي، والعكس
+        /// نهائي: معكوس أصلًا يُرفض ثانية، وعضو المجلس
+        /// لا يعكس (عرض فقط)، وصلاحية الحذف/العكس
+        /// تمر بحارس السجل كما حذف الوحدة.
+        /// إن كان على مرآة Plan4 تخصيص إيصال فوق المتبقي
+        /// بعد العكس فمزامنة المرآة تحذّر صراحة (تحصيل
+        /// مزدوج محتمل) ولا تصحح صامتًا.
+        /// </summary>
+        public async Task<OwnersPayment> ReversePaymentAsync(
+            int paymentId, string reason)
+        {
+            RequireNotBoardWrite();
+            if (string.IsNullOrWhiteSpace(reason))
+                throw new OwnersUnionException(
+                    "سبب عكس السداد مطلوب ويُحفظ معه.");
+            var payment = await _context.OwnersPayments
+                    .Include(p => p.ChargeLine)
+                    .FirstOrDefaultAsync(p => p.Id == paymentId)
+                ?? throw new OwnersUnionException(
+                    "السداد غير موجود.");
+            RequireUnion("payment", paymentId,
+                RecordAction.Delete, payment.Amount,
+                requiredPermission: null);
+            if (payment.IsReversed)
+                throw new OwnersUnionException(
+                    $"السداد PAY-{payment.Id} معكوس أصلًا " +
+                    "فلا يُعكس ثانية ولا يُلغى عكسه.");
+            payment.IsReversed = true;
+            payment.ReversalReason = reason.Trim();
+            payment.ReversedAtUtc = DateTime.UtcNow;
+            payment.ReversedByUser = CurrentUsername;
+            await _context.SaveChangesAsync();
+            return payment;
+        }
+
         // ---------- البيان ----------
         public async Task<OwnersStatement> StatementAsync(
             int associationId, DateTime from, DateTime to,
             DateTime? today = null)
         {
+            RequireBoardScope(associationId);
             var association = await _context.OwnersAssociations
                 .FindAsync(associationId)
                 ?? throw new OwnersUnionException("الاتحاد غير موجود.");
@@ -391,18 +504,22 @@ namespace SimpleAccountingAppNew.Services.OwnersUnion
 
         // ---------- خطط الرسوم الدورية (خدمة مستمرة) ----------
         public Task<List<OwnersFeePlan>> ListFeePlansAsync(
-            int associationId) =>
-            _context.OwnersFeePlans
+            int associationId)
+        {
+            RequireBoardScope(associationId);
+            return _context.OwnersFeePlans
                 .Where(f => f.AssociationId == associationId)
                 .OrderByDescending(f => f.IsActive)
                 .ThenBy(f => f.Title)
                 .ToListAsync();
+        }
 
         /// <summary>خطط الاتحاد للعرض بمواعيدها المشتقة.</summary>
         public async Task<List<OwnersFeePlanView>>
             ListFeePlanViewsAsync(int associationId,
                 DateTime? today = null)
         {
+            RequireBoardScope(associationId);
             var day = today ?? DateTime.Today;
             var plans = await ListFeePlansAsync(associationId);
             return plans.Select(f => new OwnersFeePlanView(
@@ -427,6 +544,7 @@ namespace SimpleAccountingAppNew.Services.OwnersUnion
         public async Task<OwnersFeePlan> SaveFeePlanAsync(
             OwnersFeePlan plan)
         {
+            RequireNotBoardWrite();
             if (string.IsNullOrWhiteSpace(plan.Title))
                 throw new OwnersUnionException(
                     "عنوان خطة الرسوم مطلوب (صيانة شهرية مثلًا).");
@@ -500,6 +618,7 @@ namespace SimpleAccountingAppNew.Services.OwnersUnion
             GenerateDueChargesAsync(int feePlanId,
                 DateTime? upTo = null)
         {
+            RequireNotBoardWrite();
             var plan = await _context.OwnersFeePlans
                 .FindAsync(feePlanId)
                 ?? throw new OwnersUnionException(
@@ -522,6 +641,7 @@ namespace SimpleAccountingAppNew.Services.OwnersUnion
             GenerateAllDueChargesAsync(int associationId,
                 DateTime? upTo = null)
         {
+            RequireNotBoardWrite();
             var plans = await ListFeePlansAsync(associationId);
             var generated = new List<OwnersGenerationResult>();
             var errors = new List<string>();
@@ -594,12 +714,15 @@ namespace SimpleAccountingAppNew.Services.OwnersUnion
 
         // ---------- مصروفات الاتحاد ----------
         public Task<List<OwnersExpense>> ListExpensesAsync(
-            int associationId) =>
-            _context.OwnersExpenses
+            int associationId)
+        {
+            RequireBoardScope(associationId);
+            return _context.OwnersExpenses
                 .Where(e => e.AssociationId == associationId)
                 .OrderByDescending(e => e.ExpenseDate)
                 .ThenByDescending(e => e.Id)
                 .ToListAsync();
+        }
 
         /// <summary>
         /// تسجيل مصروف صندوق الاتحاد. مبلغ موجب وتاريخ غير
@@ -611,6 +734,7 @@ namespace SimpleAccountingAppNew.Services.OwnersUnion
             decimal amount, DateTime expenseDate, string? method,
             string? reference, string? notes)
         {
+            RequireNotBoardWrite();
             if (string.IsNullOrWhiteSpace(category))
                 throw new OwnersUnionException("بند المصروف مطلوب.");
             if (string.IsNullOrWhiteSpace(title))
@@ -656,6 +780,7 @@ namespace SimpleAccountingAppNew.Services.OwnersUnion
         public async Task CancelExpenseAsync(
             int expenseId, string reason)
         {
+            RequireNotBoardWrite();
             if (string.IsNullOrWhiteSpace(reason))
                 throw new OwnersUnionException(
                     "سبب إلغاء المصروف مطلوب ويُحفظ معه.");
@@ -677,6 +802,7 @@ namespace SimpleAccountingAppNew.Services.OwnersUnion
         public async Task<List<OwnersUnitBalance>> UnitBalancesAsync(
             int associationId, DateTime? today = null)
         {
+            RequireBoardScope(associationId);
             var units = await ListUnitsAsync(associationId);
             var charges = await ListChargesAsync(associationId);
             return OwnersUnionLogic.BuildUnitBalances(
@@ -691,6 +817,7 @@ namespace SimpleAccountingAppNew.Services.OwnersUnion
             int associationId, DateTime? today = null,
             int upcomingDays = OwnersUnionLogic.DefaultUpcomingDays)
         {
+            RequireBoardScope(associationId);
             var association = await _context.OwnersAssociations
                     .FindAsync(associationId)
                 ?? throw new OwnersUnionException("الاتحاد غير موجود.");
@@ -704,6 +831,7 @@ namespace SimpleAccountingAppNew.Services.OwnersUnion
         public async Task<OwnersAssociationSummary> SummaryAsync(
             int associationId, DateTime? today = null)
         {
+            RequireBoardScope(associationId);
             var association = await _context.OwnersAssociations
                     .FindAsync(associationId)
                 ?? throw new OwnersUnionException("الاتحاد غير موجود.");

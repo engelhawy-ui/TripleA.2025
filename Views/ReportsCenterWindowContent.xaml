@@ -6,7 +6,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
         FlowDirection="RightToLeft"
-        Background="#F8F9FA"
+        Background="{DynamicResource UiSurfaceBrush}"
         AutomationProperties.AutomationId="W6.ReportsCenterWindow">
 
     <views:ReportsAdminContentBase.Resources>
@@ -15,9 +15,9 @@
                 <ResourceDictionary Source="../Styles/CommonStyles.xaml"/>
             </ResourceDictionary.MergedDictionaries>
         <Style x:Key="ReportCardStyle" TargetType="Border">
-            <Setter Property="Background" Value="White"/>
+            <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/>
             <Setter Property="CornerRadius" Value="8"/>
-            <Setter Property="BorderBrush" Value="#E5E7EB"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiBorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="15"/>
             <Setter Property="Margin" Value="0,0,0,12"/>
@@ -25,8 +25,8 @@
         <Style x:Key="ReportOpenButtonStyle" TargetType="Button">
             <Setter Property="Width" Value="130"/>
             <Setter Property="Height" Value="38"/>
-            <Setter Property="Background" Value="#3498DB"/>
-            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Background" Value="{DynamicResource UiPrimaryBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiOnColorBrush}"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
@@ -35,17 +35,17 @@
         <Style x:Key="SectionTitleStyle" TargetType="TextBlock">
             <Setter Property="FontSize" Value="17"/>
             <Setter Property="FontWeight" Value="Bold"/>
-            <Setter Property="Foreground" Value="#2C3E50"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
             <Setter Property="Margin" Value="0,10,0,8"/>
         </Style>
         <Style x:Key="CardTitleStyle" TargetType="TextBlock">
             <Setter Property="FontSize" Value="15"/>
             <Setter Property="FontWeight" Value="Bold"/>
-            <Setter Property="Foreground" Value="#374151"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
         </Style>
         <Style x:Key="CardDescStyle" TargetType="TextBlock">
             <Setter Property="FontSize" Value="12"/>
-            <Setter Property="Foreground" Value="#6B7280"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiTextSecondaryBrush}"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
             <Setter Property="Margin" Value="0,4,0,0"/>
         </Style>
@@ -60,7 +60,7 @@
         </Grid.RowDefinitions>
 
         <!-- Header -->
-        <Border Grid.Row="0" Background="#2C3E50" Padding="20,15" CornerRadius="8" Margin="0,0,0,20">
+        <Border Grid.Row="0" Background="{DynamicResource UiHeaderBrush}" Padding="20,15" CornerRadius="8" Margin="0,0,0,20">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
@@ -69,9 +69,9 @@
                 <StackPanel Grid.Column="1" Orientation="Horizontal">
                 <TextBlock Text="📊" FontSize="24" VerticalAlignment="Center" Margin="0,0,15,0"/>
                 <StackPanel>
-                    <TextBlock Text="مركز التقارير" FontSize="22" FontWeight="Bold" Foreground="White"/>
+                    <TextBlock Text="مركز التقارير" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource UiOnColorBrush}"/>
                     <TextBlock Text="كل تقارير البرنامج من مكان واحد"
-                               FontSize="12" Foreground="#BDC3C7" Margin="0,4,0,0"/>
+                               FontSize="12" Foreground="{DynamicResource ShellSidebarMutedBrush}" Margin="0,4,0,0"/>
                 </StackPanel>
                 </StackPanel>
                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,40,0">
@@ -81,186 +81,36 @@
             </Grid>
         </Border>
 
-        <!-- Sections -->
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-            <StackPanel Margin="0,0,10,0">
-
-                <!-- مالي -->
-                <TextBlock Text="💰 تقارير مالية" Style="{StaticResource SectionTitleStyle}"/>
-                <Border Style="{StaticResource ReportCardStyle}">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0">
-                            <TextBlock Text="التقارير المتقدمة" Style="{StaticResource CardTitleStyle}"/>
-                            <TextBlock Style="{StaticResource CardDescStyle}"
-                                       Text="نظرة عامة من حركات الخزينة بمصروفات تشغيلية وصادر غير تشغيلي (شخصي/مسحوبات شركاء) بسطر مستقل، وتحليل شهري وفئات ورسوم من المعاملات، وأهم العملاء والموردين. فواتير المشتريات للعلم ولا تُضاف فوق مدفوعاتها حتى لا تُحسب مرتين. تصدير Excel/HTML/PDF/CSV وطباعة."/>
-                        </StackPanel>
-                        <Button Grid.Column="1" Content="فتح" Style="{StaticResource ReportOpenButtonStyle}"
-                                VerticalAlignment="Center" AutomationProperties.AutomationId="ReportsCenterWindow.AdvancedReports" Click="AdvancedReports_Click"/>
-                    </Grid>
-                </Border>
-                <Border Style="{StaticResource ReportCardStyle}">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0">
-                            <TextBlock Text="التقرير المخصص" Style="{StaticResource CardTitleStyle}"/>
-                            <TextBlock Style="{StaticResource CardDescStyle}"
-                                       Text="كشف حركات خزينة حسب نوع التقرير والفترة والحساب والتصنيف، برصيد افتتاحي/جاري/ختامي: رصيد الحساب الحقيقي عند اختيار حساب بعينه، أو حسب نوع الحركة وبنفس الفلاتر عند جميع الحسابات. «تقرير ملخص» تجميع بالتصنيف بلا تفصيل حركات. تصدير Excel/HTML/PDF/CSV وطباعة، وقوالب فلاتر محفوظة."/>
-                        </StackPanel>
-                        <Button Grid.Column="1" Content="فتح" Style="{StaticResource ReportOpenButtonStyle}"
-                                VerticalAlignment="Center" AutomationProperties.AutomationId="ReportsCenterWindow.CustomReport" Click="CustomReport_Click"/>
-                    </Grid>
-                </Border>
-
-                <!-- خزينة -->
-                <TextBlock Text="🏦 تقارير الخزينة" Style="{StaticResource SectionTitleStyle}"/>
-                <Border Style="{StaticResource ReportCardStyle}">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0">
-                            <TextBlock Text="تقارير الخزينة" Style="{StaticResource CardTitleStyle}"/>
-                            <TextBlock Style="{StaticResource CardDescStyle}"
-                                       Text="بطاقات ملخص الخزينة والتقارير السريعة (كشف حساب، جرد، حركة اليوم...). تعريف الملخص: حركات الخزينة فقط — إجمالي كل الفترات للرصيد + أرقام اليوم. ملحوظة: هذه الشاشة أيضًا مدخل لإضافة إيداع ولسجل حركة الخزينة، وتعمل مستقلة كما هي."/>
-                        </StackPanel>
-                        <Button Grid.Column="1" Content="فتح" Style="{StaticResource ReportOpenButtonStyle}"
-                                VerticalAlignment="Center" AutomationProperties.AutomationId="ReportsCenterWindow.TreasuryReports" Click="TreasuryReports_Click"/>
-                    </Grid>
-                </Border>
-                <Border Style="{StaticResource ReportCardStyle}">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0">
-                            <TextBlock Text="سجل حركة الخزينة" Style="{StaticResource CardTitleStyle}"/>
-                            <TextBlock Style="{StaticResource CardDescStyle}"
-                                       Text="السجل الكامل لحركات الخزينة بفلاتره، مع تصدير Excel/HTML/PDF/CSV وطباعة."/>
-                        </StackPanel>
-                        <Button Grid.Column="1" Content="فتح" Style="{StaticResource ReportOpenButtonStyle}"
-                                VerticalAlignment="Center" AutomationProperties.AutomationId="ReportsCenterWindow.TreasuryHistory" Click="TreasuryHistory_Click"/>
-                    </Grid>
-                </Border>
-
-                <!-- عملاء وموردين -->
-                <TextBlock Text="👥 عملاء وموردون" Style="{StaticResource SectionTitleStyle}"/>
-                <Border Style="{StaticResource ReportCardStyle}">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0">
-                            <TextBlock Text="ملخص أرصدة العملاء" Style="{StaticResource CardTitleStyle}"/>
-                            <TextBlock Style="{StaticResource CardDescStyle}"
-                                       Text="أرصدة جميع العملاء بتعريف ملخص الأرصدة (وارد − (مصروف + تكلفة مشتريات + أتعاب إشراف مستحقة مرآة))، مع بحث وتصدير Excel/HTML/PDF/CSV وطباعة."/>
-                        </StackPanel>
-                        <Button Grid.Column="1" Content="فتح" Style="{StaticResource ReportOpenButtonStyle}"
-                                VerticalAlignment="Center" AutomationProperties.AutomationId="ReportsCenterWindow.ClientsSummary" Click="ClientsSummary_Click"/>
-                    </Grid>
-                </Border>
-                <Border Style="{StaticResource ReportCardStyle}">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0">
-                            <TextBlock Text="كشف حساب مورد" Style="{StaticResource CardTitleStyle}"/>
-                            <TextBlock Style="{StaticResource CardDescStyle}"
-                                       Text="كشف حساب تفصيلي لمورد/مقاول: فواتير دفعها المكتب ناقص دفعات رصيد المورد (فواتير العميل المباشرة توثيقية خارج الرصيد)، مع مستخلص وتصدير Excel/HTML/PDF/CSV وطباعة."/>
-                        </StackPanel>
-                        <Button Grid.Column="1" Content="فتح" Style="{StaticResource ReportOpenButtonStyle}"
-                                VerticalAlignment="Center" AutomationProperties.AutomationId="ReportsCenterWindow.SupplierStatement" Click="SupplierStatement_Click"/>
-                    </Grid>
-                </Border>
-
-                <!-- مواقع ومشاريع -->
-                <TextBlock Text="🏗️ مواقع ومشاريع" Style="{StaticResource SectionTitleStyle}"/>
-                <Border Style="{StaticResource ReportCardStyle}">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0">
-                            <TextBlock Text="تقارير متابعة المواقع" Style="{StaticResource CardTitleStyle}"/>
-                            <TextBlock Style="{StaticResource CardDescStyle}"
-                                       Text="تقارير العميل والمشروع والمراحل واليوميات لكل مشروع موقع، مع تصدير PDF وطباعة لتقارير المشروع والمراحل واليوميات."/>
-                        </StackPanel>
-                        <Button Grid.Column="1" Content="فتح" Style="{StaticResource ReportOpenButtonStyle}"
-                                VerticalAlignment="Center" AutomationProperties.AutomationId="ReportsCenterWindow.SiteReports" Click="SiteReports_Click"/>
-                    </Grid>
-                </Border>
-
-                <!-- تدفق نقدي متوقع (صلاحية مالية + تقارير معًا) -->
-                <StackPanel x:Name="CashFlowSection" Visibility="Collapsed">
-                    <TextBlock Text="💧 السيولة" Style="{StaticResource SectionTitleStyle}"/>
-                    <Border Style="{StaticResource ReportCardStyle}">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0">
-                                <TextBlock Text="التدفق النقدي المتوقع 30/60/90" Style="{StaticResource CardTitleStyle}"/>
-                                <TextBlock Style="{StaticResource CardDescStyle}"
-                                           Text="وارد وصادر متوقعان بتواريخ تضبطها بنفسك وسيناريوهان (مؤكد فقط / مؤكد+متوقع)، وغير المؤرخ ظاهر بسطر مستقل، وتنبيه جودة بيانات عند افتتاحي سالب. تخطيط وقراءة فقط، ولا يظهر إلا لمن له صلاحية السجلات المالية والتقارير معًا."/>
+        <!-- خطة 4 مهمة 37: أسطح التقارير تبويبات داخل المركز
+             لا صفحات شريط — أولها مؤشرات محرك المقاييس، وبقيتها
+             تُبنى من ReportSurfaceCatalog وتستضيف محتوى سطحها
+             نفسه كسولًا عند أول اختيار، بصلاحية مسارها ومديولها. -->
+        <TabControl x:Name="ReportTabs" Grid.Row="1"
+                    AutomationProperties.AutomationId="ReportsCenterWindow.Tabs"
+                    SelectionChanged="ReportTabs_SelectionChanged">
+            <TabItem Header="📐 مؤشرات اليوم"
+                     AutomationProperties.AutomationId="ReportsCenterWindow.Tab.Metrics">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="10">
+                        <TextBlock Text="📐 مؤشرات اليوم (محرك المقاييس الموحد)" Style="{StaticResource SectionTitleStyle}"/>
+                        <Border Style="{StaticResource ReportCardStyle}">
+                            <StackPanel>
+                                <TextBlock x:Name="MetricsStatusText" Style="{StaticResource CardDescStyle}"
+                                           Text="جارٍ تحميل مؤشرات اليوم…"/>
+                                <WrapPanel x:Name="MetricsPanel" Margin="0,8,0,0"/>
+                                <Button Content="طباعة / تصدير المؤشرات بتعريفاتها"
+                                        Style="{StaticResource ReportOpenButtonStyle}"
+                                        Width="240" HorizontalAlignment="Right" Margin="0,10,0,0"
+                                        AutomationProperties.AutomationId="ReportsCenterWindow.PrintMetrics"
+                                        Click="PrintMetrics_Click"/>
                             </StackPanel>
-                            <Button Grid.Column="1" Content="فتح" x:Name="CashFlowOpenButton"
-                                    AutomationProperties.AutomationId="CashFlowOpenButton"
-                                    Style="{StaticResource ReportOpenButtonStyle}"
-                                    VerticalAlignment="Center" Click="CashFlow_Click"/>
-                        </Grid>
-                    </Border>
-                </StackPanel>
-
-                <!-- تدقيق (للمسؤول والمدير فقط) -->
-                <StackPanel x:Name="AuditSection" Visibility="Collapsed">
-                    <TextBlock Text="🧾 التدقيق" Style="{StaticResource SectionTitleStyle}"/>
-                    <Border Style="{StaticResource ReportCardStyle}">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0">
-                                <TextBlock Text="سجل التدقيق الموحد" Style="{StaticResource CardTitleStyle}"/>
-                                <TextBlock Style="{StaticResource CardDescStyle}"
-                                           Text="من غيّر ماذا ومتى: تغييرات البيانات المالية والأساسية بقيمها قبل وبعد، والدخول، والنسخ والاستعادة وتجربتها، والمزامنة — ببحث وفلترة وتحقق من سلاسل البصمات. للمسؤول والمدير فقط."/>
-                            </StackPanel>
-                            <Button Grid.Column="1" Content="فتح" Style="{StaticResource ReportOpenButtonStyle}"
-                                    VerticalAlignment="Center" AutomationProperties.AutomationId="ReportsCenterWindow.AuditTrail" Click="AuditTrail_Click"/>
-                        </Grid>
-                    </Border>
-                    <Border Style="{StaticResource ReportCardStyle}">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0">
-                                <TextBlock Text="سجل تدقيق التصدير والطباعة والإيصالات" Style="{StaticResource CardTitleStyle}"/>
-                                <TextBlock Style="{StaticResource CardDescStyle}"
-                                           Text="من صدّر أو طبع ماذا ومتى وبأي صيغة وإلى أين، ونجح أم فشل — سجل محلي على هذا الجهاز بسلسلة بصمات، مع بحث وفلترة وتصدير عبر نواة التصدير نفسها. للمسؤول والمدير فقط."/>
-                            </StackPanel>
-                            <Button Grid.Column="1" Content="فتح" Style="{StaticResource ReportOpenButtonStyle}"
-                                    VerticalAlignment="Center" AutomationProperties.AutomationId="ReportsCenterWindow.ExportAudit" Click="ExportAudit_Click"/>
-                        </Grid>
-                    </Border>
-                </StackPanel>
-
-            </StackPanel>
-        </ScrollViewer>
+                        </Border>
+                        <TextBlock x:Name="TabsDefinitionText" Style="{StaticResource CardDescStyle}"
+                                   TextWrapping="Wrap"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+        </TabControl>
 
         <!-- Footer -->
         <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,15,0,0">

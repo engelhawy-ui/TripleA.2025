@@ -9,7 +9,7 @@
         xmlns:views="clr-namespace:SimpleAccountingAppNew.Views"
         mc:Ignorable="d"
         FlowDirection="RightToLeft"
-        Background="{StaticResource PrimaryBackgroundColor}">
+        Background="{DynamicResource UiContentBackgroundBrush}">
     <UserControl.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
@@ -27,24 +27,24 @@
                 <Setter Property="MinHeight" Value="35"/>
                 <Style.Triggers>
                     <DataTrigger Binding="{Binding Type}" Value="Opening">
-                        <Setter Property="Background" Value="#FEF9E7"/>
+                        <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/>
                         <Setter Property="FontWeight" Value="Bold"/>
                     </DataTrigger>
                     <DataTrigger Binding="{Binding Type}" Value="ClientDirectHeader">
-                        <Setter Property="Background" Value="#F4ECF7"/>
+                        <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/>
                         <Setter Property="FontWeight" Value="Bold"/>
                     </DataTrigger>
                     <DataTrigger Binding="{Binding Type}" Value="ClientDirectTotal">
-                        <Setter Property="Background" Value="#E8DAEF"/>
+                        <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/>
                         <Setter Property="FontWeight" Value="Bold"/>
                     </DataTrigger>
                     <DataTrigger Binding="{Binding Type}" Value="AttributionWarningHeader">
-                        <Setter Property="Background" Value="#FDEDEC"/>
+                        <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/>
                         <Setter Property="FontWeight" Value="Bold"/>
                     </DataTrigger>
                     <DataTrigger Binding="{Binding Type}" Value="EmptyNote">
-                        <Setter Property="Background" Value="#F8F9F9"/>
-                        <Setter Property="Foreground" Value="#616A6B"/>
+                        <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/>
+                        <Setter Property="Foreground" Value="{DynamicResource UiTextSecondaryBrush}"/>
                         <Setter Property="FontStyle" Value="Italic"/>
                     </DataTrigger>
                 </Style.Triggers>
@@ -69,7 +69,7 @@
         </Grid.ColumnDefinitions>
 
         <!-- Main Content -->
-        <Grid Grid.Column="0" Margin="20" Background="{StaticResource PrimaryBackgroundColor}">
+        <Grid Grid.Column="0" Margin="20" Background="{DynamicResource PrimaryBackgroundColor}">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <!-- 0: عنوان الصفحة -->
@@ -215,29 +215,29 @@
                 </Grid.RowDefinitions>
 
                 <!-- إجمالي المستحقات -->
-                <Border Grid.Column="0" Grid.ColumnSpan="2" Background="#FFF5F5" BorderBrush="#E74C3C" BorderThickness="1" CornerRadius="5" Padding="10,5" Margin="0,0,10,0">
+                <Border Grid.Column="0" Grid.ColumnSpan="2" Background="{DynamicResource UiDangerSoftBrush}" BorderBrush="{DynamicResource UiDangerBrush}" BorderThickness="1" CornerRadius="5" Padding="10,5" Margin="0,0,10,0">
                     <WrapPanel>
-                        <TextBlock Text="إجمالي المستحقات خلال الفترة (مدين):" FontWeight="Bold" VerticalAlignment="Center" Foreground="#C0392B" FontSize="14"/>
+                        <TextBlock Text="إجمالي المستحقات خلال الفترة (مدين):" FontWeight="Bold" VerticalAlignment="Center" Foreground="{DynamicResource UiDangerTextBrush}" FontSize="14"/>
                         <TextBlock x:Name="TotalDebitTextBlock" FontWeight="Bold" Margin="10,0,0,0" Text="{Binding TotalDebit, StringFormat='N2'}"
-                                   FontFamily="Consolas, Courier New, monospace" FontSize="16" Foreground="#E74C3C" VerticalAlignment="Center"/>
+                                   FontFamily="Consolas, Courier New, monospace" FontSize="16" Foreground="{DynamicResource UiDangerTextBrush}" VerticalAlignment="Center"/>
                     </WrapPanel>
                 </Border>
 
                 <!-- إجمالي المدفوعات -->
-                <Border Grid.Column="2" Grid.ColumnSpan="2" Background="#F5FFF5" BorderBrush="#27AE60" BorderThickness="1" CornerRadius="5" Padding="10,5" Margin="5,0">
+                <Border Grid.Column="2" Grid.ColumnSpan="2" Background="{DynamicResource UiSuccessSoftBrush}" BorderBrush="{DynamicResource UiSuccessBrush}" BorderThickness="1" CornerRadius="5" Padding="10,5" Margin="5,0">
                     <WrapPanel>
-                        <TextBlock Text="إجمالي المدفوعات خلال الفترة (دائن):" FontWeight="Bold" VerticalAlignment="Center" Foreground="#229954" FontSize="14"/>
+                        <TextBlock Text="إجمالي المدفوعات والخصومات خلال الفترة (دائن):" FontWeight="Bold" VerticalAlignment="Center" Foreground="{DynamicResource UiSuccessTextBrush}" FontSize="14"/>
                         <TextBlock x:Name="TotalCreditTextBlock" FontWeight="Bold" Margin="10,0,0,0" Text="{Binding TotalCredit, StringFormat='N2'}"
-                                   FontFamily="Consolas, Courier New, monospace" FontSize="16" Foreground="#27AE60" VerticalAlignment="Center"/>
+                                   FontFamily="Consolas, Courier New, monospace" FontSize="16" Foreground="{DynamicResource UiDangerTextBrush}" VerticalAlignment="Center"/>
                     </WrapPanel>
                 </Border>
 
                 <!-- الرصيد النهائي -->
-                <Border Grid.Column="4" Grid.ColumnSpan="2" Background="#F0F8FF" BorderBrush="#3498DB" BorderThickness="1" CornerRadius="5" Padding="10,5" Margin="10,0,0,0">
+                <Border Grid.Column="4" Grid.ColumnSpan="2" Background="{DynamicResource UiInfoSoftBrush}" BorderBrush="{DynamicResource UiPrimaryBrush}" BorderThickness="1" CornerRadius="5" Padding="10,5" Margin="10,0,0,0">
                     <WrapPanel>
-                        <TextBlock Text="الرصيد النهائي:" FontWeight="Bold" VerticalAlignment="Center" Foreground="#2874A6" FontSize="14"/>
+                        <TextBlock Text="الرصيد النهائي:" FontWeight="Bold" VerticalAlignment="Center" Foreground="{DynamicResource UiPrimaryTextBrush}" FontSize="14"/>
                         <TextBlock x:Name="FinalBalanceTextBlock" FontWeight="Bold" Margin="10,0,0,0" Text="{Binding FinalBalance, StringFormat='N2'}"
-                                   FontFamily="Consolas, Courier New, monospace" FontSize="16" Foreground="#3498DB" VerticalAlignment="Center"/>
+                                   FontFamily="Consolas, Courier New, monospace" FontSize="16" Foreground="{DynamicResource UiDangerTextBrush}" VerticalAlignment="Center"/>
                     </WrapPanel>
                 </Border>
             </Grid>
@@ -268,17 +268,17 @@
                     <Style TargetType="Button" BasedOn="{StaticResource PrimaryButtonStyle}">
                         <Style.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter Property="Background" Value="#005C99"/>
-                                <Setter Property="BorderBrush" Value="#005C99"/>
+                                <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/>
+                                <Setter Property="BorderBrush" Value="{DynamicResource UiPrimaryBrush}"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter Property="Background" Value="#004C80"/>
-                                <Setter Property="BorderBrush" Value="#004C80"/>
+                                <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/>
+                                <Setter Property="BorderBrush" Value="{DynamicResource UiPrimaryBrush}"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
-                                <Setter Property="Background" Value="#9CA3AF"/>
-                                <Setter Property="BorderBrush" Value="#9CA3AF"/>
-                                <Setter Property="Foreground" Value="White"/>
+                                <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/>
+                                <Setter Property="BorderBrush" Value="{DynamicResource UiPrimaryBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource UiTextSecondaryBrush}"/>
                                 <Setter Property="Opacity" Value="0.65"/>
                                 <Setter Property="Cursor" Value="Arrow"/>
                             </Trigger>

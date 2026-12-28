@@ -36,9 +36,6 @@
 // - Permission denial never closes the Shell: the content is
 //   replaced by the Arabic denial message. The guard re-checks
 //   on every Loaded, so a role change is honoured on re-host.
-using System;
-using System.Collections.Generic;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -47,6 +44,7 @@ using System.Windows.Media;
 using SimpleAccountingAppNew.Controls;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.Navigation;
+using SimpleAccountingAppNew.Views.Ui;
 
 namespace SimpleAccountingAppNew.Views
 {
@@ -799,7 +797,7 @@ namespace SimpleAccountingAppNew.Views
             }
             else
             {
-                MessageBox.Show(
+                AppDialogs.Show(
                     _deniedMessageFactory?.Invoke()
                     ?? _deniedMessage
                     ?? "صلاحية غير كافية لفتح هذه الشاشة.",
@@ -821,7 +819,7 @@ namespace SimpleAccountingAppNew.Views
                 Margin = new Thickness(24),
                 FlowDirection = FlowDirection.RightToLeft
             });
-            MessageBox.Show(message, "صلاحية غير كافية",
+            AppDialogs.Show(message, "صلاحية غير كافية",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }

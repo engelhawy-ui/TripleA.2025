@@ -1,12 +1,8 @@
-using System;
 using System.Buffers.Binary;
 using System.IO;
-using System.Collections.Generic;
-using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using System.Threading;
 
 namespace SimpleAccountingAppNew.Services
 {
@@ -450,9 +446,7 @@ namespace SimpleAccountingAppNew.Services
             _unprotect = unprotect;
         }
 
-        public static string DefaultPath => Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            AppProfile.LocalRootName, "backup-encryption.secret");
+        public static string DefaultPath => AppProfile.LocalPath("backup-encryption.secret");
 
         public bool HasPassword => TryGetPassword() != null;
 
@@ -491,7 +485,7 @@ namespace SimpleAccountingAppNew.Services
             }
             finally
             {
-                try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+                try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch (Exception ex) { System.Diagnostics.Trace.WriteLine($"BackupEncryption temp cleanup: {ex.Message}"); }
             }
         }
 

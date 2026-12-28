@@ -1,11 +1,8 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using System.Windows;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.Export;
-using SimpleAccountingAppNew.Services.Navigation;
+using SimpleAccountingAppNew.Views.Ui;
 
 namespace SimpleAccountingAppNew.Views
 {
@@ -134,7 +131,7 @@ namespace SimpleAccountingAppNew.Views
         {
             try
             {
-                using var context = new AppDbContext();
+                using var context = AppDbContextFactory.Default.CreateDbContext();
                 _items = CashFlowForecastService.LoadItems(context);
                 var (opening, custody, official) =
                     CashFlowForecastService.LoadOpening(context);
@@ -186,14 +183,14 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (PermissionDeniedException ex)
             {
-                MessageBox.Show(
+                AppDialogs.Show(
                     ArabicError.Format("تحميل التدفق النقدي المتوقع", ex),
                     "التدفق النقدي المتوقع",
                     MessageBoxButton.OK, MessageBoxImage.Warning);
             }
             catch (Exception ex)
             {
-                MessageBox.Show(
+                AppDialogs.Show(
                     ArabicError.Format("تحميل التدفق النقدي المتوقع",
                         ex.InnerException ?? ex),
                     "التدفق النقدي المتوقع",
@@ -257,7 +254,7 @@ namespace SimpleAccountingAppNew.Views
             var item = SelectedItem();
             if (item == null)
             {
-                MessageBox.Show("اختر بندًا أولًا.",
+                AppDialogs.Show("اختر بندًا أولًا.",
                     "التدفق النقدي المتوقع",
                     MessageBoxButton.OK, MessageBoxImage.Information);
                 return false;
@@ -279,7 +276,7 @@ namespace SimpleAccountingAppNew.Views
                 item.IsExcluded = exclude;
                 item.ExcludeReason = exclude
                     ? ExcludeReasonBox.Text.Trim() : null;
-                using var context = new AppDbContext();
+                using var context = AppDbContextFactory.Default.CreateDbContext();
                 CashFlowForecastService.SaveItem(context, item);
                 ResetTrackedDirty();
                 Refresh();
@@ -287,7 +284,7 @@ namespace SimpleAccountingAppNew.Views
             }
             catch (Exception ex)
             {
-                MessageBox.Show(
+                AppDialogs.Show(
                     ArabicError.Format("حفظ ضبط البند",
                         ex.InnerException ?? ex),
                     "التدفق النقدي المتوقع",
@@ -312,13 +309,13 @@ namespace SimpleAccountingAppNew.Views
                 return;
             try
             {
-                using var context = new AppDbContext();
+                using var context = AppDbContextFactory.Default.CreateDbContext();
                 CashFlowForecastService.SaveItem(context, dialog.Item);
                 Refresh();
             }
             catch (Exception ex)
             {
-                MessageBox.Show(
+                AppDialogs.Show(
                     ArabicError.Format("إضافة بند يدوي",
                         ex.InnerException ?? ex),
                     "التدفق النقدي المتوقع",
@@ -386,7 +383,7 @@ namespace SimpleAccountingAppNew.Views
                 ExportAuditRecorder.TryRecord(auditContext,
                     ExportAuditOutcome.Failure, "Txt",
                     dialog.FileName, error: ex.Message);
-                MessageBox.Show(
+                AppDialogs.Show(
                     ArabicError.Format("تصدير تقرير التدفق النقدي",
                         ex.InnerException ?? ex),
                     "التدفق النقدي المتوقع",
@@ -395,7 +392,7 @@ namespace SimpleAccountingAppNew.Views
             }
             ExportAuditRecorder.TryRecord(auditContext,
                 ExportAuditOutcome.Success, "Txt", dialog.FileName);
-            MessageBox.Show("اتصدّر التقرير.", "التدفق النقدي المتوقع",
+            AppDialogs.Show("اتصدّر التقرير.", "التدفق النقدي المتوقع",
                 MessageBoxButton.OK, MessageBoxImage.Information);
         }
 

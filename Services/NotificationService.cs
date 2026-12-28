@@ -1,14 +1,13 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Models.SiteManagement;
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using SimpleAccountingAppNew.Services.Navigation;
+using SimpleAccountingAppNew.Services.Plan4.Modules;
 
 namespace SimpleAccountingAppNew.Services
 {
@@ -321,6 +320,12 @@ namespace SimpleAccountingAppNew.Services
         /// </summary>
         public void MarkAsRead(int notificationId)
         {
+            // خطة 4 مهمة 39: سجل الإشعار (نواة) بسياسة
+            // صلاحية السجل في الخدمة قبل الكتابة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Notifications, "notification",
+                notificationId.ToString(CultureInfo.InvariantCulture),
+                RecordAction.Edit, AppPermission.View);
             var notification = _context.Notifications.Find(notificationId);
             if (notification != null)
             {
@@ -342,6 +347,11 @@ namespace SimpleAccountingAppNew.Services
                 throw new PermissionDeniedException(AppPermission.Edit,
                     PermissionService.DeniedMessage(
                         PermissionService.CurrentRole, AppPermission.Edit));
+            // خطة 4 مهمة 39: بوابة سجل النواة أيضًا (مديول
+            // معطّل يرفض) لا صلاحية الفعل وحدها.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Notifications, "notification",
+                "all", RecordAction.Edit);
             var now = DateTime.Now;
             // يشمل المقروء قديمًا بلا ReadAt (صفوف قبل توحيد الختم):
             // بعد «تعليم الكل كمقروء» لا يبقى مقروء بلا وقت قراءة.
@@ -364,7 +374,7 @@ namespace SimpleAccountingAppNew.Services
         // المقارنة بالمبلغ المعروض (خانتان عشريتان) حتى لا
         // يُبعث الإشعار المحذوف لفرق كسور لا يراه المستخدم.
         private static decimal NormalizeAmount(decimal amount) =>
-            decimal.Round(amount, 2);
+            decimal.Round(amount, 2, MidpointRounding.AwayFromZero);
 
         private static string EncodeAmountData(decimal amount) =>
             JsonSerializer.Serialize(new Dictionary<string, decimal>
@@ -465,6 +475,10 @@ namespace SimpleAccountingAppNew.Services
         /// </summary>
         public void DeleteNotification(int notificationId)
         {
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Notifications, "notification",
+                notificationId.ToString(CultureInfo.InvariantCulture),
+                RecordAction.Delete);
             var notification = _context.Notifications.Find(notificationId);
             if (notification != null)
             {
@@ -480,6 +494,11 @@ namespace SimpleAccountingAppNew.Services
                 throw new PermissionDeniedException(AppPermission.Delete,
                     PermissionService.DeniedMessage(
                         PermissionService.CurrentRole, AppPermission.Delete));
+            // خطة 4 مهمة 39: بوابة سجل النواة أيضًا (مديول
+            // معطّل يرفض) لا صلاحية الفعل وحدها.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Notifications, "notification",
+                "all", RecordAction.Delete);
         }
 
         /// <summary>
@@ -949,6 +968,24 @@ namespace SimpleAccountingAppNew.Services
                 var current = result.TryGetValue(row.SupplierId, out var v)
                     ? v : (0m, (DateTime?)null);
                 result[row.SupplierId] = (current.Item1 - row.Total, current.Item2);
+            }
+            // مستخلصات BOQ بتعريف كشف المقاول نفسه حتى لا يختفي
+            // التزام مقاول من تنبيه المستحقات وهو ظاهر في كشفه
+            var certificateLiability = FinancialSummaryService
+                .CertificateNetLiabilityBySupplier(
+                    _context.ContractorCertificateInvoices
+                        .AsNoTracking().ToList(),
+                    _context.ProgressCertificates
+                        .AsNoTracking().ToList(),
+                    DateTime.Today);
+            foreach (var (supplierId, liability) in certificateLiability)
+            {
+                if (onlySupplierIds != null
+                    && !onlySupplierIds.Contains(supplierId))
+                    continue;
+                var current = result.TryGetValue(supplierId, out var v)
+                    ? v : (0m, (DateTime?)null);
+                result[supplierId] = (current.Item1 + liability, current.Item2);
             }
             return result;
         }

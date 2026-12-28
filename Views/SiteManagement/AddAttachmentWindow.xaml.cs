@@ -3,12 +3,10 @@ using Microsoft.Win32;
 using SimpleAccountingAppNew.Models.SiteManagement;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.SiteManagement;
-using System;
-using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Windows;
 using System.Windows.Input;
+using SimpleAccountingAppNew.Views.Ui;
 
 namespace SimpleAccountingAppNew.Views.SiteManagement
 {
@@ -23,7 +21,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         public AddAttachmentWindow(int projectId)
         {
             InitializeComponent();
-            _context = new AppDbContext();
+            _context = AppDbContextFactory.Default.CreateDbContext();
             _attachmentService = new SiteAttachmentService(_context);
             _projectId = projectId;
 
@@ -86,13 +84,13 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                     _filesData.Add(File.ReadAllBytes(fileName));
                 }
                 if (rejected.Count > 0)
-                    MessageBox.Show(
+                    AppDialogs.Show(
                         "رُفضت ملفات خارج القائمة البيضاء (تنفيذي/سكربت/ماكرو/رابط/أرشيف/HTML/SVG):\n" +
                         string.Join("\n", rejected) +
                         "\n\nالمسموح: صور (JPG/PNG) وPDF ومستندات مكتبية آمنة (Word/Excel/PowerPoint/نصي) فقط.",
                         "ملفات غير مسموحة", MessageBoxButton.OK, MessageBoxImage.Warning);
                 if (skipped.Count > 0)
-                    MessageBox.Show($"تم تخطي ملفات أكبر من 100 ميجا:\n{string.Join("\n", skipped)}", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    AppDialogs.Show($"تم تخطي ملفات أكبر من 100 ميجا:\n{string.Join("\n", skipped)}", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
 
                 SelectedFileNameText.Text = $"تم اختيار {_fileNames.Count} ملف";
                 FileSizeText.Text = $"{_filesData.Sum(f => f.Length) / 1024} KB";
@@ -106,7 +104,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             {
                 if (_filesData.Count == 0)
                 {
-                    MessageBox.Show("اختر ملف أولاً", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    AppDialogs.Show("اختر ملف أولاً", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
 
@@ -126,7 +124,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                                 SitePhotoStorageService.PhotoDate(_filesData[i], _fileNames[i]), stages);
                             if (suggestion != null)
                             {
-                                var answer = MessageBox.Show(
+                                var answer = AppDialogs.Show(
                                     $"الصورة «{System.IO.Path.GetFileName(_fileNames[i])}» تاريخها {suggestion.PhotoDate:yyyy-MM-dd}.\n" +
                                     $"المرحلة المقترحة: {suggestion.StageName} (ثقة {suggestion.Confidence}٪ — {suggestion.Reason}).\n\n" +
                                     "نعم = اعتماد المرحلة المقترحة، لا = حفظها غير مصنفة، إلغاء = تخطي الصورة.",
@@ -161,9 +159,9 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 }
 
                 if (failed.Count > 0)
-                    MessageBox.Show($"تمت إضافة {successCount} مرفق، وفشل: {string.Join("، ", failed)}", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    AppDialogs.Show($"تمت إضافة {successCount} مرفق، وفشل: {string.Join("، ", failed)}", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
                 else
-                    MessageBox.Show($"تم إضافة {successCount} مرفق بنجاح", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                    AppDialogs.Show($"تم إضافة {successCount} مرفق بنجاح", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
                 DialogResult = true;
                 Close();
             }
@@ -199,7 +197,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 string manifestPath = System.IO.Path.Combine(packageFolder, "manifest.json");
                 if (!File.Exists(manifestPath))
                 {
-                    MessageBox.Show("المجلد ده مش حزمة موبايل: ملف manifest.json غير موجود.",
+                    AppDialogs.Show("المجلد ده مش حزمة موبايل: ملف manifest.json غير موجود.",
                         "حزمة غير صالحة", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
@@ -210,7 +208,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 if (!string.IsNullOrWhiteSpace(package.ProjectCode) &&
                     !string.Equals(package.ProjectCode, project.ProjectCode, StringComparison.OrdinalIgnoreCase))
                 {
-                    MessageBox.Show($"الحزمة دي لمشروع {package.ProjectCode}، والمفتوح حاليًا {project.ProjectCode}، فلم تُستورد.",
+                    AppDialogs.Show($"الحزمة دي لمشروع {package.ProjectCode}، والمفتوح حاليًا {project.ProjectCode}، فلم تُستورد.",
                         "مشروع مختلف", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
@@ -254,7 +252,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                     }
                     catch (Exception ex) { App.LogException(ex, "AddAttachment.MobileImport"); failed.Add($"{item.File}: تعذّر الاستيراد — {ArabicError.AdviceFor(ex.InnerException ?? ex)}"); }
                 }
-                MessageBox.Show(failed.Count == 0
+                AppDialogs.Show(failed.Count == 0
                     ? $"تم استيراد {ok} صورة من الموبايل وحفظها في ملف العميل حسب المرحلة."
                     : $"تم استيراد {ok} صورة، وفشل:\n{string.Join("\n", failed)}",
                     "استيراد صور الموبايل", MessageBoxButton.OK,

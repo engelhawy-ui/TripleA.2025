@@ -8,7 +8,7 @@
         xmlns:views="clr-namespace:SimpleAccountingAppNew.Views"
         mc:Ignorable="d"
         FlowDirection="RightToLeft"
-        Background="#F5F5F5">
+        Background="{DynamicResource UiContentBackgroundBrush}">
 
     <UserControl.Resources>
         <ResourceDictionary>
@@ -50,7 +50,7 @@
         <!-- قسم البحث والأزرار الرئيسية -->
         <Border Grid.Row="2" Grid.Column="0" Style="{StaticResource BorderStyle}" Margin="0,0,10,0">
             <StackPanel>
-                <TextBlock Text="🔍 البحث الشامل" FontWeight="Bold" FontSize="14" Margin="0,0,0,10" Foreground="#212121"/>
+                <TextBlock Text="🔍 البحث الشامل" FontWeight="Bold" FontSize="14" Margin="0,0,0,10" Foreground="{DynamicResource UiTextBrush}"/>
                 <TextBlock Text="بحث (الاسم - الكود - رقم القطعة)" FontSize="12" Margin="5"/>
                 <TextBox x:Name="PieceNumberSearch" Width="200" Margin="5" TextChanged="PieceNumberSearch_SearchChanged"/>
             </StackPanel>
@@ -81,7 +81,7 @@
                     <DataTemplate>
                         <StackPanel Orientation="Vertical" Margin="5">
                             <TextBlock Text="{Binding OwnerName}" FontWeight="Bold" FontSize="14"/>
-                            <TextBlock Text="{Binding PieceSummary}" FontSize="12" Foreground="#595959"/>
+                            <TextBlock Text="{Binding PieceSummary}" FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}"/>
                         </StackPanel>
                     </DataTemplate>
                 </ListBox.ItemTemplate>
@@ -89,10 +89,11 @@
         </Border>
 
         <!-- فاصل مرن: اسحب لتكبير قائمة العملاء أو تصغيرها -->
-        <GridSplitter Grid.Row="3" Grid.Column="1" Width="6"
+        <GridSplitter x:Name="ClientsListSplitter" Grid.Row="3" Grid.Column="1" Width="6"
+                      DragCompleted="ClientsListSplitter_DragCompleted"
                       HorizontalAlignment="Stretch"
                       VerticalAlignment="Stretch"
-                      Background="#CFD8DC" Cursor="SizeWE"
+                      Background="{DynamicResource UiMutedBackgroundBrush}" Cursor="SizeWE"
                       ResizeDirection="Columns"
                       ResizeBehavior="PreviousAndNext"
                       ToolTip="اسحب لتكبير قائمة العملاء أو تصغيرها"
@@ -106,7 +107,7 @@
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
-            <TextBlock Grid.Row="0" Text="تفاصيل العميل وبيانات القطعة" FontWeight="Bold" FontSize="16" Margin="0,0,0,15" Foreground="#212121"/>
+            <TextBlock Grid.Row="0" Text="تفاصيل العميل وبيانات القطعة" FontWeight="Bold" FontSize="16" Margin="0,0,0,15" Foreground="{DynamicResource UiTextBrush}"/>
 
             <Border Grid.Row="1" Style="{StaticResource BorderStyle}">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
@@ -150,10 +151,10 @@
                             </Grid.RowDefinitions>
 
                             <!-- بيانات العميل -->
-                            <TextBlock Grid.Row="0" Grid.ColumnSpan="6" Text="بيانات العميل" FontWeight="Bold" FontSize="14" Margin="0,0,0,10" Foreground="#212121"/>
+                            <TextBlock Grid.Row="0" Grid.ColumnSpan="6" Text="بيانات العميل" FontWeight="Bold" FontSize="14" Margin="0,0,0,10" Foreground="{DynamicResource UiTextBrush}"/>
 
                             <TextBlock Grid.Row="1" Grid.Column="0" Text="كود العميل:" Margin="0,8,10,8" VerticalAlignment="Center"/>
-                            <TextBox x:Name="ClientCodeTextBox" Grid.Row="1" Grid.Column="1" Height="32" Margin="0,5,0,5" IsReadOnly="True" Background="#EFEFEF"/>
+                            <TextBox x:Name="ClientCodeTextBox" Grid.Row="1" Grid.Column="1" Height="32" Margin="0,5,0,5" IsReadOnly="True" Background="{DynamicResource UiSurfaceAltBrush}"/>
 
                             <TextBlock Grid.Row="1" Grid.Column="2" Text="اسم المالك:" Margin="0,8,10,8" VerticalAlignment="Center"/>
                             <TextBox x:Name="OwnerNameTextBox" Grid.Row="1" Grid.Column="3" Height="32" Margin="0,5,0,5"/>
@@ -187,9 +188,9 @@
 
 
                             <!-- بيانات القطعة -->
-                            <TextBlock Grid.Row="5" Grid.ColumnSpan="6" Text="بيانات القطعة" FontWeight="Bold" FontSize="16" Margin="0,15,0,10" Foreground="#212121"/>
+                            <TextBlock Grid.Row="5" Grid.ColumnSpan="6" Text="بيانات القطعة" FontWeight="Bold" FontSize="16" Margin="0,15,0,10" Foreground="{DynamicResource UiTextBrush}"/>
 
-                            <TextBlock Grid.Row="6" Grid.ColumnSpan="6" Text="حدود القطعة ومحضر الاستلام واستشاري التربة" FontWeight="Bold" FontSize="14" Margin="0,5,0,5" Foreground="#1565C0"/>
+                            <TextBlock Grid.Row="6" Grid.ColumnSpan="6" Text="حدود القطعة ومحضر الاستلام واستشاري التربة" FontWeight="Bold" FontSize="14" Margin="0,5,0,5" Foreground="{DynamicResource UiPrimaryTextBrush}"/>
 
                             <!-- حدود القطعة ومحضر الاستلام واستشاري التربة (اختيارية) -->
                             <TextBlock Grid.Row="7" Grid.Column="0" Text="الحد الشمالي:" Margin="0,8,10,8" VerticalAlignment="Center"/>
@@ -243,7 +244,7 @@
 
                             <!-- إضافة خانتي المدينة والمحافظة للقطعة -->
                             <TextBlock Grid.Row="11" Grid.Column="2" Text="المدينة (القطعة):" Margin="0,8,10,8" VerticalAlignment="Center"/>
-                            <TextBox x:Name="PieceCityTextBox" Grid.Row="11" Grid.Column="3" Height="32" Margin="0,5,0,5" IsReadOnly="True" Background="#EFEFEF" ToolTip="تتعبأ من مدينة الترخيص المختارة أعلاه"/>
+                            <TextBox x:Name="PieceCityTextBox" Grid.Row="11" Grid.Column="3" Height="32" Margin="0,5,0,5" IsReadOnly="True" Background="{DynamicResource UiSurfaceAltBrush}" ToolTip="تتعبأ من مدينة الترخيص المختارة أعلاه"/>
 
                             <TextBlock Grid.Row="11" Grid.Column="4" Text="المحافظة (القطعة):" Margin="0,8,10,8" VerticalAlignment="Center"/>
                             <TextBox x:Name="PieceGovernorateTextBox" Grid.Row="11" Grid.Column="5" Height="32" Margin="0,5,0,5"/>
@@ -273,10 +274,10 @@
                             <TextBox x:Name="LandLengthTextBox" Grid.Row="14" Grid.Column="3" Height="32" Margin="0,5,0,5" LostFocus="CalculateLandWidth_LostFocus" PreviewTextInput="ValidateDecimalInput"/>
 
                             <TextBlock Grid.Row="14" Grid.Column="4" Text="عرض الأرض (م):" Margin="0,8,10,8" VerticalAlignment="Center"/>
-                            <TextBox x:Name="LandWidthTextBox" Grid.Row="14" Grid.Column="5" Height="32" Margin="0,5,0,5" IsReadOnly="True" Background="#EFEFEF"/>
+                            <TextBox x:Name="LandWidthTextBox" Grid.Row="14" Grid.Column="5" Height="32" Margin="0,5,0,5" IsReadOnly="True" Background="{DynamicResource UiSurfaceAltBrush}"/>
 
                             <!-- بيانات موقع هيئة المجتمعات العمرانية - قسم جديد -->
-                            <TextBlock Grid.Row="15" Grid.ColumnSpan="6" Text="بيانات موقع هيئة المجتمعات العمرانية" FontWeight="Bold" FontSize="16" Margin="0,15,0,10" Foreground="#212121"/>
+                            <TextBlock Grid.Row="15" Grid.ColumnSpan="6" Text="بيانات موقع هيئة المجتمعات العمرانية" FontWeight="Bold" FontSize="16" Margin="0,15,0,10" Foreground="{DynamicResource UiTextBrush}"/>
 
                             <TextBlock Grid.Row="16" Grid.Column="0" Text="اسم المستخدم:" Margin="0,8,10,8" VerticalAlignment="Center"/>
                             <TextBox x:Name="UrbanUsernameTextBox" Grid.Row="16" Grid.Column="1" Height="32" Margin="0,5,0,5"/>

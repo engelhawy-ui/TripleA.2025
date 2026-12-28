@@ -1,14 +1,13 @@
-using System;
-using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Security.Cryptography;
 using System.Text.Json;
-using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Models.SiteManagement;
 using SimpleAccountingAppNew.Services.Export;
+using SimpleAccountingAppNew.Services.Navigation;
+using SimpleAccountingAppNew.Services.Plan4.Modules;
+using SimpleAccountingAppNew.Services.Plan4.Persistence;
 
 namespace SimpleAccountingAppNew.Services.SiteManagement
 {
@@ -123,7 +122,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             ValidateInput(input);
             await ValidateReferencesAsync(input);
 
-            int nextNumber = (await _context.SiteNotes
+            int floor = (await _context.SiteNotes
                 .Where(n => n.ProjectId == input.ProjectId && n.IsSnag)
                 .Select(n => n.SnagNumber)
                 .ToListAsync())
@@ -131,6 +130,11 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 .Select(n => n!.Value)
                 .DefaultIfEmpty(0)
                 .Max() + 1;
+            int nextNumber = checked((int)
+                await NumberSequenceAllocator.ReserveAsync(
+                    _context, 0,
+                    $"legacy:snag:project:{input.ProjectId}",
+                    0, floor));
 
             var note = new SiteNote
             {
@@ -587,27 +591,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         }
 
         /// <summary>ربط مرفق مشروع قائم بالبند دون نسخ أو حذف أصل.</summary>
-        public async Task<SiteAttachment> LinkExistingAttachmentAsync(
-            int attachmentId, int noteId, string role, SnagActor actor)
-        {
-            Require(actor, AppPermission.Edit);
-            var note = await LoadSnagAsync(noteId);
-            var attachment = await _context.SiteAttachments
-                .FirstOrDefaultAsync(a => a.Id == attachmentId)
-                ?? throw new SnagException("المرفق غير موجود.");
-            if (attachment.ProjectId != note.ProjectId)
-                throw new SnagException("المرفق تابع لمشروع آخر.");
-            attachment.NoteId = note.Id;
-            attachment.SnagPhotoRole = role;
-            attachment.ShowInClientReport = false;
-            if (File.Exists(attachment.FilePath))
-                attachment.ContentHash =
-                    Sha256Hex(await File.ReadAllBytesAsync(attachment.FilePath));
-            await _context.SaveChangesAsync();
-            return attachment;
-        }
-
-        // ---------- تقرير التسليم المحفوظ ----------
+         // ---------- تقرير التسليم المحفوظ ----------
 
         /// <summary>
         /// توليد تقرير قائمة تسليم PDF مكتمل بصوره وحفظه داخل
@@ -1236,6 +1220,12 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 && permission == AppPermission.ApproveSnagClosure)
                 throw new PermissionDeniedException(permission,
                     PermissionService.DeniedMessage(null, permission));
+            // خطة 4 مهمة 39: بند التسليم سجل مديول المواقع
+            // بسياسة صلاحية السجل فوق صلاحية الفاعل.
+            RecordAccessGate.RequireForActor(
+                ShellRoutes.Sites, "snag", "record",
+                permission, actor.UserKey, actor.Username,
+                actor.Role);
         }
 
         private static void ValidateInput(

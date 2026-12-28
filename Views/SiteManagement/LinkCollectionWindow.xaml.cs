@@ -3,11 +3,9 @@ using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Models.SiteManagement;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.SiteManagement;
-using System;
-using System.Linq;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using SimpleAccountingAppNew.Views.Ui;
 
 namespace SimpleAccountingAppNew.Views.SiteManagement
 {
@@ -25,7 +23,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         public LinkCollectionWindow(int contractId)
         {
             InitializeComponent();
-            _context = new AppDbContext();
+            _context = AppDbContextFactory.Default.CreateDbContext();
             _feeService = new SupervisionFeeService(_context);
             _contractId = contractId;
 
@@ -48,7 +46,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                     .FirstOrDefaultAsync(c => c.ID == _contractId);
                 if (contract == null)
                 {
-                    MessageBox.Show("تعذر العثور على عقد الإشراف المحدد.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                    AppDialogs.Show("تعذر العثور على عقد الإشراف المحدد.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                     Close();
                     return;
                 }
@@ -99,7 +97,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
                 if (transactions.Count == 0)
                 {
-                    MessageBox.Show("لا توجد دفعات واردة مسجلة لهذا العميل حتى الآن.", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Information);
+                    AppDialogs.Show("لا توجد دفعات واردة مسجلة لهذا العميل حتى الآن.", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Information);
                 }
             }
             catch (Exception ex)
@@ -122,13 +120,13 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         {
             if (TransactionsDataGrid.SelectedItem is not CollectionTransactionRow selected)
             {
-                MessageBox.Show("الرجاء اختيار دفعة من القائمة", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppDialogs.Show("الرجاء اختيار دفعة من القائمة", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
             if (!decimal.TryParse(AmountTextBox.Text, out var amount) || amount <= 0)
             {
-                MessageBox.Show("أدخل مبلغ تخصيص صحيحًا أكبر من صفر", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppDialogs.Show("أدخل مبلغ تخصيص صحيحًا أكبر من صفر", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
@@ -143,7 +141,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                                  && selectedItemId > 0
                     ? selectedItemId : null;
                 await _feeService.RecordCollectionAsync(_contractId, selected.TransactionId, allocatedTo, amount, feeItemId);
-                MessageBox.Show("تم ربط الدفعة بالعقد بنجاح", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                AppDialogs.Show("تم ربط الدفعة بالعقد بنجاح", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
                 await LoadDataAsync();
             }
             catch (Exception ex)

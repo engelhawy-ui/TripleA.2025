@@ -1,5 +1,4 @@
-﻿using System;
-using System.ComponentModel.DataAnnotations;
+﻿using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 namespace SimpleAccountingAppNew.Models
 {
@@ -61,9 +60,23 @@ namespace SimpleAccountingAppNew.Models
         [Required]
         public DateTime Date { get; set; }
 
+        // المبلغ بالجنيه دائمًا كما كان (رصيد الخزينة به).
         [Required]
         [Column(TypeName = "REAL")]
         public decimal Amount { get; set; }
+
+        // مرآة دفع عميل بعملة أخرى: نفس حقول حركة العميل
+        // الأصلية (عملة ISO + مبلغ أصلي + سعر صرف صريح جنيه/
+        // وحدة) تفسيرًا صريحًا لقيد الجنيه، لا قيدًا ثانيًا
+        // بعملة أخرى. null كلها = جنيه/مرآة قديمة.
+        [MaxLength(3)]
+        public string? OriginalCurrency { get; set; }
+
+        [Column(TypeName = "decimal(18, 4)")]
+        public decimal? OriginalAmount { get; set; }
+
+        [Column(TypeName = "decimal(18, 6)")]
+        public decimal? ExchangeRateToEgp { get; set; }
 
         public string? FromAccount { get; set; }
         public string? ToAccount { get; set; }

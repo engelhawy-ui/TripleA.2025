@@ -1,4 +1,3 @@
-using System;
 using System.IO;
 using System.Text;
 
@@ -51,9 +50,7 @@ namespace SimpleAccountingAppNew.Services
                     : Environment.GetEnvironmentVariable("TRIPLEA_LOG_PATH");
                 if (!string.IsNullOrWhiteSpace(overridePath))
                     return overridePath;
-                return Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    AppProfile.LocalRootName, "Logs", "app.log");
+                return AppProfile.LocalPath("Logs", "app.log");
             }
         }
 

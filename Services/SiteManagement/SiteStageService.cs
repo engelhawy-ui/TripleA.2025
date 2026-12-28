@@ -1,9 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models.SiteManagement;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading.Tasks;
+using SimpleAccountingAppNew.Services.Navigation;
+using SimpleAccountingAppNew.Services.Plan4.Modules;
 
 namespace SimpleAccountingAppNew.Services.SiteManagement
 {
@@ -19,6 +17,12 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         // بدء مرحلة
         public async Task<SiteProjectStage> StartStageAsync(int stageId)
         {
+            // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل الكتابة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Sites, "site-stage",
+                (stageId).ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                RecordAction.Edit);
             var stage = await _context.SiteProjectStages
                 .Include(s => s.Project)
                 .FirstOrDefaultAsync(s => s.Id == stageId);
@@ -47,14 +51,13 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 stage.Project.UpdatedAt = DateTime.UtcNow;
             }
 
-            await _context.SaveChangesAsync();
-
-            // تحديث نسبة إنجاز المشروع (المؤرشف لا يُدفع لقيد التنفيذ)
-            await RecalculateProjectProgressAsync(stage.ProjectId,
+            // حفظ واحد ذري: المرحلة وحالة/نسبة المشروع وسجل
+            // التدقيق معًا — حفظات متفرقة كانت تترك المرحلة
+            // جارية بنسبة مشروع قديمة أو بلا سجل لو فشل حفظ لاحق.
+            await QueueProjectProgressRecalculationAsync(stage.ProjectId,
                 suppressInProgress: stage.Project.IsArchived);
-
-            // تسجيل سجل التدقيق
-            await AddAuditLogAsync(stage.ProjectId, "StageStarted", $"بدء المرحلة: {stage.StageName}", null, null, stageId);
+            QueueAuditLog(stage.ProjectId, "StageStarted", $"بدء المرحلة: {stage.StageName}", null, null, stageId);
+            await _context.SaveChangesAsync();
 
             return stage;
         }
@@ -62,6 +65,12 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         // إنهاء مرحلة
         public async Task<SiteProjectStage> CompleteStageAsync(int stageId)
         {
+            // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل الكتابة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Sites, "site-stage",
+                (stageId).ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                RecordAction.Edit);
             var stage = await _context.SiteProjectStages
                 .Include(s => s.Project)
                 .FirstOrDefaultAsync(s => s.Id == stageId);
@@ -80,15 +89,13 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             stage.ProgressPercentage = 100m;
             stage.LastUpdatedAt = DateTime.UtcNow;
 
-            await _context.SaveChangesAsync();
-
             // نسبة المشروع وحالته: الإكمال من اكتمال كل المراحل
             // النهائية فقط داخل إعادة الحساب (بندا 3 و5) — مرحلة
             // أب غير مكتملة لا تمنع، وCompletedAt عند الانتقال فقط.
-            await RecalculateProjectProgressAsync(stage.ProjectId);
-
-            // تسجيل سجل التدقيق
-            await AddAuditLogAsync(stage.ProjectId, "StageCompleted", $"إنهاء المرحلة: {stage.StageName}", null, null, stageId);
+            // إعادة الحساب والتدقيق في الحفظ الذري نفسه مع المرحلة.
+            await QueueProjectProgressRecalculationAsync(stage.ProjectId);
+            QueueAuditLog(stage.ProjectId, "StageCompleted", $"إنهاء المرحلة: {stage.StageName}", null, null, stageId);
+            await _context.SaveChangesAsync();
 
             // الإكمال عند 100% — الاستحقاق يصل لكامل نصيب المرحلة (Delta صفر عادةً لأن التقدم سبقه)
             await ApplySupervisionFeeHookAsync(stage, stage.ProgressPercentage, 100m);
@@ -99,6 +106,12 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         // تحديث نسبة إنجاز مرحلة
         public async Task<SiteProjectStage> UpdateStageProgressAsync(int stageId, decimal progress)
         {
+            // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل الكتابة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Sites, "site-stage",
+                (stageId).ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                RecordAction.Edit);
             var stage = await _context.SiteProjectStages
                 .Include(s => s.Project)
                 .FirstOrDefaultAsync(s => s.Id == stageId);
@@ -126,17 +139,14 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 stage.ActualEndDate = null;
             }
 
-            await _context.SaveChangesAsync();
-
-            // تحديث نسبة إنجاز المشروع
-            await RecalculateProjectProgressAsync(stage.ProjectId);
-
-            // تسجيل سجل التدقيق
-            await AddAuditLogAsync(stage.ProjectId, "StageProgressUpdated",
+            // المرحلة ونسبة المشروع والتدقيق في حفظ واحد ذري
+            await QueueProjectProgressRecalculationAsync(stage.ProjectId);
+            QueueAuditLog(stage.ProjectId, "StageProgressUpdated",
                 $"تحديث نسبة إنجاز المرحلة: {stage.StageName}",
                 oldProgress.ToString(),
                 progress.ToString(),
                 stageId);
+            await _context.SaveChangesAsync();
 
             // تحديث استحقاق أتعاب الإشراف (عقود المبلغ الثابت)
             await ApplySupervisionFeeHookAsync(stage, oldProgress, progress);
@@ -147,6 +157,12 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         // تسجيل توقف مرحلة
         public async Task<SiteStagePause> PauseStageAsync(int stageId, string reason, string? additionalDescription = null, bool isExcludedFromDuration = false, bool showReasonToClient = false)
         {
+            // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل الكتابة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Sites, "site-stage",
+                (stageId).ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                RecordAction.Edit);
             var stage = await _context.SiteProjectStages
                 .Include(s => s.Project)
                 .FirstOrDefaultAsync(s => s.Id == stageId);
@@ -195,10 +211,8 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             };
 
             _context.SiteStagePauses.Add(pause);
+            QueueAuditLog(stage.ProjectId, "StagePaused", $"توقف المرحلة: {stage.StageName}", null, reason, stageId);
             await _context.SaveChangesAsync();
-
-            // تسجيل سجل التدقيق
-            await AddAuditLogAsync(stage.ProjectId, "StagePaused", $"توقف المرحلة: {stage.StageName}", null, reason, stageId);
 
             return pause;
         }
@@ -206,6 +220,12 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         // استئناف مرحلة متوقفة
         public async Task<SiteStagePause> ResumeStageAsync(int stageId)
         {
+            // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل الكتابة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Sites, "site-stage",
+                (stageId).ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                RecordAction.Edit);
             var stage = await _context.SiteProjectStages
                 .Include(s => s.Project)
                 .FirstOrDefaultAsync(s => s.Id == stageId);
@@ -242,10 +262,8 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 stage.Project.UpdatedAt = DateTime.UtcNow;
             }
 
+            QueueAuditLog(stage.ProjectId, "StageResumed", $"استئناف المرحلة: {stage.StageName}", null, null, stageId);
             await _context.SaveChangesAsync();
-
-            // تسجيل سجل التدقيق
-            await AddAuditLogAsync(stage.ProjectId, "StageResumed", $"استئناف المرحلة: {stage.StageName}", null, null, stageId);
 
             return pause;
         }
@@ -253,6 +271,12 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         // إعادة فتح مرحلة مكتملة
         public async Task<SiteProjectStage> ReopenStageAsync(int stageId)
         {
+            // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل الكتابة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Sites, "site-stage",
+                (stageId).ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                RecordAction.Edit);
             var stage = await _context.SiteProjectStages
                 .Include(s => s.Project)
                 .FirstOrDefaultAsync(s => s.Id == stageId);
@@ -268,17 +292,13 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             stage.ActualEndDate = null;
             stage.LastUpdatedAt = DateTime.UtcNow;
 
-            await _context.SaveChangesAsync();
-
-            // تحديث نسبة إنجاز المشروع
-            await RecalculateProjectProgressAsync(stage.ProjectId);
-
-            // تسجيل سجل التدقيق
-            await AddAuditLogAsync(stage.ProjectId, "StageReopened",
+            await QueueProjectProgressRecalculationAsync(stage.ProjectId);
+            QueueAuditLog(stage.ProjectId, "StageReopened",
                 $"إعادة فتح المرحلة: {stage.StageName}",
                 oldEndDate?.ToString(),
                 null,
                 stageId);
+            await _context.SaveChangesAsync();
 
             // إعادة الفتح لا تغيّر نسبة التقدم بذاتها — أي تخفيض لاحق للتقدم يضبط الاستحقاق عبر Hook التحديث
             await ApplySupervisionFeeHookAsync(stage, stage.ProgressPercentage, stage.ProgressPercentage);
@@ -368,27 +388,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
 
         // حساب المدة الفعلية للمرحلة: تواريخ محلية، وفترات
         // التوقف المستبعدة مدموجة المتداخل لا تُطرح مرتين.
-        public int? CalculateActualDuration(SiteProjectStage stage)
-        {
-            if (!stage.ActualStartDate.HasValue)
-                return null;
-
-            var start = stage.ActualStartDate.Value.ToLocalTime().Date;
-            var end = stage.ActualEndDate.HasValue
-                ? stage.ActualEndDate.Value.ToLocalTime().Date
-                : DateTime.Today;
-            var duration = (end - start).Days;
-
-            var pauses = _context.SiteStagePauses
-                .Where(p => p.StageId == stage.Id && p.IsExcludedFromDuration)
-                .ToList();
-            duration -= MergedPauseDays(pauses, DateTime.Today,
-                stage.ActualEndDate);
-
-            return duration > 0 ? duration : 0;
-        }
-
-        // ربط أتعاب الإشراف (v1.3.00): يُستدعى بعد أي تغيير في تقدم مرحلة.
+         // ربط أتعاب الإشراف (v1.3.00): يُستدعى بعد أي تغيير في تقدم مرحلة.
         // فشل الربط لا يُسقط عملية المرحلة نفسها، لكنه لا يمر بصمت — يُسجَّل في سجل تدقيق المشروع.
         private async Task ApplySupervisionFeeHookAsync(SiteProjectStage stage, decimal oldProgress, decimal newProgress)
         {
@@ -410,7 +410,11 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         // الوحيد نفسه للنسخ والاستيراد وإضافة مرحلة: لا إكمال
         // عند 100٪ بلا إنهاء كل النهائية، وCompletedAt عند
         // الانتقال فقط ويُمسح عند الخروج.
-        private async Task RecalculateProjectProgressAsync(
+        // إعادة الحساب في الذاكرة على الكيانات المتعقَّبة نفسها
+        // (قيم المرحلة المعدَّلة ظاهرة فيها قبل الحفظ) بلا حفظ
+        // مستقل: المستدعي يحفظ المرحلة والمشروع والتدقيق مرة
+        // واحدة ذريًا.
+        private async Task QueueProjectProgressRecalculationAsync(
             int projectId, bool suppressInProgress = false)
         {
             var project = await _context.SiteProjects
@@ -424,13 +428,12 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 project, project.Stages, DateTime.UtcNow,
                 suppressInProgress);
             project.UpdatedAt = DateTime.UtcNow;
-            await _context.SaveChangesAsync();
         }
 
-        // إضافة سجل تدقيق
-        private async Task AddAuditLogAsync(int projectId, string eventType, string description, string? oldValue, string? newValue, int? relatedStageId = null)
+        // تجهيز سجل تدقيق ليُحفظ مع عملية المرحلة نفسها ذريًا
+        private void QueueAuditLog(int projectId, string eventType, string description, string? oldValue, string? newValue, int? relatedStageId = null)
         {
-            var log = new SiteAuditLog
+            _context.SiteAuditLogs.Add(new SiteAuditLog
             {
                 ProjectId = projectId,
                 EventType = eventType,
@@ -439,9 +442,15 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 NewValue = newValue,
                 PerformedAt = DateTime.UtcNow,
                 RelatedStageId = relatedStageId
-            };
+            });
+        }
 
-            _context.SiteAuditLogs.Add(log);
+        // إضافة سجل تدقيق بحفظ مستقل — لمسار خطأ خطاف الأتعاب
+        // وحده، بعد أن حُفظت عملية المرحلة أصلًا (فشل الخطاف
+        // مقصود ألا يُسقطها، لكنه يُسجَّل).
+        private async Task AddAuditLogAsync(int projectId, string eventType, string description, string? oldValue, string? newValue, int? relatedStageId = null)
+        {
+            QueueAuditLog(projectId, eventType, description, oldValue, newValue, relatedStageId);
             await _context.SaveChangesAsync();
         }
     }

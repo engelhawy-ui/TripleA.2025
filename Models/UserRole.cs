@@ -21,6 +21,13 @@ namespace SimpleAccountingAppNew.Models
         Employee,
 
         [Display(Name = "المشاهد")]
-        Viewer
+        Viewer,
+
+        // خطة 4 مهمة 60: عضو مجلس اتحاد ملاك — قراءة قسم
+        // اتحاده المرتبط وحده (User.OwnersAssociationId)،
+        // بلا أي صلاحية مكتب عامة. قيمة مضافة آخرًا فلا
+        // تنزاح قيم الأدوار القائمة المحفوظة.
+        [Display(Name = "عضو مجلس اتحاد")]
+        BoardMember
     }
 }

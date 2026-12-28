@@ -1,16 +1,22 @@
-﻿using System;
-using System.Linq;
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Collections.Generic;
 using SimpleAccountingAppNew.Models; // تأكد من إضافة هذا السطر للوصول إلى TransactionType
+using SimpleAccountingAppNew.Services;
+using System.Globalization;
+using SimpleAccountingAppNew.Views.Ui;
 
 namespace SimpleAccountingAppNew
 {
     public partial class EditTransactionWindow : Window
     {
         public Transaction EditedTransaction { get; private set; }
+
+        // دفعة أجنبية قائمة: العملة ثابتة هنا (تغييرها حذف
+        // وإعادة تسجيل)، والأصلي/السعر قابلان للتصحيح والمعادل
+        // بالجنيه محسوب مقفل فلا ينفصل عنهما أبدًا.
+        private readonly ForeignCurrencyPaymentLogic.ForeignPayment?
+            _foreignPayment;
 
         public EditTransactionWindow(Transaction transaction)
         {
@@ -28,7 +34,32 @@ namespace SimpleAccountingAppNew
 
             // Populate fields with current transaction data
             ItemTextBox.Text = transaction.Item;
-            AmountTextBox.Text = transaction.Amount.ToString();
+            AmountTextBox.Text = transaction.Amount.ToString(
+                CultureInfo.InvariantCulture);
+            _foreignPayment =
+                ForeignCurrencyPaymentLogic.FromTransaction(transaction);
+            if (_foreignPayment != null)
+            {
+                AmountLabel.Content = "المعادل (ج.م):";
+                AmountTextBox.IsReadOnly = true;
+                CurrencyLabel.Visibility = Visibility.Visible;
+                CurrencyTextBox.Visibility = Visibility.Visible;
+                CurrencyTextBox.Text = ForeignCurrencyPaymentLogic
+                    .CurrencyOptions
+                    .FirstOrDefault(o => o.Code == _foreignPayment.CurrencyCode)
+                    ?.Display ?? _foreignPayment.CurrencyCode;
+                OriginalAmountLabel.Visibility = Visibility.Visible;
+                OriginalAmountTextBox.Visibility = Visibility.Visible;
+                OriginalAmountTextBox.Text =
+                    _foreignPayment.OriginalAmount.ToString(
+                        "0.####", CultureInfo.InvariantCulture);
+                ExchangeRateLabel.Visibility = Visibility.Visible;
+                ExchangeRateTextBox.Visibility = Visibility.Visible;
+                ExchangeRateTextBox.Text =
+                    _foreignPayment.ExchangeRateToEgp.ToString(
+                        "0.######", CultureInfo.InvariantCulture);
+                RefreshForeignEquivalent();
+            }
             DatePicker.SelectedDate = transaction.Date;
             NotesTextBox.Text = transaction.Notes;
 
@@ -87,20 +118,86 @@ namespace SimpleAccountingAppNew
             if (!typeOptions.Contains(typeString))
                 typeOptions.Add(typeString);
             TransactionTypeComboBox.SelectedValue = typeString;
+
+            // مسودة تعديل بمفتاح المعاملة نفسها: إغلاق بالخطأ
+            // لا يضيّع التعديل، والحفظ الناجح يحذفها.
+            FormDraftAutosave.AttachToWindow(
+                this, nameof(EditTransactionWindow),
+                () => $"transaction-{transaction.ID}");
+        }
+
+        private void ForeignCurrencyInput_TextChanged(
+            object sender, TextChangedEventArgs e) =>
+            RefreshForeignEquivalent();
+
+        private bool TryResolveForeignPayment(
+            out ForeignCurrencyPaymentLogic.ForeignPayment? payment,
+            out string? error)
+        {
+            payment = null;
+            error = null;
+            if (_foreignPayment == null)
+                return true;
+            return ForeignCurrencyPaymentLogic.TryCreate(
+                _foreignPayment.CurrencyCode,
+                MoneyTextParser.TryParse(OriginalAmountTextBox.Text),
+                ForeignCurrencyPaymentLogic.TryParseExchangeRate(
+                    ExchangeRateTextBox.Text),
+                out payment, out error);
+        }
+
+        private void RefreshForeignEquivalent()
+        {
+            if (_foreignPayment == null)
+                return;
+            AmountTextBox.Text =
+                TryResolveForeignPayment(out var payment, out _)
+                && payment != null
+                    ? payment.AmountEgp.ToString(
+                        "0.00", CultureInfo.InvariantCulture)
+                    : string.Empty;
         }
 
         private void SaveButton_Click(object sender, RoutedEventArgs e)
         {
             if (string.IsNullOrWhiteSpace(ItemTextBox.Text) || string.IsNullOrWhiteSpace(AmountTextBox.Text) || DatePicker.SelectedDate == null)
             {
-                MessageBox.Show("الرجاء إدخال البند والمبلغ والتاريخ.", "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppDialogs.Show("الرجاء إدخال البند والمبلغ والتاريخ.", "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
-            if (!decimal.TryParse(AmountTextBox.Text, out decimal amount) || amount <= 0)
+            decimal amount;
+            ForeignCurrencyPaymentLogic.ForeignPayment? foreignPayment = null;
+            if (_foreignPayment != null)
             {
-                MessageBox.Show("الرجاء إدخال مبلغ صحيح أكبر من صفر.", "خطأ في الإدخال", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
+                // المعادل محسوب من الأصلي×السعر الصريح، لا يُقرأ
+                // من خانته المقفلة.
+                if (!TryResolveForeignPayment(
+                        out foreignPayment, out string? foreignError)
+                    || foreignPayment == null)
+                {
+                    AppDialogs.Show(foreignError
+                        ?? "أدخل المبلغ الأصلي وسعر الصرف صراحةً.",
+                        "خطأ في الإدخال", MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                    return;
+                }
+                amount = foreignPayment.AmountEgp;
+            }
+            else
+            {
+                // نفس قارئ مبلغ الإضافة (MoneyTextParser):
+                // «1,5» هنا 1.5 كما عند الإنشاء، لا 15 كما
+                // كان يقرأها TryParse بـ NumberStyles.Number
+                // (فاصلة آلاف).
+                decimal? parsedAmount =
+                    MoneyTextParser.TryParse(AmountTextBox.Text);
+                if (!parsedAmount.HasValue || parsedAmount.Value <= 0)
+                {
+                    AppDialogs.Show("الرجاء إدخال مبلغ صحيح أكبر من صفر.", "خطأ في الإدخال", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+                amount = parsedAmount.Value;
             }
 
             if (DatePicker.SelectedDate.Value.Date > DateTime.Today &&
@@ -112,6 +209,9 @@ namespace SimpleAccountingAppNew
             // Update the original object directly
             EditedTransaction.Item = ItemTextBox.Text.Trim();
             EditedTransaction.Amount = amount;
+            if (_foreignPayment != null)
+                ForeignCurrencyPaymentLogic.ApplyTo(
+                    EditedTransaction, foreignPayment);
             EditedTransaction.Date = DatePicker.SelectedDate.Value;
             EditedTransaction.Notes = NotesTextBox.Text;
 
@@ -179,7 +279,8 @@ namespace SimpleAccountingAppNew
         {
             // استخدام char.IsDigit و string.Contains(char) لتحسين الأداء وتجنب التحذير
             // استخدام StringComparison.Ordinal للحصول على مقارنة غير حساسة للثقافة
-            e.Handled = !e.Text.All(c => char.IsDigit(c) || (c == '.' && !((TextBox)sender).Text.Contains('.', StringComparison.Ordinal)));
+            e.Handled = !ArabicInputLogic.IsAmountKeystroke(
+                e.Text, ((TextBox)sender).Text);
         }
     }
 }

@@ -18,6 +18,15 @@ namespace SimpleAccountingAppNew.Views
 
         public static void ExitApp()
         {
+            // داخل الـShell يمر الخروج بإجراء الخروج المركزي
+            // نفسه (حارس التغييرات غير المحفوظة ثم تأكيد
+            // الخروج) لا بإغلاق مباشر قد يتجاوز الحارس؛
+            // التأكيد هناك فلا تأكيد مكرر هنا.
+            if (Shell.ShellWindow.Current != null)
+            {
+                Shell.ShellWindow.GoToRoute(ShellRoutes.Exit);
+                return;
+            }
             if (SimpleAccountingAppNew.Services.SafeConfirm.Ask("هل أنت متأكد أنك تريد الخروج من البرنامج؟", "تأكيد الخروج", yesText: "نعم، الخروج"))
             {
                 App.ShutdownApplication();

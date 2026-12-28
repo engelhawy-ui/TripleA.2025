@@ -1,11 +1,8 @@
 // ManageTemplatePlaceholdersPage.xaml.cs
-using System;
 using SimpleAccountingAppNew.Views;
-using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
-using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -13,6 +10,7 @@ using System.Windows.Input;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Win32;
 using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Views.Ui;
 
 namespace SimpleAccountingAppNew
 {
@@ -25,7 +23,7 @@ namespace SimpleAccountingAppNew
     /// صلاحية ManageSettings (مدير/مسؤول) كصفحتي تكاليف
     /// التراخيص ونماذج العملاء تمامًا.
     /// </summary>
-    public partial class ManageTemplatePlaceholdersPage : Page
+    public partial class ManageTemplatePlaceholdersPage : ShellHostedPage
     {
         // السياق المشترك يُقرأ عند كل استعمال لا يُلتقط مرة واحدة،
         // ولا يُصرَّف عند Unloaded أبدًا: الصفحة التالية قد تكون
@@ -64,8 +62,6 @@ namespace SimpleAccountingAppNew
 
         public ManageTemplatePlaceholdersPage()
         {
-            _hosting = new ReportsAdminContentBehavior(
-                this, content => Content = content);
             InitializeComponent();
             RegisterShellChrome(HomeButton, ExitButton );
             // صفحة إعدادات فرعية: Admin/Manager فقط ولو فُتحت مباشرة
@@ -109,7 +105,7 @@ namespace SimpleAccountingAppNew
             }
             catch (Exception ex)
             {
-                MessageBox.Show(
+                AppDialogs.Show(
                     ArabicError.Format("قراءة خريطة عناصر القوالب",
                         ex.InnerException ?? ex),
                     "عناصر القوالب", MessageBoxButton.OK, MessageBoxImage.Error);
@@ -247,7 +243,7 @@ namespace SimpleAccountingAppNew
             ConstantTextBox.Text,
             EnabledCheckBox.IsChecked == true);
 
-        public bool HasUnsavedChanges => EditorIsDirty;
+        public override bool HasUnsavedChanges => EditorIsDirty;
 
         private bool EditorIsDirty =>
             _editorMode != EditorMode.None && EditorValues() != _editorSnapshot;
@@ -367,7 +363,7 @@ namespace SimpleAccountingAppNew
                 candidate, _allRows.Select(r => r.Mapping));
             if (error != null)
             {
-                MessageBox.Show(error, "عناصر القوالب",
+                AppDialogs.Show(error, "عناصر القوالب",
                     MessageBoxButton.OK, MessageBoxImage.Warning);
                 PlaceholderTextBox.Focus();
                 return false;
@@ -398,7 +394,7 @@ namespace SimpleAccountingAppNew
             catch (PermissionDeniedException ex)
             {
                 _context.ChangeTracker.Clear();
-                MessageBox.Show(
+                AppDialogs.Show(
                     ArabicError.Format("حفظ العنصر", ex),
                     "صلاحية غير كافية",
                     MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -408,7 +404,7 @@ namespace SimpleAccountingAppNew
             {
                 _context.ChangeTracker.Clear();
                 string inner = ex.InnerException?.Message ?? ex.Message;
-                MessageBox.Show(
+                AppDialogs.Show(
                     inner.Contains("UNIQUE", StringComparison.OrdinalIgnoreCase)
                         ? $"العنصر «{candidate.PlaceholderText}» موجود بالفعل في الخريطة؛ " +
                           "كل نص في القالب يقابله صف واحد فقط. عدّل الصف الموجود أو احذفه أولًا."
@@ -420,7 +416,7 @@ namespace SimpleAccountingAppNew
             catch (Exception ex)
             {
                 _context.ChangeTracker.Clear();
-                MessageBox.Show(ArabicError.Format("حفظ العنصر", ex.InnerException ?? ex),
+                AppDialogs.Show(ArabicError.Format("حفظ العنصر", ex.InnerException ?? ex),
                     "عناصر القوالب", MessageBoxButton.OK, MessageBoxImage.Error);
                 return false;
             }
@@ -467,7 +463,7 @@ namespace SimpleAccountingAppNew
             catch (Exception ex)
             {
                 _context.ChangeTracker.Clear();
-                MessageBox.Show(ArabicError.Format("حذف العنصر", ex.InnerException ?? ex),
+                AppDialogs.Show(ArabicError.Format("حذف العنصر", ex.InnerException ?? ex),
                     "عناصر القوالب", MessageBoxButton.OK, MessageBoxImage.Error);
                 return;
             }
@@ -506,7 +502,7 @@ namespace SimpleAccountingAppNew
             catch (Exception ex)
             {
                 _context.ChangeTracker.Clear();
-                MessageBox.Show(ArabicError.Format("تغيير حالة العنصر", ex.InnerException ?? ex),
+                AppDialogs.Show(ArabicError.Format("تغيير حالة العنصر", ex.InnerException ?? ex),
                     "عناصر القوالب", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
@@ -538,7 +534,7 @@ namespace SimpleAccountingAppNew
             catch (Exception ex)
             {
                 _context.ChangeTracker.Clear();
-                MessageBox.Show(ArabicError.Format("استعادة العناصر الافتراضية", ex.InnerException ?? ex),
+                AppDialogs.Show(ArabicError.Format("استعادة العناصر الافتراضية", ex.InnerException ?? ex),
                     "عناصر القوالب", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
@@ -690,7 +686,7 @@ namespace SimpleAccountingAppNew
             {
                 if (announce)
                 {
-                    MessageBox.Show(
+                    AppDialogs.Show(
                         ArabicError.Format(
                             $"مسح القالب «{Path.GetFileName(filePath)}»",
                             ex.InnerException ?? ex) + "\n\n" +

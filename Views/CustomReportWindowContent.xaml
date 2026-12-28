@@ -6,7 +6,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
         FlowDirection="RightToLeft"
-        Background="#F5F5F5"
+        Background="{DynamicResource UiSurfaceAltBrush}"
         AutomationProperties.AutomationId="W6.CustomReportWindow">
 
     <views:ReportsAdminContentBase.Resources>
@@ -16,9 +16,9 @@
             </ResourceDictionary.MergedDictionaries>
         <!-- Basic Button Styles -->
         <Style x:Key="PrimaryButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="#3498DB"/>
-            <Setter Property="Foreground" Value="White"/>
-            <Setter Property="BorderBrush" Value="#2980B9"/>
+            <Setter Property="Background" Value="{DynamicResource UiPrimaryBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiOnColorBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiPrimaryBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="10,5"/>
             <Setter Property="FontWeight" Value="Bold"/>
@@ -26,9 +26,9 @@
         </Style>
 
         <Style x:Key="AccentButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="#9B59B6"/>
-            <Setter Property="Foreground" Value="White"/>
-            <Setter Property="BorderBrush" Value="#8E44AD"/>
+            <Setter Property="Background" Value="{DynamicResource UiPurpleBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiOnColorBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiPurpleBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="10,5"/>
             <Setter Property="FontWeight" Value="Bold"/>
@@ -36,9 +36,9 @@
         </Style>
 
         <Style x:Key="SecondaryButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="#5D6D7E"/>
-            <Setter Property="Foreground" Value="White"/>
-            <Setter Property="BorderBrush" Value="#566573"/>
+            <Setter Property="Background" Value="{DynamicResource UiNeutralButtonBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiOnColorBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiBorderStrongBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="10,5"/>
             <Setter Property="FontWeight" Value="Bold"/>
@@ -46,9 +46,9 @@
         </Style>
 
         <Style x:Key="DangerButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="#E74C3C"/>
-            <Setter Property="Foreground" Value="White"/>
-            <Setter Property="BorderBrush" Value="#C0392B"/>
+            <Setter Property="Background" Value="{DynamicResource UiDangerBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiOnColorBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiDangerBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="10,5"/>
             <Setter Property="FontWeight" Value="Bold"/>
@@ -59,16 +59,16 @@
         <!-- Basic DatePicker Style -->
         <Style x:Key="DatePickerStyle" TargetType="DatePicker">
             <Setter Property="Language" Value="ar-EG"/>
-            <Setter Property="Background" Value="White"/>
-            <Setter Property="BorderBrush" Value="#BDC3C7"/>
+            <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiBorderStrongBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="5"/>
         </Style>
 
         <!-- Basic Border Style -->
         <Style x:Key="BorderStyle" TargetType="Border">
-            <Setter Property="Background" Value="White"/>
-            <Setter Property="BorderBrush" Value="#BDC3C7"/>
+            <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiBorderStrongBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius" Value="5"/>
             <Setter Property="Padding" Value="10"/>
@@ -76,19 +76,19 @@
 
         <!-- Basic DataGrid Styles -->
         <Style x:Key="DataGridStyle" TargetType="DataGrid">
-            <Setter Property="Background" Value="White"/>
-            <Setter Property="BorderBrush" Value="#BDC3C7"/>
+            <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiBorderStrongBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="GridLinesVisibility" Value="Horizontal"/>
-            <Setter Property="HorizontalGridLinesBrush" Value="#E0E0E0"/>
-            <Setter Property="RowBackground" Value="White"/>
-            <Setter Property="AlternatingRowBackground" Value="#F8F9FA"/>
+            <Setter Property="HorizontalGridLinesBrush" Value="{DynamicResource UiBorderStrongBrush}"/>
+            <Setter Property="RowBackground" Value="{DynamicResource UiSurfaceBrush}"/>
+            <Setter Property="AlternatingRowBackground" Value="{DynamicResource UiSurfaceBrush}"/>
             <Setter Property="HeadersVisibility" Value="Column"/>
         </Style>
 
         <Style x:Key="DataGridColumnHeaderStyle" TargetType="DataGridColumnHeader">
-            <Setter Property="Background" Value="#34495E"/>
-            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
             <Setter Property="FontWeight" Value="Bold"/>
             <Setter Property="HorizontalContentAlignment" Value="Center"/>
             <Setter Property="Height" Value="35"/>
@@ -121,14 +121,14 @@
                 <Button x:Name="ExitButton" Content="الخروج من البرنامج" Style="{StaticResource UnifiedExitButtonStyle}" AutomationProperties.AutomationId="CustomReportWindow.ExitButton" Click="ExitButton_Click"/>
             </StackPanel>
             <TextBlock Text="تقرير مخصص"
-                       FontSize="24" FontWeight="Bold" Foreground="#2C3E50"
+                       FontSize="24" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}"
                        HorizontalAlignment="Center" VerticalAlignment="Center"/>
         </Grid>
 
         <!-- إعدادات التقرير -->
         <Border Grid.Row="1" Style="{StaticResource BorderStyle}" Margin="0,0,0,20">
             <StackPanel>
-                <TextBlock Text="إعدادات التقرير" FontWeight="Bold" FontSize="16" Margin="0,0,0,15" Foreground="#2C3E50"/>
+                <TextBlock Text="إعدادات التقرير" FontWeight="Bold" FontSize="16" Margin="0,0,0,15" Foreground="{DynamicResource UiTextBrush}"/>
 
                 <Grid>
                     <Grid.ColumnDefinitions>
@@ -204,7 +204,7 @@
                 </Grid>
 
                 <!-- قوالب التقارير المخصصة المحفوظة بالاسم (بند 21) -->
-                <Border Background="#FFF8E1" BorderBrush="#F39C12" BorderThickness="1"
+                <Border Background="{DynamicResource UiWarningSoftBrush}" BorderBrush="{DynamicResource UiWarningBrush}" BorderThickness="1"
                         CornerRadius="5" Padding="10" Margin="0,14,0,0">
                     <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock Text="قوالب محفوظة:" FontWeight="Bold"
@@ -243,7 +243,7 @@
                 </Grid.RowDefinitions>
 
                 <!-- ملخص التقرير -->
-                <Border Grid.Row="0" Background="#F8F9FA" Padding="15" Margin="10" CornerRadius="5">
+                <Border Grid.Row="0" Background="{DynamicResource UiSurfaceBrush}" Padding="15" Margin="10" CornerRadius="5">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
@@ -255,33 +255,33 @@
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Grid.Column="0" HorizontalAlignment="Center">
-                            <TextBlock x:Name="OpeningBalanceLabel" Text="الرصيد الافتتاحي (حسب النوع وبنفس الفلاتر)" TextWrapping="Wrap" TextAlignment="Center" FontSize="12" Foreground="#2C3E50" FontWeight="Bold"/>
-                            <TextBlock x:Name="OpeningBalanceText" Text="0.00 ج.م" FontSize="18" FontWeight="Bold" Foreground="#2C3E50"/>
+                            <TextBlock x:Name="OpeningBalanceLabel" Text="الرصيد الافتتاحي (حسب النوع وبنفس الفلاتر)" TextWrapping="Wrap" TextAlignment="Center" FontSize="12" Foreground="{DynamicResource UiTextBrush}" FontWeight="Bold"/>
+                            <TextBlock x:Name="OpeningBalanceText" Text="0.00 ج.م" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}"/>
                         </StackPanel>
 
                         <StackPanel Grid.Column="1" HorizontalAlignment="Center">
-                            <TextBlock Text="إجمالي الإيرادات" FontSize="12" Foreground="#27AE60" FontWeight="Bold"/>
-                            <TextBlock x:Name="TotalIncomeText" Text="0.00 ج.م" FontSize="18" FontWeight="Bold" Foreground="#27AE60"/>
+                            <TextBlock Text="إجمالي الإيرادات" FontSize="12" Foreground="{DynamicResource UiSuccessTextBrush}" FontWeight="Bold"/>
+                            <TextBlock x:Name="TotalIncomeText" Text="0.00 ج.م" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource UiSuccessTextBrush}"/>
                         </StackPanel>
 
                         <StackPanel Grid.Column="2" HorizontalAlignment="Center">
-                            <TextBlock Text="إجمالي المصروفات" FontSize="12" Foreground="#E74C3C" FontWeight="Bold"/>
-                            <TextBlock x:Name="TotalExpenseText" Text="0.00 ج.م" FontSize="18" FontWeight="Bold" Foreground="#E74C3C"/>
+                            <TextBlock Text="إجمالي المصروفات" FontSize="12" Foreground="{DynamicResource UiDangerTextBrush}" FontWeight="Bold"/>
+                            <TextBlock x:Name="TotalExpenseText" Text="0.00 ج.م" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource UiDangerTextBrush}"/>
                         </StackPanel>
 
                         <StackPanel Grid.Column="3" HorizontalAlignment="Center">
-                            <TextBlock Text="صافي الحركة" FontSize="12" Foreground="#3498DB" FontWeight="Bold"/>
-                            <TextBlock x:Name="NetMovementText" Text="0.00 ج.م" FontSize="18" FontWeight="Bold" Foreground="#3498DB"/>
+                            <TextBlock Text="صافي الحركة" FontSize="12" Foreground="{DynamicResource UiPrimaryTextBrush}" FontWeight="Bold"/>
+                            <TextBlock x:Name="NetMovementText" Text="0.00 ج.م" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource UiPrimaryTextBrush}"/>
                         </StackPanel>
 
                         <StackPanel Grid.Column="4" HorizontalAlignment="Center">
-                            <TextBlock x:Name="ClosingBalanceLabel" Text="الرصيد الختامي (حسب النوع وبنفس الفلاتر)" TextWrapping="Wrap" TextAlignment="Center" FontSize="12" Foreground="#2C3E50" FontWeight="Bold"/>
-                            <TextBlock x:Name="ClosingBalanceText" Text="0.00 ج.م" FontSize="18" FontWeight="Bold" Foreground="#2C3E50"/>
+                            <TextBlock x:Name="ClosingBalanceLabel" Text="الرصيد الختامي (حسب النوع وبنفس الفلاتر)" TextWrapping="Wrap" TextAlignment="Center" FontSize="12" Foreground="{DynamicResource UiTextBrush}" FontWeight="Bold"/>
+                            <TextBlock x:Name="ClosingBalanceText" Text="0.00 ج.م" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}"/>
                         </StackPanel>
 
                         <StackPanel Grid.Column="5" HorizontalAlignment="Center">
-                            <TextBlock Text="عدد العمليات" FontSize="12" Foreground="#9B59B6" FontWeight="Bold"/>
-                            <TextBlock x:Name="TransactionCountText" Text="0" FontSize="18" FontWeight="Bold" Foreground="#9B59B6"/>
+                            <TextBlock Text="عدد العمليات" FontSize="12" Foreground="{DynamicResource UiPurpleTextBrush}" FontWeight="Bold"/>
+                            <TextBlock x:Name="TransactionCountText" Text="0" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource UiPurpleTextBrush}"/>
                         </StackPanel>
                     </Grid>
                 </Border>
@@ -310,13 +310,13 @@
                             <DataGridTextColumn.ElementStyle>
                                 <Style TargetType="TextBlock">
                                     <Setter Property="HorizontalAlignment" Value="Left"/>
-                                    <Setter Property="Foreground" Value="#2C3E50"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding Type}" Value="إيراد">
-                                            <Setter Property="Foreground" Value="#27AE60"/>
+                                            <Setter Property="Foreground" Value="{DynamicResource UiSuccessTextBrush}"/>
                                         </DataTrigger>
                                         <DataTrigger Binding="{Binding Type}" Value="مصروف">
-                                            <Setter Property="Foreground" Value="#E74C3C"/>
+                                            <Setter Property="Foreground" Value="{DynamicResource UiDangerTextBrush}"/>
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
@@ -327,7 +327,7 @@
                                 <Style TargetType="TextBlock">
                                     <Setter Property="HorizontalAlignment" Value="Left"/>
                                     <Setter Property="FontWeight" Value="Bold"/>
-                                    <Setter Property="Foreground" Value="#2C3E50"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
                                 </Style>
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>

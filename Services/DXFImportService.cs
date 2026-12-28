@@ -3,8 +3,6 @@ using netDxf.Entities;
 using netDxf.Tables;
 using netDxf.Blocks;
 using netDxf.Header;
-using System.Collections.Generic;
-using System.Linq;
 
 namespace SimpleAccountingAppNew.Services
 {

@@ -1,9 +1,8 @@
-using System;
-using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Views.Ui;
 
 namespace SimpleAccountingAppNew.Views
 {
@@ -69,11 +68,10 @@ namespace SimpleAccountingAppNew.Views
             if (!HelpCatalog.CanOpen(
                     PermissionService.CurrentRole, topic.ScreenKey))
             {
-                MessageBox.Show(
+                AppDialogs.Warning(
                     HomeNavigationCatalog.DeniedReason(
                         PermissionService.CurrentRole, topic.ScreenKey),
-                    "صلاحية غير متاحة",
-                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                    "صلاحية غير متاحة");
                 return;
             }
             CloseHost();

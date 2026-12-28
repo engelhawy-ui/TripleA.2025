@@ -1,0 +1,1416 @@
+<UserControl x:Class="SimpleAccountingAppNew.Views.Plan4.OwnersUnionSectionContent"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             FlowDirection="RightToLeft"
+             Background="{DynamicResource UiContentBackgroundBrush}"
+             Foreground="{DynamicResource UiTextBrush}">
+    <!-- خطة 4 — قسم اتحاد الملاك: صناديق وخطط صيانة وقائية
+         وإيصالات وأعمار متأخرات واجتماعات وصيانة (أوامر شغل)،
+         كلها محسوبة بمنطق Plan4 النقي
+         (OwnersUnionFundLedger + OwnersGovernance) على بيانات
+         الفعلي من جداول الاتحاد القائمة، وفوقه صناديق تصنيف
+         وحوكمة Plan4 محفوظة دائمًا بلا ازدواج مالي. التجريبي
+         موسوم صراحة ولا يُفعَّل افتراضيًا، والفارغ صادق، ولا
+         رقم يظهر إلا مشتقًا من مصدره.
+         النص برمز UiTextBrush وحده (أسود في الفاتح وأبيض في
+         الداكن)، والجداول بلا تظليل: الصف والصف البديل
+         والتحديد والمرور كلها على سطح واحد. -->
+    <UserControl.Resources>
+        <Style x:Key="OuTitleStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="24"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style x:Key="OuSectionTitleStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="16"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
+            <Setter Property="Margin" Value="0,0,0,8"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style x:Key="OuBodyStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style x:Key="OuLabelStyle" TargetType="TextBlock"
+               BasedOn="{StaticResource OuBodyStyle}">
+            <Setter Property="Margin" Value="0,0,0,4"/>
+        </Style>
+        <Style x:Key="OuCardStyle" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="Padding" Value="16"/>
+            <Setter Property="Margin" Value="0,0,0,14"/>
+        </Style>
+        <Style x:Key="OuButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="Padding" Value="14,4"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+        <Style x:Key="OuInputStyle" TargetType="TextBox">
+            <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="Padding" Value="6,4"/>
+        </Style>
+        <Style x:Key="OuComboStyle" TargetType="ComboBox">
+            <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="Padding" Value="6,4"/>
+        </Style>
+        <!-- جدول بلا تظليل: لا صف بديل ولا مرور ولا تحديد ملوّن -->
+        <Style x:Key="OuGridStyle" TargetType="DataGrid">
+            <Setter Property="AutoGenerateColumns" Value="False"/>
+            <Setter Property="IsReadOnly" Value="True"/>
+            <Setter Property="CanUserAddRows" Value="False"/>
+            <Setter Property="CanUserDeleteRows" Value="False"/>
+            <Setter Property="HeadersVisibility" Value="Column"/>
+            <Setter Property="GridLinesVisibility" Value="Horizontal"/>
+            <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="RowBackground" Value="{DynamicResource UiSurfaceBrush}"/>
+            <Setter Property="AlternatingRowBackground" Value="{DynamicResource UiSurfaceBrush}"/>
+            <Setter Property="HorizontalGridLinesBrush" Value="{DynamicResource UiBorderBrush}"/>
+            <Setter Property="VerticalGridLinesBrush" Value="{DynamicResource UiBorderBrush}"/>
+            <Setter Property="HorizontalScrollBarVisibility" Value="Auto"/>
+            <Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
+        </Style>
+        <Style x:Key="OuGridHeaderStyle" TargetType="DataGridColumnHeader">
+            <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="0,0,1,1"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Padding" Value="10,8"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="OuGridRowStyle" TargetType="DataGridRow">
+            <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
+                </Trigger>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="OuGridCellStyle" TargetType="DataGridCell">
+            <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="0,0,1,1"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
+                </Trigger>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="OuTabItemStyle" TargetType="TabItem">
+            <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiBorderBrush}"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Padding" Value="18,8"/>
+        </Style>
+    </UserControl.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="20">
+            <TextBlock Text="اتحاد الملاك — خطة 4" Style="{StaticResource OuTitleStyle}"/>
+            <TextBlock Style="{StaticResource OuBodyStyle}" Margin="0,4,0,10"
+                       Text="المال الفعلي من جداول الاتحاد القائمة وطبقة Plan4 محفوظة دائمًا فوقه بلا ازدواج: إيصال مرقم موزع أقدم مطالبة أولًا وباقيه دفع مقدم وعكسه برقم مستقل، صناديق تصنيف (تشغيل/احتياطي/وديعة)، سياسة إنذار وتقسيط، ميزانية وموردون وفواتير باعتماد، مطابقة بنكية وإقفال شهري وحزمة مجلس، واجتماعات وقرارات وصيانة محفوظة. سدادات الجداول القائمة (PAY) تُعكس بسبب مكتوب بلا حذف وتبقى ظاهرة معكوسة، وعضو المجلس يعرض اتحاده المرتبط فقط، وقيد الاتحاد الرسمي محكوم ببوابة تفعيل GL بلا تفعيل بلا قرار. التجريبي موسوم للمعاينة في الذاكرة ولا يعمل افتراضيًا."/>
+
+            <Border Style="{StaticResource OuCardStyle}">
+                <StackPanel>
+                    <WrapPanel>
+                        <Button x:Name="DemoButton" Content="البيانات التجريبية الموسومة"
+                                Style="{StaticResource OuButtonStyle}"
+                                Margin="0,0,10,8" Click="DemoButton_Click"/>
+                        <Button x:Name="EmptyButton" Content="البيانات الفعلية المحفوظة"
+                                Style="{StaticResource OuButtonStyle}"
+                                Margin="0,0,10,8" Click="EmptyButton_Click"/>
+                    </WrapPanel>
+                    <TextBlock x:Name="ModeStatusText" Style="{StaticResource OuBodyStyle}"
+                               FontWeight="Bold"/>
+                    <TextBlock x:Name="DashboardSummaryText" Style="{StaticResource OuBodyStyle}"
+                               Margin="0,6,0,0"/>
+                    <TextBlock x:Name="ActionStatusText" Style="{StaticResource OuBodyStyle}"
+                               FontWeight="Bold" Margin="0,6,0,0"/>
+                </StackPanel>
+            </Border>
+
+            <TabControl x:Name="OwnersTabs"
+                        Background="{DynamicResource UiContentBackgroundBrush}"
+                        Foreground="{DynamicResource UiTextBrush}"
+                        BorderBrush="{DynamicResource UiBorderBrush}">
+
+                <!-- ============ الصناديق ============ -->
+                <TabItem Header="الصناديق" Style="{StaticResource OuTabItemStyle}">
+                    <StackPanel Margin="0,14,0,0">
+                        <Border Style="{StaticResource OuCardStyle}">
+                            <StackPanel>
+                                <TextBlock Text="أرصدة الصناديق بمكوناتها" Style="{StaticResource OuSectionTitleStyle}"/>
+                                <TextBlock x:Name="FundsSummaryText" Style="{StaticResource OuBodyStyle}" Margin="0,0,0,10"/>
+                                <DataGrid x:Name="FundsGrid" Style="{StaticResource OuGridStyle}"
+                                          ColumnHeaderStyle="{StaticResource OuGridHeaderStyle}"
+                                          RowStyle="{StaticResource OuGridRowStyle}"
+                                          CellStyle="{StaticResource OuGridCellStyle}"
+                                          Height="170">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="الصندوق" Binding="{Binding FundName}" Width="170"/>
+                                        <DataGridTextColumn Header="القيد" Binding="{Binding RestrictionText}" Width="150"/>
+                                        <DataGridTextColumn Header="افتتاحي" Binding="{Binding OpeningBalance, StringFormat=N2}" Width="110"/>
+                                        <DataGridTextColumn Header="إيصالات واردة" Binding="{Binding ReceiptsIn, StringFormat=N2}" Width="120"/>
+                                        <DataGridTextColumn Header="عكوس صادرة" Binding="{Binding ReversalsOut, StringFormat=N2}" Width="110"/>
+                                        <DataGridTextColumn Header="تحويلات واردة" Binding="{Binding TransfersIn, StringFormat=N2}" Width="120"/>
+                                        <DataGridTextColumn Header="تحويلات صادرة" Binding="{Binding TransfersOut, StringFormat=N2}" Width="120"/>
+                                        <DataGridTextColumn Header="مصروفات" Binding="{Binding ExpensesOut, StringFormat=N2}" Width="110"/>
+                                        <DataGridTextColumn Header="ردود دفع مقدم" Binding="{Binding AdvanceRefundsOut, StringFormat=N2}" Width="130"/>
+                                        <DataGridTextColumn Header="الرصيد" Binding="{Binding Balance, StringFormat=N2}" Width="130"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <TextBlock Style="{StaticResource OuBodyStyle}" Margin="0,8,0,0"
+                                           Text="الرصيد = افتتاحي + إيصالات − عكوس + تحويلات واردة − تحويلات صادرة − مصروفات − ردود دفع مقدم. الاحتياطي والوديعة مقيّدان لا يسلِبان أبدًا، والوديعة لا تُحوَّل لصندوق آخر — تخرج ردًّا لصاحبها فقط."/>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource OuCardStyle}">
+                            <StackPanel>
+                                <TextBlock Text="حركات الصناديق (مصروفات وتحويلات وردود)" Style="{StaticResource OuSectionTitleStyle}"/>
+                                <DataGrid x:Name="MovementsGrid" Style="{StaticResource OuGridStyle}"
+                                          ColumnHeaderStyle="{StaticResource OuGridHeaderStyle}"
+                                          RowStyle="{StaticResource OuGridRowStyle}"
+                                          CellStyle="{StaticResource OuGridCellStyle}"
+                                          Height="190">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="التاريخ" Binding="{Binding Date, StringFormat=yyyy-MM-dd}" Width="110"/>
+                                        <DataGridTextColumn Header="النوع" Binding="{Binding KindText}" Width="130"/>
+                                        <DataGridTextColumn Header="التفاصيل" Binding="{Binding Details}" Width="*"/>
+                                        <DataGridTextColumn Header="المبلغ" Binding="{Binding Amount, StringFormat=N2}" Width="130"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <TextBlock x:Name="MovementsEmptyText" Style="{StaticResource OuBodyStyle}"
+                                           Margin="0,8,0,0" Visibility="Collapsed"
+                                           Text="لا حركات صناديق مسجلة — لا مصروف ولا تحويل ولا رد دفع مقدم حتى الآن."/>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource OuCardStyle}">
+                            <StackPanel>
+                                <TextBlock Text="تسجيل مصروف / تحويل بين صندوقين (فعلي محفوظ؛ تجريبي في الذاكرة عند اختياره)" Style="{StaticResource OuSectionTitleStyle}"/>
+                                <WrapPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="صندوق المصروف" Style="{StaticResource OuLabelStyle}"/>
+                                        <ComboBox x:Name="ExpenseFundCombo" Style="{StaticResource OuComboStyle}"
+                                                  Width="180" DisplayMemberPath="Name" SelectedValuePath="Kind"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="مبلغ المصروف" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="ExpenseAmountBox" Style="{StaticResource OuInputStyle}"
+                                                 Width="130" FlowDirection="LeftToRight" TextAlignment="Center"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="عنوان المصروف" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="ExpenseTitleBox" Style="{StaticResource OuInputStyle}" Width="240"/>
+                                    </StackPanel>
+                                    <Button Content="تسجيل المصروف" Style="{StaticResource OuButtonStyle}"
+                                            Margin="0,22,0,8" Click="RecordExpenseButton_Click"/>
+                                </WrapPanel>
+                                <WrapPanel Margin="0,6,0,0">
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="من صندوق" Style="{StaticResource OuLabelStyle}"/>
+                                        <ComboBox x:Name="TransferFromCombo" Style="{StaticResource OuComboStyle}"
+                                                  Width="180" DisplayMemberPath="Name" SelectedValuePath="Kind"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="إلى صندوق" Style="{StaticResource OuLabelStyle}"/>
+                                        <ComboBox x:Name="TransferToCombo" Style="{StaticResource OuComboStyle}"
+                                                  Width="180" DisplayMemberPath="Name" SelectedValuePath="Kind"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="مبلغ التحويل" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="TransferAmountBox" Style="{StaticResource OuInputStyle}"
+                                                 Width="130" FlowDirection="LeftToRight" TextAlignment="Center"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="سبب التحويل (إلزامي)" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="TransferReasonBox" Style="{StaticResource OuInputStyle}" Width="240"/>
+                                    </StackPanel>
+                                    <Button Content="تنفيذ التحويل" Style="{StaticResource OuButtonStyle}"
+                                            Margin="0,22,0,8" Click="TransferButton_Click"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+
+                <!-- ============ مهمة 60: ظلي وجسر أتعاب ============ -->
+                        <Border Style="{StaticResource OuCardStyle}">
+                            <StackPanel>
+                                <TextBlock Text="القيود الظلية للصناديق (اتحاد×صندوق) وجسر أتعاب الإدارة الوحيد" Style="{StaticResource OuSectionTitleStyle}"/>
+                                <TextBlock x:Name="ShadowSummaryText" Style="{StaticResource OuBodyStyle}" Margin="0,0,0,10"
+                                           Text="أموال الصناديق أمانة بأبعاد اتحاد×صندوق على كل سطر ظلي؛ العبور الوحيد إلى إيراد المكتب هو جسر أتعاب الإدارة باعتماد مسؤول/مدير، مرة واحدة لكل اتحاد×صندوق×فترة، ولا يُدفع من الوديعة ولا يُسجل مصروفًا عامًا."/>
+                                <WrapPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="صندوق الجسر/الظلي" Style="{StaticResource OuLabelStyle}"/>
+                                        <ComboBox x:Name="BridgeFundCombo" Style="{StaticResource OuComboStyle}"
+                                                  Width="180" DisplayMemberPath="Name" SelectedValuePath="Kind"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="فترة الجسر (yyyy-MM)" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="BridgePeriodBox" Style="{StaticResource OuInputStyle}"
+                                                 Width="130" FlowDirection="LeftToRight" TextAlignment="Center"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="مبلغ أتعاب الإدارة" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="BridgeAmountBox" Style="{StaticResource OuInputStyle}"
+                                                 Width="150" FlowDirection="LeftToRight" TextAlignment="Center"/>
+                                    </StackPanel>
+                                    <Button Content="تنفيذ جسر أتعاب الإدارة" Style="{StaticResource OuButtonStyle}"
+                                            Margin="0,22,10,8" Click="RecordManagementFeeBridgeButton_Click"/>
+                                    <Button Content="بناء القيود الظلية للصندوق" Style="{StaticResource OuButtonStyle}"
+                                            Margin="0,22,0,8" Click="BuildOwnersShadowButton_Click"/>
+                                </WrapPanel>
+                                <TextBlock x:Name="BridgesSummaryText" Style="{StaticResource OuBodyStyle}" Margin="0,6,0,0"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </TabItem>
+
+                <!-- ============ خطط الصيانة الوقائية ============ -->
+                <TabItem Header="الخطط" Style="{StaticResource OuTabItemStyle}">
+                    <StackPanel Margin="0,14,0,0">
+                        <!-- ============ مهمة 59: أصول مشتركة ============ -->
+                        <Border Style="{StaticResource OuCardStyle}">
+                            <StackPanel>
+                                <TextBlock Text="الأصول المشتركة المسجلة (اجتماعات وأصول وصيانة داخل القسم)" Style="{StaticResource OuSectionTitleStyle}"/>
+                                <TextBlock x:Name="AssetsSummaryText" Style="{StaticResource OuBodyStyle}" Margin="0,0,0,10"/>
+                                <DataGrid x:Name="AssetsGrid" Style="{StaticResource OuGridStyle}"
+                                          ColumnHeaderStyle="{StaticResource OuGridHeaderStyle}"
+                                          RowStyle="{StaticResource OuGridRowStyle}"
+                                          CellStyle="{StaticResource OuGridCellStyle}"
+                                          Height="170">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="الكود" Binding="{Binding AssetCode}" Width="110"/>
+                                        <DataGridTextColumn Header="الأصل المشترك" Binding="{Binding AssetTitle}" Width="*"/>
+                                        <DataGridTextColumn Header="التصنيف" Binding="{Binding CategoryText}" Width="150"/>
+                                        <DataGridTextColumn Header="الموقع" Binding="{Binding LocationText}" Width="170"/>
+                                        <DataGridTextColumn Header="الحالة" Binding="{Binding AssetStatusText}" Width="170"/>
+                                        <DataGridTextColumn Header="خطط صيانة مرتبطة" Binding="{Binding LinkedPlansText}" Width="170"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <TextBlock x:Name="AssetsEmptyText" Style="{StaticResource OuBodyStyle}"
+                                           Margin="0,8,0,0" Visibility="Collapsed"
+                                           Text="لا أصول مشتركة مسجلة — سجل الأسانسير/المضخات/الخزانات/المولد من النموذج أسفله ثم اربط خطط الصيانة بها."/>
+                                <WrapPanel Margin="0,12,0,0">
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="كود الأصل" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="AssetCodeBox" Style="{StaticResource OuInputStyle}" Width="120"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="اسم الأصل" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="AssetNameBox" Style="{StaticResource OuInputStyle}" Width="200"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="التصنيف" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="AssetCategoryBox" Style="{StaticResource OuInputStyle}" Width="140"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="الموقع" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="AssetLocationBox" Style="{StaticResource OuInputStyle}" Width="160"/>
+                                    </StackPanel>
+                                    <Button Content="تسجيل الأصل" Style="{StaticResource OuButtonStyle}"
+                                            Margin="0,22,10,8" Click="CreateAssetButton_Click"/>
+                                    <Button Content="تقاعد الأصل المحدد" Style="{StaticResource OuButtonStyle}"
+                                            Margin="0,22,0,8" Click="RetireAssetButton_Click"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource OuCardStyle}">
+                            <StackPanel>
+                                <TextBlock Text="خطط الصيانة الوقائية واستحقاقاتها" Style="{StaticResource OuSectionTitleStyle}"/>
+                                <TextBlock x:Name="PlansSummaryText" Style="{StaticResource OuBodyStyle}" Margin="0,0,0,10"/>
+                                <DataGrid x:Name="PlansGrid" Style="{StaticResource OuGridStyle}"
+                                          ColumnHeaderStyle="{StaticResource OuGridHeaderStyle}"
+                                          RowStyle="{StaticResource OuGridRowStyle}"
+                                          CellStyle="{StaticResource OuGridCellStyle}"
+                                          Height="260">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="الأصل/المرفق" Binding="{Binding AssetName}" Width="170"/>
+                                        <DataGridTextColumn Header="المهمة" Binding="{Binding TaskTitle}" Width="*"/>
+                                        <DataGridTextColumn Header="الدورية" Binding="{Binding FrequencyText}" Width="140"/>
+                                        <DataGridTextColumn Header="سياسة الجدولة" Binding="{Binding PolicyText}" Width="150"/>
+                                        <DataGridTextColumn Header="آخر تنفيذ" Binding="{Binding LastCompletedText}" Width="110"/>
+                                        <DataGridTextColumn Header="الاستحقاق التالي" Binding="{Binding NextDueText}" Width="130"/>
+                                        <DataGridTextColumn Header="الحالة" Binding="{Binding StatusText}" Width="150"/>
+                                        <DataGridTextColumn Header="الأيام" Binding="{Binding DaysText}" Width="150"/>
+                                        <DataGridTextColumn Header="التكلفة التقديرية" Binding="{Binding EstimatedCostText}" Width="140"/>
+                                        <DataGridTextColumn Header="المسؤول" Binding="{Binding ResponsibleText}" Width="150"/>
+                                        <DataGridTextColumn Header="قائمة الفحص" Binding="{Binding ChecklistText}" Width="220"/>
+                                        <DataGridTextColumn Header="مفعّلة" Binding="{Binding IsActiveText}" Width="80"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <TextBlock x:Name="PlansEmptyText" Style="{StaticResource OuBodyStyle}"
+                                           Margin="0,8,0,0" Visibility="Collapsed"
+                                           Text="لا خطط صيانة وقائية محفوظة — أضف خطة لأصل مشترك (أسانسير/مضخات/خزانات/مولد) من النموذج أسفله."/>
+                                <WrapPanel Margin="0,12,0,0">
+                                    <Button Content="إنشاء أمر شغل من الخطة المحددة" Style="{StaticResource OuButtonStyle}"
+                                            Margin="0,0,10,8" Click="CreateWorkOrderButton_Click"/>
+                                    <TextBlock Style="{StaticResource OuBodyStyle}" Margin="0,6,0,8"
+                                               Text="ينشئ أمر شغل محفوظًا في حوكمة Plan4 من استحقاق الخطة المحددة، ويظهر في تبويب الصيانة."/>
+                                </WrapPanel>
+                                <TextBlock Text="إضافة خطة صيانة وقائية (محفوظة في حوكمة Plan4)" Style="{StaticResource OuSectionTitleStyle}" Margin="0,12,0,8"/>
+                                <WrapPanel>
+                                    <StackPanel Margin="0,0,14,8">
+                                        <TextBlock Text="أصل مسجل (اختياري)" Style="{StaticResource OuBodyStyle}"/>
+                                        <ComboBox x:Name="PlanAssetCombo" Width="190" Style="{StaticResource OuInputStyle}"
+                                                  DisplayMemberPath="Name" SelectedValuePath="Id"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,14,8">
+                                        <TextBlock Text="الأصل/المرفق (إن لم يُختر مسجل)" Style="{StaticResource OuBodyStyle}"/>
+                                        <TextBox x:Name="PlanAssetBox" Width="170" Style="{StaticResource OuInputStyle}"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,14,8">
+                                        <TextBlock Text="المهمة" Style="{StaticResource OuBodyStyle}"/>
+                                        <TextBox x:Name="PlanTaskBox" Width="220" Style="{StaticResource OuInputStyle}"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,14,8">
+                                        <TextBlock Text="كل" Style="{StaticResource OuBodyStyle}"/>
+                                        <TextBox x:Name="PlanIntervalBox" Width="70" Text="1" Style="{StaticResource OuInputStyle}"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,14,8">
+                                        <TextBlock Text="الوحدة" Style="{StaticResource OuBodyStyle}"/>
+                                        <ComboBox x:Name="PlanUnitCombo" Width="110" SelectedIndex="2" Style="{StaticResource OuInputStyle}">
+                                            <ComboBoxItem Content="يوم"/>
+                                            <ComboBoxItem Content="أسبوع"/>
+                                            <ComboBoxItem Content="شهر"/>
+                                            <ComboBoxItem Content="سنة"/>
+                                        </ComboBox>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,14,8">
+                                        <TextBlock Text="تاريخ الإرساء" Style="{StaticResource OuBodyStyle}"/>
+                                        <DatePicker x:Name="PlanAnchorPicker" Width="150"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,14,8">
+                                        <TextBlock Text="المسؤول (اختياري)" Style="{StaticResource OuBodyStyle}"/>
+                                        <TextBox x:Name="PlanResponsibleBox" Width="150" Style="{StaticResource OuInputStyle}"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,14,8">
+                                        <TextBlock Text="تكلفة تقديرية (اختيارية)" Style="{StaticResource OuBodyStyle}"/>
+                                        <TextBox x:Name="PlanCostBox" Width="130" Style="{StaticResource OuInputStyle}"/>
+                                    </StackPanel>
+                                    <Button Content="حفظ الخطة" Style="{StaticResource OuButtonStyle}"
+                                            Margin="0,18,0,8" Click="CreatePlanButton_Click"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </TabItem>
+
+                <!-- ============ الإيصالات ============ -->
+                <TabItem Header="الإيصالات" Style="{StaticResource OuTabItemStyle}">
+                    <StackPanel Margin="0,14,0,0">
+                        <Border Style="{StaticResource OuCardStyle}">
+                            <StackPanel>
+                                <TextBlock Text="إيصالات التحصيل المرقّمة وتوزيعها" Style="{StaticResource OuSectionTitleStyle}"/>
+                                <TextBlock x:Name="ReceiptsSummaryText" Style="{StaticResource OuBodyStyle}" Margin="0,0,0,10"/>
+                                <DataGrid x:Name="ReceiptsGrid" Style="{StaticResource OuGridStyle}"
+                                          ColumnHeaderStyle="{StaticResource OuGridHeaderStyle}"
+                                          RowStyle="{StaticResource OuGridRowStyle}"
+                                          CellStyle="{StaticResource OuGridCellStyle}"
+                                          Height="240" SelectionChanged="ReceiptsGrid_SelectionChanged">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="رقم الإيصال" Binding="{Binding Number}" Width="160"/>
+                                        <DataGridTextColumn Header="التاريخ" Binding="{Binding Date, StringFormat=yyyy-MM-dd}" Width="110"/>
+                                        <DataGridTextColumn Header="الوحدة" Binding="{Binding UnitText}" Width="180"/>
+                                        <DataGridTextColumn Header="المبلغ" Binding="{Binding Amount, StringFormat=N2}" Width="120"/>
+                                        <DataGridTextColumn Header="التوزيع على المطالبات" Binding="{Binding AllocationsText}" Width="*"/>
+                                        <DataGridTextColumn Header="الدفع المقدم" Binding="{Binding AdvanceText}" Width="220"/>
+                                        <DataGridTextColumn Header="طريقة السداد" Binding="{Binding MethodText}" Width="130"/>
+                                        <DataGridTextColumn Header="الحالة" Binding="{Binding StatusText}" Width="170"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <TextBlock x:Name="ReceiptsEmptyText" Style="{StaticResource OuBodyStyle}"
+                                           Margin="0,8,0,0" Visibility="Collapsed"
+                                           Text="لا إيصالات تحصيل مسجلة — أول إيصال يأخذ أول رقم في سنته ولا يُعاد رقم أبدًا بعد عكسه."/>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource OuCardStyle}">
+                            <StackPanel>
+                                <TextBlock Text="إصدار إيصال مرقم محفوظ (أقدم مطالبة أولًا، والباقي دفع مقدم) / عكس برقم مستقل / تطبيق ورد دفع مقدم" Style="{StaticResource OuSectionTitleStyle}"/>
+                                <WrapPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="الوحدة" Style="{StaticResource OuLabelStyle}"/>
+                                        <ComboBox x:Name="ReceiptUnitCombo" Style="{StaticResource OuComboStyle}"
+                                                  Width="220" DisplayMemberPath="Label" SelectedValuePath="UnitId"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="المبلغ المحصّل" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="ReceiptAmountBox" Style="{StaticResource OuInputStyle}"
+                                                 Width="140" FlowDirection="LeftToRight" TextAlignment="Center"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="صندوق باقي الدفع المقدم" Style="{StaticResource OuLabelStyle}"/>
+                                        <ComboBox x:Name="ReceiptAdvanceFundCombo" Style="{StaticResource OuComboStyle}"
+                                                  Width="200" DisplayMemberPath="Name" SelectedValuePath="Kind"/>
+                                    </StackPanel>
+                                    <Button Content="إصدار الإيصال" Style="{StaticResource OuButtonStyle}"
+                                            Margin="0,22,0,8" Click="IssueReceiptButton_Click"/>
+                                </WrapPanel>
+                                <WrapPanel Margin="0,6,0,0">
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="سبب عكس الإيصال المحدد (إلزامي)" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="ReverseReasonBox" Style="{StaticResource OuInputStyle}" Width="320"/>
+                                    </StackPanel>
+                                    <Button Content="عكس الإيصال المحدد" Style="{StaticResource OuButtonStyle}"
+                                            Margin="0,22,0,8" Click="ReverseReceiptButton_Click"/>
+                                    <Button Content="تطبيق الدفع المقدم على أقدم مطالبة" Style="{StaticResource OuButtonStyle}"
+                                            Margin="10,22,0,8" Click="ApplyAdvanceButton_Click"/>
+                                    <Button Content="رد الدفع المقدم (المبلغ والسبب أعلاه)" Style="{StaticResource OuButtonStyle}"
+                                            Margin="10,22,0,8" Click="RefundAdvanceButton_Click"/>
+                                </WrapPanel>
+                                <TextBlock Text="نص الإيصال المحدد كما يُطبع (من لقطة الإيصال نفسها — لا إعادة حساب)" Style="{StaticResource OuLabelStyle}" Margin="0,10,0,4"/>
+                                <TextBox x:Name="ReceiptPreviewBox" Style="{StaticResource OuInputStyle}"
+                                         Height="220" IsReadOnly="True" AcceptsReturn="True"
+                                         TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+                                         VerticalContentAlignment="Top" Padding="10"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </TabItem>
+
+                <!-- ============ أعمار المتأخرات ============ -->
+                <TabItem Header="أعمار المتأخرات" Style="{StaticResource OuTabItemStyle}">
+                    <StackPanel Margin="0,14,0,0">
+                        <Border Style="{StaticResource OuCardStyle}">
+                            <StackPanel>
+                                <TextBlock Text="أعمار المتأخرات لكل وحدة" Style="{StaticResource OuSectionTitleStyle}"/>
+                                <TextBlock x:Name="AgingSummaryText" Style="{StaticResource OuBodyStyle}" Margin="0,0,0,10"/>
+                                <DataGrid x:Name="AgingGrid" Style="{StaticResource OuGridStyle}"
+                                          ColumnHeaderStyle="{StaticResource OuGridHeaderStyle}"
+                                          RowStyle="{StaticResource OuGridRowStyle}"
+                                          CellStyle="{StaticResource OuGridCellStyle}"
+                                          Height="280">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="الوحدة" Binding="{Binding UnitText}" Width="190"/>
+                                        <DataGridTextColumn Header="غير مستحق بعد" Binding="{Binding NotYetDue, StringFormat=N2}" Width="130"/>
+                                        <DataGridTextColumn Header="متأخر 1–30 يومًا" Binding="{Binding Days1To30, StringFormat=N2}" Width="140"/>
+                                        <DataGridTextColumn Header="متأخر 31–60 يومًا" Binding="{Binding Days31To60, StringFormat=N2}" Width="140"/>
+                                        <DataGridTextColumn Header="متأخر 61–90 يومًا" Binding="{Binding Days61To90, StringFormat=N2}" Width="140"/>
+                                        <DataGridTextColumn Header="متأخر أكثر من 90 يومًا" Binding="{Binding Over90Days, StringFormat=N2}" Width="160"/>
+                                        <DataGridTextColumn Header="إجمالي المتبقي" Binding="{Binding Total, StringFormat=N2}" Width="130"/>
+                                        <DataGridTextColumn Header="إجمالي المتأخر" Binding="{Binding OverdueTotal, StringFormat=N2}" Width="130"/>
+                                        <DataGridTextColumn Header="مطالبات مفتوحة" Binding="{Binding OpenClaimCount}" Width="120"/>
+                                        <DataGridTextColumn Header="منها متأخرة" Binding="{Binding OverdueClaimCount}" Width="110"/>
+                                        <DataGridTextColumn Header="أقدم استحقاق" Binding="{Binding OldestDueText}" Width="120"/>
+                                        <DataGridTextColumn Header="أقصى تأخر (يوم)" Binding="{Binding MaxDaysOverdue}" Width="130"/>
+                                        <DataGridTextColumn Header="مرحلة الإنذار والتصعيد" Binding="{Binding StageText}" Width="240"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <TextBlock x:Name="AgingEmptyText" Style="{StaticResource OuBodyStyle}"
+                                           Margin="0,8,0,0" Visibility="Collapsed"
+                                           Text="لا متبقيات على أي وحدة — لا مطالبات مفتوحة بمبلغ متبقٍ، فلا أعمار متأخرات لعرضها."/>
+                                <TextBlock Style="{StaticResource OuBodyStyle}" Margin="0,8,0,0"
+                                           Text="المطالبة المستحقة اليوم ليست متأخرة؛ التأخر يبدأ من الغد. مجموع الشرائح = إجمالي المتبقي دائمًا، والملغاة والمسددة كليًا خارج التقرير."/>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource OuCardStyle}">
+                            <StackPanel>
+                                <TextBlock Text="سياسة إنذار وتصعيد التحصيل (قيم لائحة الاتحاد — لا قيم مفترضة)" Style="{StaticResource OuSectionTitleStyle}"/>
+                                <WrapPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="أيام السماح" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="PolicyGraceBox" Style="{StaticResource OuInputStyle}" Width="90" FlowDirection="LeftToRight" TextAlignment="Center"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="إنذار أول بعد (يوم)" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="PolicyFirstBox" Style="{StaticResource OuInputStyle}" Width="110" FlowDirection="LeftToRight" TextAlignment="Center"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="إنذار ثانٍ (اختياري)" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="PolicySecondBox" Style="{StaticResource OuInputStyle}" Width="110" FlowDirection="LeftToRight" TextAlignment="Center"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="تصعيد للمجلس (اختياري)" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="PolicyEscalationBox" Style="{StaticResource OuInputStyle}" Width="120" FlowDirection="LeftToRight" TextAlignment="Center"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="إحالة قانونية (اختياري)" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="PolicyLegalBox" Style="{StaticResource OuInputStyle}" Width="120" FlowDirection="LeftToRight" TextAlignment="Center"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="غرامة تأخير % (عرض فقط)" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="PolicyLateFeeBox" Style="{StaticResource OuInputStyle}" Width="110" FlowDirection="LeftToRight" TextAlignment="Center"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="حد اعتماد الصرف للمدير (اختياري)" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="PolicyApprovalLimitBox" Style="{StaticResource OuInputStyle}" Width="150" FlowDirection="LeftToRight" TextAlignment="Center"/>
+                                    </StackPanel>
+                                    <Button Content="حفظ السياسة من اليوم" Style="{StaticResource OuButtonStyle}" Margin="0,22,0,8" Click="SavePolicyButton_Click"/>
+                                </WrapPanel>
+                                <TextBlock Style="{StaticResource OuBodyStyle}" Text="الغرامة إن عُرّفت تظهر عرضًا بجانب المرحلة ولا تُقيد على الوحدة تلقائيًا — قيدها قرار موثق مستقل."/>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource OuCardStyle}">
+                            <StackPanel>
+                                <TextBlock Text="اتفاقات تقسيط المتأخرات (الوحدة من تبويب الإيصالات)" Style="{StaticResource OuSectionTitleStyle}"/>
+                                <DataGrid x:Name="InstallmentsGrid" Style="{StaticResource OuGridStyle}"
+                                          ColumnHeaderStyle="{StaticResource OuGridHeaderStyle}"
+                                          RowStyle="{StaticResource OuGridRowStyle}"
+                                          CellStyle="{StaticResource OuGridCellStyle}" Height="180">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="الاتفاق" Binding="{Binding Title}" Width="*"/>
+                                        <DataGridTextColumn Header="الوحدة" Binding="{Binding UnitText}" Width="180"/>
+                                        <DataGridTextColumn Header="الإجمالي" Binding="{Binding TotalText}" Width="110"/>
+                                        <DataGridTextColumn Header="الجدول" Binding="{Binding ScheduleText}" Width="220"/>
+                                        <DataGridTextColumn Header="مستحق حتى اليوم" Binding="{Binding DueToDateText}" Width="130"/>
+                                        <DataGridTextColumn Header="مسدد منذ الاتفاق" Binding="{Binding PaidText}" Width="130"/>
+                                        <DataGridTextColumn Header="متأخر عن الجدول" Binding="{Binding BehindText}" Width="130"/>
+                                        <DataGridTextColumn Header="القسط التالي" Binding="{Binding NextDueText}" Width="220"/>
+                                        <DataGridTextColumn Header="الحالة" Binding="{Binding StatusText}" Width="200"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <TextBlock x:Name="InstallmentsEmptyText" Style="{StaticResource OuBodyStyle}" Margin="0,8,0,0" Visibility="Collapsed"
+                                           Text="لا اتفاقات تقسيط مسجلة بعد."/>
+                                <WrapPanel Margin="0,10,0,0">
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="عنوان الاتفاق" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="InstallmentTitleBox" Style="{StaticResource OuInputStyle}" Width="220"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="إجمالي المتأخرات" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="InstallmentTotalBox" Style="{StaticResource OuInputStyle}" Width="130" FlowDirection="LeftToRight" TextAlignment="Center"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="عدد الأقساط الشهرية" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="InstallmentCountBox" Style="{StaticResource OuInputStyle}" Width="110" FlowDirection="LeftToRight" TextAlignment="Center"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="أول استحقاق" Style="{StaticResource OuLabelStyle}"/>
+                                        <DatePicker x:Name="InstallmentFirstDuePicker" Width="150"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="سماح (يوم)" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="InstallmentGraceBox" Style="{StaticResource OuInputStyle}" Width="90" FlowDirection="LeftToRight" TextAlignment="Center"/>
+                                    </StackPanel>
+                                    <Button Content="إنشاء اتفاق التقسيط" Style="{StaticResource OuButtonStyle}" Margin="0,22,0,8" Click="CreateInstallmentButton_Click"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </TabItem>
+
+                <!-- ============ الاجتماعات ============ -->
+                <TabItem Header="الاجتماعات" Style="{StaticResource OuTabItemStyle}">
+                    <StackPanel Margin="0,14,0,0">
+                        <Border Style="{StaticResource OuCardStyle}">
+                            <StackPanel>
+                                <TextBlock Text="اجتماعات الاتحاد ونصابها" Style="{StaticResource OuSectionTitleStyle}"/>
+                                <TextBlock x:Name="MeetingsSummaryText" Style="{StaticResource OuBodyStyle}" Margin="0,0,0,6"/>
+                                <TextBlock x:Name="QuorumText" Style="{StaticResource OuBodyStyle}"
+                                           FontWeight="Bold" Margin="0,0,0,10"/>
+                                <DataGrid x:Name="MeetingsGrid" Style="{StaticResource OuGridStyle}"
+                                          ColumnHeaderStyle="{StaticResource OuGridHeaderStyle}"
+                                          RowStyle="{StaticResource OuGridRowStyle}"
+                                          CellStyle="{StaticResource OuGridCellStyle}"
+                                          Height="220">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="الاجتماع" Binding="{Binding Title}" Width="*"/>
+                                        <DataGridTextColumn Header="النوع" Binding="{Binding KindText}" Width="120"/>
+                                        <DataGridTextColumn Header="الدعوة" Binding="{Binding CallNumber}" Width="80"/>
+                                        <DataGridTextColumn Header="الموعد" Binding="{Binding ScheduledText}" Width="160"/>
+                                        <DataGridTextColumn Header="إرسال الإخطار" Binding="{Binding NoticeText}" Width="130"/>
+                                        <DataGridTextColumn Header="الحالة" Binding="{Binding StatusText}" Width="130"/>
+                                        <DataGridTextColumn Header="جدول الأعمال" Binding="{Binding AgendaText}" Width="300"/>
+                                        <DataGridTextColumn Header="ملاحظات الفحص" Binding="{Binding IssuesText}" Width="300"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <TextBlock x:Name="MeetingsEmptyText" Style="{StaticResource OuBodyStyle}"
+                                           Margin="0,8,0,0" Visibility="Collapsed"
+                                           Text="لا اجتماعات مسجلة — لا اجتماع قادم ولا منعقد، فلا نصاب ولا قرارات لعرضها."/>
+                                <TextBlock Text="إضافة اجتماع (محفوظ في حوكمة Plan4)" Style="{StaticResource OuSectionTitleStyle}" Margin="0,12,0,8"/>
+                                <WrapPanel>
+                                    <StackPanel Margin="0,0,14,8">
+                                        <TextBlock Text="عنوان الاجتماع" Style="{StaticResource OuBodyStyle}"/>
+                                        <TextBox x:Name="MeetingTitleBox" Width="240" Style="{StaticResource OuInputStyle}"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,14,8">
+                                        <TextBlock Text="الموعد (7 مساءً)" Style="{StaticResource OuBodyStyle}"/>
+                                        <DatePicker x:Name="MeetingDatePicker" Width="150"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,14,8">
+                                        <TextBlock Text="جدول الأعمال (بنود مفصولة بـ؛)" Style="{StaticResource OuBodyStyle}"/>
+                                        <TextBox x:Name="MeetingAgendaBox" Width="340" Style="{StaticResource OuInputStyle}"/>
+                                    </StackPanel>
+                                    <Button Content="حفظ الاجتماع" Style="{StaticResource OuButtonStyle}"
+                                            Margin="0,18,0,8" Click="CreateMeetingButton_Click"/>
+                                </WrapPanel>
+                                <TextBlock Style="{StaticResource OuBodyStyle}" Margin="0,8,0,0"
+                                           Text="نسب النصاب والأغلبية من لائحة الاتحاد نفسه عبر قواعد صريحة — لا نسبة «قانونية» مفترضة في الكود، والقيم التجريبية هنا أمثلة ضبط لا فتوى قانونية."/>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource OuCardStyle}">
+                            <StackPanel>
+                                <TextBlock Text="توكيل وحضور وقرار مرقم وتصويت ومحضر (محفوظة في حوكمة Plan4)" Style="{StaticResource OuSectionTitleStyle}"/>
+                                <TextBlock Style="{StaticResource OuBodyStyle}" Margin="0,0,0,8"
+                                           Text="اختر الاجتماع من الجدول أعلاه والوحدة هنا؛ التوكيل يُختار من قائمته للحضور والتصويت بتوكيل، والقرار يأخذ رقمه التسلسلي داخل الاتحاد تلقائيًا."/>
+                                <WrapPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="الوحدة" Style="{StaticResource OuLabelStyle}"/>
+                                        <ComboBox x:Name="GovernanceUnitCombo" Width="220" DisplayMemberPath="Label" SelectedValuePath="Id"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="حامل التوكيل" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="ProxyHolderBox" Style="{StaticResource OuInputStyle}" Width="200"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="مرجع مستند التوكيل" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="ProxyDocumentBox" Style="{StaticResource OuInputStyle}" Width="180"/>
+                                    </StackPanel>
+                                    <Button Content="تسجيل التوكيل للوحدة" Style="{StaticResource OuButtonStyle}" Margin="0,22,0,8" Click="CreateProxyButton_Click"/>
+                                </WrapPanel>
+                                <WrapPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="طريقة الحضور" Style="{StaticResource OuLabelStyle}"/>
+                                        <ComboBox x:Name="AttendanceModeCombo" Width="160" SelectedIndex="0">
+                                            <ComboBoxItem Content="حضوري"/>
+                                            <ComboBoxItem Content="بتوكيل"/>
+                                            <ComboBoxItem Content="عن بُعد"/>
+                                        </ComboBox>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="التوكيل (للحضور/التصويت به)" Style="{StaticResource OuLabelStyle}"/>
+                                        <ComboBox x:Name="GovernanceProxyCombo" Width="260" DisplayMemberPath="Label" SelectedValuePath="Id"/>
+                                    </StackPanel>
+                                    <Button Content="تسجيل حضور الوحدة" Style="{StaticResource OuButtonStyle}" Margin="0,22,0,8" Click="RecordAttendanceButton_Click"/>
+                                </WrapPanel>
+                                <WrapPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="عنوان القرار" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="ResolutionTitleBox" Style="{StaticResource OuInputStyle}" Width="220"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="نص القرار" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="ResolutionTextBox" Style="{StaticResource OuInputStyle}" Width="340"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="نسبة الإقرار % من الممثَّل" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="ResolutionFractionBox" Style="{StaticResource OuInputStyle}" Width="130" FlowDirection="LeftToRight" TextAlignment="Center" Text="50"/>
+                                    </StackPanel>
+                                    <Button Content="إضافة قرار مرقم" Style="{StaticResource OuButtonStyle}" Margin="0,22,0,8" Click="CreateResolutionButton_Click"/>
+                                </WrapPanel>
+                                <WrapPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="صوت الوحدة على القرار المحدد أسفل" Style="{StaticResource OuLabelStyle}"/>
+                                        <ComboBox x:Name="BallotChoiceCombo" Width="160" SelectedIndex="0">
+                                            <ComboBoxItem Content="مع"/>
+                                            <ComboBoxItem Content="ضد"/>
+                                            <ComboBoxItem Content="ممتنع"/>
+                                        </ComboBox>
+                                    </StackPanel>
+                                    <Button Content="تسجيل الصوت" Style="{StaticResource OuButtonStyle}" Margin="0,22,0,8" Click="RecordBallotButton_Click"/>
+                                </WrapPanel>
+                                <WrapPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="نص محضر الاجتماع المحدد" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="MinutesTextBox" Style="{StaticResource OuInputStyle}" Width="420" Height="64" AcceptsReturn="True" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="رئيس الجلسة" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="MinutesChairBox" Style="{StaticResource OuInputStyle}" Width="180"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="أمين السر" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="MinutesSecretaryBox" Style="{StaticResource OuInputStyle}" Width="180"/>
+                                    </StackPanel>
+                                    <Button Content="حفظ المحضر منعقدًا" Style="{StaticResource OuButtonStyle}" Margin="0,22,0,8" Click="RecordMinutesButton_Click"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource OuCardStyle}">
+                            <StackPanel>
+                                <TextBlock Text="قرارات الاجتماع وفرز أصواتها" Style="{StaticResource OuSectionTitleStyle}"/>
+                                <DataGrid x:Name="ResolutionsGrid" Style="{StaticResource OuGridStyle}"
+                                          ColumnHeaderStyle="{StaticResource OuGridHeaderStyle}"
+                                          RowStyle="{StaticResource OuGridRowStyle}"
+                                          CellStyle="{StaticResource OuGridCellStyle}"
+                                          Height="200">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="رقم القرار" Binding="{Binding NumberText}" Width="100"/>
+                                        <DataGridTextColumn Header="القرار" Binding="{Binding Title}" Width="*"/>
+                                        <DataGridTextColumn Header="نص القرار" Binding="{Binding Text}" Width="320"/>
+                                        <DataGridTextColumn Header="قاعدة الإقرار" Binding="{Binding RuleText}" Width="220"/>
+                                        <DataGridTextColumn Header="الفرز" Binding="{Binding TallyText}" Width="300"/>
+                                        <DataGridTextColumn Header="النتيجة" Binding="{Binding OutcomeText}" Width="150"/>
+                                        <DataGridTextColumn Header="الحالة المسجلة" Binding="{Binding StatusText}" Width="140"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <TextBlock x:Name="ResolutionsEmptyText" Style="{StaticResource OuBodyStyle}"
+                                           Margin="0,8,0,0" Visibility="Collapsed"
+                                           Text="لا قرارات مطروحة على أي اجتماع مسجل."/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </TabItem>
+
+                <!-- ============ الصيانة / أوامر الشغل ============ -->
+                <TabItem Header="الصيانة" Style="{StaticResource OuTabItemStyle}">
+                    <StackPanel Margin="0,14,0,0">
+                        <Border Style="{StaticResource OuCardStyle}">
+                            <StackPanel>
+                                <TextBlock Text="أوامر شغل الصيانة" Style="{StaticResource OuSectionTitleStyle}"/>
+                                <TextBlock x:Name="MaintenanceSummaryText" Style="{StaticResource OuBodyStyle}" Margin="0,0,0,10"/>
+                                <DataGrid x:Name="WorkOrdersGrid" Style="{StaticResource OuGridStyle}"
+                                          ColumnHeaderStyle="{StaticResource OuGridHeaderStyle}"
+                                          RowStyle="{StaticResource OuGridRowStyle}"
+                                          CellStyle="{StaticResource OuGridCellStyle}"
+                                          Height="300">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="رقم الأمر" Binding="{Binding Id}" Width="90"/>
+                                        <DataGridTextColumn Header="أمر الشغل" Binding="{Binding Title}" Width="*"/>
+                                        <DataGridTextColumn Header="المنشأ" Binding="{Binding SourceText}" Width="160"/>
+                                        <DataGridTextColumn Header="الأولوية" Binding="{Binding PriorityText}" Width="100"/>
+                                        <DataGridTextColumn Header="الحالة" Binding="{Binding StatusText}" Width="130"/>
+                                        <DataGridTextColumn Header="الاستحقاق" Binding="{Binding DueText}" Width="160"/>
+                                        <DataGridTextColumn Header="المسنَد إليه" Binding="{Binding AssignedText}" Width="160"/>
+                                        <DataGridTextColumn Header="التكلفة التقديرية" Binding="{Binding EstimatedText}" Width="140"/>
+                                        <DataGridTextColumn Header="التكلفة الفعلية" Binding="{Binding ActualText}" Width="130"/>
+                                        <DataGridTextColumn Header="التأخر" Binding="{Binding OverdueText}" Width="170"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <TextBlock x:Name="WorkOrdersEmptyText" Style="{StaticResource OuBodyStyle}"
+                                           Margin="0,8,0,0" Visibility="Collapsed"
+                                           Text="لا أوامر شغل مسجلة — لا صيانة مفتوحة ولا منجزة حتى الآن."/>
+                                <TextBlock Text="تقديم أمر الشغل المحدد في دورته" Style="{StaticResource OuSectionTitleStyle}" Margin="0,12,0,8"/>
+                                <WrapPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="الحالة التالية" Style="{StaticResource OuLabelStyle}"/>
+                                        <ComboBox x:Name="WorkOrderTargetCombo" Width="170" SelectedIndex="0">
+                                            <ComboBoxItem Content="مسنَد"/>
+                                            <ComboBoxItem Content="قيد التنفيذ"/>
+                                            <ComboBoxItem Content="موقوف"/>
+                                            <ComboBoxItem Content="منجز"/>
+                                            <ComboBoxItem Content="تم التحقق"/>
+                                            <ComboBoxItem Content="مغلق"/>
+                                            <ComboBoxItem Content="ملغى"/>
+                                        </ComboBox>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="المسنَد إليه / المنفذ / المحقق" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="WorkOrderActorBox" Style="{StaticResource OuInputStyle}" Width="210"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="ملحوظة الإتمام" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="WorkOrderNoteBox" Style="{StaticResource OuInputStyle}" Width="260"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="التكلفة الفعلية عند الإتمام" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="WorkOrderActualCostBox" Style="{StaticResource OuInputStyle}" Width="150" FlowDirection="LeftToRight" TextAlignment="Center"/>
+                                    </StackPanel>
+                                    <Button Content="تنفيذ الانتقال وحفظه" Style="{StaticResource OuButtonStyle}" Margin="0,22,0,8" Click="AdvanceWorkOrderButton_Click"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </TabItem>
+
+                <!-- ============ ميزانية وموردون (مهمة 58) ============ -->
+                <TabItem Header="الميزانية والموردون" Style="{StaticResource OuTabItemStyle}">
+                    <StackPanel Margin="0,14,0,0">
+                        <Border Style="{StaticResource OuCardStyle}">
+                            <StackPanel>
+                                <TextBlock Text="ميزانية السنة وفعلي/موازنة" Style="{StaticResource OuSectionTitleStyle}"/>
+                                <TextBlock x:Name="BudgetSummaryText" Style="{StaticResource OuBodyStyle}" Margin="0,0,0,10"/>
+                                <DataGrid x:Name="BudgetGrid" Style="{StaticResource OuGridStyle}"
+                                          ColumnHeaderStyle="{StaticResource OuGridHeaderStyle}"
+                                          RowStyle="{StaticResource OuGridRowStyle}"
+                                          CellStyle="{StaticResource OuGridCellStyle}" Height="220">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="النوع" Binding="{Binding KindText}" Width="90"/>
+                                        <DataGridTextColumn Header="البند" Binding="{Binding Category}" Width="*"/>
+                                        <DataGridTextColumn Header="الصندوق" Binding="{Binding FundText}" Width="170"/>
+                                        <DataGridTextColumn Header="مخطط" Binding="{Binding PlannedText}" Width="120"/>
+                                        <DataGridTextColumn Header="فعلي" Binding="{Binding ActualText}" Width="120"/>
+                                        <DataGridTextColumn Header="انحراف" Binding="{Binding VarianceText}" Width="120"/>
+                                        <DataGridTextColumn Header="مستهلك %" Binding="{Binding ConsumedText}" Width="110"/>
+                                        <DataGridTextColumn Header="الحالة" Binding="{Binding StatusText}" Width="170"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <TextBlock x:Name="BudgetEmptyText" Style="{StaticResource OuBodyStyle}" Margin="0,8,0,0" Visibility="Collapsed"
+                                           Text="لا سطور ميزانية ولا حركات فعلية في السنة بعد."/>
+                                <WrapPanel Margin="0,10,0,0">
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="عنوان ميزانية السنة" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="BudgetTitleBox" Style="{StaticResource OuInputStyle}" Width="220"/>
+                                    </StackPanel>
+                                    <Button Content="حفظ الميزانية" Style="{StaticResource OuButtonStyle}" Margin="0,22,0,8" Click="SaveBudgetButton_Click"/>
+                                    <StackPanel Margin="14,0,10,8">
+                                        <TextBlock Text="معتمد الميزانية" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="BudgetApprovedByBox" Style="{StaticResource OuInputStyle}" Width="180"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="مرجع قرار الاعتماد" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="BudgetResolutionBox" Style="{StaticResource OuInputStyle}" Width="180"/>
+                                    </StackPanel>
+                                    <Button Content="اعتماد الميزانية" Style="{StaticResource OuButtonStyle}" Margin="0,22,0,8" Click="ApproveBudgetButton_Click"/>
+                                </WrapPanel>
+                                <WrapPanel Margin="0,6,0,0">
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="نوع السطر" Style="{StaticResource OuLabelStyle}"/>
+                                        <ComboBox x:Name="BudgetLineKindCombo" Style="{StaticResource OuComboStyle}" Width="130" SelectedIndex="1">
+                                            <ComboBoxItem Content="إيراد"/>
+                                            <ComboBoxItem Content="مصروف"/>
+                                        </ComboBox>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="البند (كما في المصروفات)" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="BudgetCategoryBox" Style="{StaticResource OuInputStyle}" Width="200"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="الصندوق" Style="{StaticResource OuLabelStyle}"/>
+                                        <ComboBox x:Name="BudgetFundCombo" Style="{StaticResource OuComboStyle}" Width="190" DisplayMemberPath="Name" SelectedValuePath="Kind"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="المبلغ المخطط للسنة" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="BudgetPlannedBox" Style="{StaticResource OuInputStyle}" Width="150" FlowDirection="LeftToRight" TextAlignment="Center"/>
+                                    </StackPanel>
+                                    <Button Content="حفظ سطر الميزانية" Style="{StaticResource OuButtonStyle}" Margin="0,22,0,8" Click="AddBudgetLineButton_Click"/>
+                                </WrapPanel>
+                                <TextBlock Style="{StaticResource OuBodyStyle}" Margin="0,6,0,0"
+                                           Text="الفعلي من مصروفات الاتحاد القائمة ببندها وتحصيل سداداته وإيصالات Plan4؛ بند فعلي بلا سطر موازنة يظهر موسومًا لا مخفيًا."/>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource OuCardStyle}">
+                            <StackPanel>
+                                <TextBlock Text="موردون وعقود وفواتير واعتمادات" Style="{StaticResource OuSectionTitleStyle}"/>
+                                <TextBlock x:Name="VendorsSummaryText" Style="{StaticResource OuBodyStyle}" Margin="0,0,0,10"/>
+                                <DataGrid x:Name="VendorInvoicesGrid" Style="{StaticResource OuGridStyle}"
+                                          ColumnHeaderStyle="{StaticResource OuGridHeaderStyle}"
+                                          RowStyle="{StaticResource OuGridRowStyle}"
+                                          CellStyle="{StaticResource OuGridCellStyle}" Height="220">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="رقم الفاتورة" Binding="{Binding Number}" Width="140"/>
+                                        <DataGridTextColumn Header="المورد" Binding="{Binding VendorText}" Width="180"/>
+                                        <DataGridTextColumn Header="البند" Binding="{Binding Category}" Width="150"/>
+                                        <DataGridTextColumn Header="الصندوق" Binding="{Binding FundText}" Width="160"/>
+                                        <DataGridTextColumn Header="المبلغ" Binding="{Binding AmountText}" Width="120"/>
+                                        <DataGridTextColumn Header="الاستحقاق" Binding="{Binding DueText}" Width="110"/>
+                                        <DataGridTextColumn Header="الحالة" Binding="{Binding StatusText}" Width="230"/>
+                                        <DataGridTextColumn Header="الاعتماد" Binding="{Binding ApprovalText}" Width="190"/>
+                                        <DataGridTextColumn Header="السداد" Binding="{Binding PaymentText}" Width="210"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <TextBlock x:Name="VendorInvoicesEmptyText" Style="{StaticResource OuBodyStyle}" Margin="0,8,0,0" Visibility="Collapsed"
+                                           Text="لا فواتير مورد مسجلة بعد."/>
+                                <WrapPanel Margin="0,10,0,0">
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="اسم مورد جديد" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="VendorNameBox" Style="{StaticResource OuInputStyle}" Width="200"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="هاتف المورد" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="VendorPhoneBox" Style="{StaticResource OuInputStyle}" Width="140" FlowDirection="LeftToRight" TextAlignment="Center"/>
+                                    </StackPanel>
+                                    <Button Content="إضافة المورد" Style="{StaticResource OuButtonStyle}" Margin="0,22,0,8" Click="AddVendorButton_Click"/>
+                                </WrapPanel>
+                                <WrapPanel Margin="0,6,0,0">
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="مورد العقد" Style="{StaticResource OuLabelStyle}"/>
+                                        <ComboBox x:Name="ContractVendorCombo" Style="{StaticResource OuComboStyle}" Width="190" DisplayMemberPath="Name" SelectedValuePath="Id"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="عنوان العقد" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="ContractTitleBox" Style="{StaticResource OuInputStyle}" Width="200"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="بند العقد" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="ContractCategoryBox" Style="{StaticResource OuInputStyle}" Width="150"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="الصندوق" Style="{StaticResource OuLabelStyle}"/>
+                                        <ComboBox x:Name="ContractFundCombo" Style="{StaticResource OuComboStyle}" Width="180" DisplayMemberPath="Name" SelectedValuePath="Kind"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="سقف العقد" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="ContractTotalBox" Style="{StaticResource OuInputStyle}" Width="130" FlowDirection="LeftToRight" TextAlignment="Center"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="بداية العقد" Style="{StaticResource OuLabelStyle}"/>
+                                        <DatePicker x:Name="ContractStartPicker" Width="150"/>
+                                    </StackPanel>
+                                    <Button Content="إضافة العقد" Style="{StaticResource OuButtonStyle}" Margin="0,22,0,8" Click="AddContractButton_Click"/>
+                                </WrapPanel>
+                                <WrapPanel Margin="0,6,0,0">
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="مورد الفاتورة" Style="{StaticResource OuLabelStyle}"/>
+                                        <ComboBox x:Name="VendorCombo" Style="{StaticResource OuComboStyle}" Width="190" DisplayMemberPath="Name" SelectedValuePath="Id"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="عقد الفاتورة (اختياري)" Style="{StaticResource OuLabelStyle}"/>
+                                        <ComboBox x:Name="InvoiceContractCombo" Style="{StaticResource OuComboStyle}" Width="230" DisplayMemberPath="Name" SelectedValuePath="Id"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="رقم الفاتورة" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="InvoiceNumberBox" Style="{StaticResource OuInputStyle}" Width="140"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="البند" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="InvoiceCategoryBox" Style="{StaticResource OuInputStyle}" Width="150"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="الصندوق" Style="{StaticResource OuLabelStyle}"/>
+                                        <ComboBox x:Name="InvoiceFundCombo" Style="{StaticResource OuComboStyle}" Width="180" DisplayMemberPath="Name" SelectedValuePath="Kind"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="المبلغ" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="InvoiceAmountBox" Style="{StaticResource OuInputStyle}" Width="130" FlowDirection="LeftToRight" TextAlignment="Center"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="تاريخ الفاتورة" Style="{StaticResource OuLabelStyle}"/>
+                                        <DatePicker x:Name="InvoiceDatePicker" Width="150"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="الاستحقاق" Style="{StaticResource OuLabelStyle}"/>
+                                        <DatePicker x:Name="InvoiceDuePicker" Width="150"/>
+                                    </StackPanel>
+                                    <Button Content="تسجيل الفاتورة مستلمة" Style="{StaticResource OuButtonStyle}" Margin="0,22,0,8" Click="AddInvoiceButton_Click"/>
+                                </WrapPanel>
+                                <WrapPanel Margin="0,6,0,0">
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="معتمد الفاتورة المحددة" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="InvoiceApprovedByBox" Style="{StaticResource OuInputStyle}" Width="190"/>
+                                    </StackPanel>
+                                    <Button Content="اعتماد الفاتورة المحددة" Style="{StaticResource OuButtonStyle}" Margin="0,22,0,8" Click="ApproveInvoiceButton_Click"/>
+                                    <StackPanel Margin="14,0,10,8">
+                                        <TextBlock Text="مرجع السداد / سبب الرفض" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="InvoicePaymentRefBox" Style="{StaticResource OuInputStyle}" Width="220"/>
+                                    </StackPanel>
+                                    <Button Content="سداد الفاتورة المعتمدة" Style="{StaticResource OuButtonStyle}" Margin="0,22,0,8" Click="PayInvoiceButton_Click"/>
+                                    <Button Content="رفض الفاتورة" Style="{StaticResource OuButtonStyle}" Margin="10,22,0,8" Click="RejectInvoiceButton_Click"/>
+                                </WrapPanel>
+                                <TextBlock Style="{StaticResource OuBodyStyle}" Margin="0,6,0,0"
+                                           Text="لا سداد قبل الاعتماد، وسداد الفاتورة يكتب مصروف الاتحاد القائم ببندها ومرجعها في حفظ واحد — لا ازدواج."/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </TabItem>
+
+                <!-- ============ أشخاص وملكية وصناديق وخطط رسوم (مهام 54/55/56) ============ -->
+                <TabItem Header="الأشخاص والملكية وخطط الرسوم" Style="{StaticResource OuTabItemStyle}">
+                    <StackPanel Margin="0,14,0,0">
+                        <Border Style="{StaticResource OuCardStyle}">
+                            <StackPanel>
+                                <TextBlock Text="الأشخاص وملكية الوحدات المؤرخة بسند (مهمة 54)" Style="{StaticResource OuSectionTitleStyle}"/>
+                                <TextBlock x:Name="PeopleSummaryText" Style="{StaticResource OuBodyStyle}" Margin="0,0,0,10"/>
+                                <DataGrid x:Name="OwnershipGrid" Style="{StaticResource OuGridStyle}"
+                                          ColumnHeaderStyle="{StaticResource OuGridHeaderStyle}"
+                                          RowStyle="{StaticResource OuGridRowStyle}"
+                                          CellStyle="{StaticResource OuGridCellStyle}" Height="190">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="الوحدة" Binding="{Binding UnitText}" Width="150"/>
+                                        <DataGridTextColumn Header="الشخص" Binding="{Binding PersonText}" Width="*"/>
+                                        <DataGridTextColumn Header="الدور" Binding="{Binding RoleText}" Width="110"/>
+                                        <DataGridTextColumn Header="النسبة %" Binding="{Binding ShareText}" Width="100"/>
+                                        <DataGridTextColumn Header="الفترة" Binding="{Binding PeriodText}" Width="230"/>
+                                        <DataGridTextColumn Header="السند" Binding="{Binding DocumentText}" Width="280"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <TextBlock x:Name="OwnershipEmptyText" Style="{StaticResource OuBodyStyle}" Margin="0,8,0,0" Visibility="Collapsed"
+                                           Text="لا علاقات ملكية مؤرخة مسجلة بعد — اسم المالك على الوحدة وحده لا تاريخ له."/>
+                                <WrapPanel Margin="0,10,0,0">
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="اسم شخص جديد" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="PersonNameBox" Style="{StaticResource OuInputStyle}" Width="210"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="هاتف الشخص" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="PersonPhoneBox" Style="{StaticResource OuInputStyle}" Width="150"/>
+                                    </StackPanel>
+                                    <Button Content="إضافة الشخص" Style="{StaticResource OuButtonStyle}" Margin="0,22,0,8" Click="AddPersonButton_Click"/>
+                                </WrapPanel>
+                                <WrapPanel Margin="0,6,0,0">
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="الوحدة" Style="{StaticResource OuLabelStyle}"/>
+                                        <ComboBox x:Name="OwnershipUnitCombo" Style="{StaticResource OuComboStyle}" Width="190" DisplayMemberPath="Label" SelectedValuePath="Plan4UnitId"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="الشخص" Style="{StaticResource OuLabelStyle}"/>
+                                        <ComboBox x:Name="OwnershipPersonCombo" Style="{StaticResource OuComboStyle}" Width="210" DisplayMemberPath="Label" SelectedValuePath="PersonId"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="الدور" Style="{StaticResource OuLabelStyle}"/>
+                                        <ComboBox x:Name="OwnershipRoleCombo" Style="{StaticResource OuComboStyle}" Width="130" SelectedIndex="0">
+                                            <ComboBoxItem Content="مالك"/>
+                                            <ComboBoxItem Content="شريك ملكية"/>
+                                            <ComboBoxItem Content="مستأجر"/>
+                                            <ComboBoxItem Content="منتفع"/>
+                                            <ComboBoxItem Content="وكيل/ممثل"/>
+                                        </ComboBox>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="نسبة الملكية %" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="OwnershipShareBox" Style="{StaticResource OuInputStyle}" Width="110" FlowDirection="LeftToRight" TextAlignment="Center"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="من تاريخ" Style="{StaticResource OuLabelStyle}"/>
+                                        <DatePicker x:Name="OwnershipFromPicker" Width="150"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="نوع السند" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="OwnershipDocTypeBox" Style="{StaticResource OuInputStyle}" Width="150"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="مرجع السند" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="OwnershipDocRefBox" Style="{StaticResource OuInputStyle}" Width="190"/>
+                                    </StackPanel>
+                                    <Button Content="تسجيل العلاقة المؤرخة" Style="{StaticResource OuButtonStyle}" Margin="0,22,0,8" Click="RecordOwnershipButton_Click"/>
+                                </WrapPanel>
+                                <WrapPanel Margin="0,6,0,0">
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="تاريخ نقل الملكية المحددة" Style="{StaticResource OuLabelStyle}"/>
+                                        <DatePicker x:Name="TransferDatePicker" Width="160"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="مرجع سند النقل" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="TransferDocRefBox" Style="{StaticResource OuInputStyle}" Width="210"/>
+                                    </StackPanel>
+                                    <Button Content="نقل الملكية للشخص المختار بسند" Style="{StaticResource OuButtonStyle}" Margin="0,22,0,8" Click="TransferOwnershipButton_Click"/>
+                                </WrapPanel>
+                                <TextBlock Style="{StaticResource OuBodyStyle}" Margin="0,6,0,0"
+                                           Text="النقل يغلق صف المالك القائم قبل يوم النقل ويفتح صف المالك الجديد (الشخص والنسبة ونوع السند من حقول التسجيل أعلاه) في حفظ واحد — التاريخ لا يُعدَّل فوق الماضي."/>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource OuCardStyle}">
+                            <StackPanel>
+                                <TextBlock Text="صناديق بحسابات وافتتاحي بمحضر — التحويل لا إيراد (مهمة 55)" Style="{StaticResource OuSectionTitleStyle}"/>
+                                <TextBlock x:Name="FundAccountsSummaryText" Style="{StaticResource OuBodyStyle}" Margin="0,0,0,10"/>
+                                <DataGrid x:Name="FundLinksGrid" Style="{StaticResource OuGridStyle}"
+                                          ColumnHeaderStyle="{StaticResource OuGridHeaderStyle}"
+                                          RowStyle="{StaticResource OuGridRowStyle}"
+                                          CellStyle="{StaticResource OuGridCellStyle}" Height="150">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="الصندوق" Binding="{Binding FundText}" Width="170"/>
+                                        <DataGridTextColumn Header="الحساب" Binding="{Binding AccountText}" Width="*"/>
+                                        <DataGridTextColumn Header="أساسي؟" Binding="{Binding PrimaryText}" Width="90"/>
+                                        <DataGridTextColumn Header="فترة الربط" Binding="{Binding PeriodText}" Width="230"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <TextBlock x:Name="FundLinksEmptyText" Style="{StaticResource OuBodyStyle}" Margin="0,8,0,0" Visibility="Collapsed"
+                                           Text="لا ربط محفوظ بين الصناديق وحساباتها بعد."/>
+                                <WrapPanel Margin="0,10,0,0">
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="صندوق الافتتاحي" Style="{StaticResource OuLabelStyle}"/>
+                                        <ComboBox x:Name="OpeningFundCombo" Style="{StaticResource OuComboStyle}" Width="180" DisplayMemberPath="Name" SelectedValuePath="Kind"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="مبلغ الافتتاحي موقّع" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="OpeningAmountBox" Style="{StaticResource OuInputStyle}" Width="150" FlowDirection="LeftToRight" TextAlignment="Center"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="تاريخ الافتتاحي" Style="{StaticResource OuLabelStyle}"/>
+                                        <DatePicker x:Name="OpeningDatePicker" Width="150"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="مرجع المحضر" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="MinutesRefBox" Style="{StaticResource OuInputStyle}" Width="190"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="تاريخ المحضر" Style="{StaticResource OuLabelStyle}"/>
+                                        <DatePicker x:Name="MinutesDatePicker" Width="150"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="من سجّل" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="OpeningRecordedByBox" Style="{StaticResource OuInputStyle}" Width="170"/>
+                                    </StackPanel>
+                                    <Button Content="تسجيل الافتتاحي بمحضر" Style="{StaticResource OuButtonStyle}" Margin="0,22,0,8" Click="RecordOpeningButton_Click"/>
+                                </WrapPanel>
+                                <WrapPanel Margin="0,6,0,0">
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="الصندوق" Style="{StaticResource OuLabelStyle}"/>
+                                        <ComboBox x:Name="LinkFundCombo" Style="{StaticResource OuComboStyle}" Width="180" DisplayMemberPath="Name" SelectedValuePath="Kind"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="الحساب البنكي/النقدي" Style="{StaticResource OuLabelStyle}"/>
+                                        <ComboBox x:Name="LinkAccountCombo" Style="{StaticResource OuComboStyle}" Width="240" DisplayMemberPath="Label" SelectedValuePath="AccountId"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="من تاريخ" Style="{StaticResource OuLabelStyle}"/>
+                                        <DatePicker x:Name="LinkFromPicker" Width="150"/>
+                                    </StackPanel>
+                                    <CheckBox x:Name="LinkPrimaryCheck" Content="حساب أساسي للصندوق" Margin="0,28,10,8"/>
+                                    <Button Content="ربط الحساب بالصندوق" Style="{StaticResource OuButtonStyle}" Margin="0,22,0,8" Click="LinkFundAccountButton_Click"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource OuCardStyle}">
+                            <StackPanel>
+                                <TextBlock Text="خطط رسوم بمكونات وإصدارات بسند قرار وتصحيح بإشعار (مهمة 56)" Style="{StaticResource OuSectionTitleStyle}"/>
+                                <TextBlock x:Name="FeePlansSummaryText" Style="{StaticResource OuBodyStyle}" Margin="0,0,0,10"/>
+                                <DataGrid x:Name="FeePlansGrid" Style="{StaticResource OuGridStyle}"
+                                          ColumnHeaderStyle="{StaticResource OuGridHeaderStyle}"
+                                          RowStyle="{StaticResource OuGridRowStyle}"
+                                          CellStyle="{StaticResource OuGridCellStyle}" Height="170">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="الخطة" Binding="{Binding TitleText}" Width="*"/>
+                                        <DataGridTextColumn Header="الصندوق/الدورية" Binding="{Binding FundText}" Width="200"/>
+                                        <DataGridTextColumn Header="الإصدار الساري" Binding="{Binding VersionText}" Width="190"/>
+                                        <DataGridTextColumn Header="المكونات" Binding="{Binding ComponentsText}" Width="320"/>
+                                        <DataGridTextColumn Header="إجمالي الفترة" Binding="{Binding TotalText}" Width="130"/>
+                                        <DataGridTextColumn Header="سند القرار" Binding="{Binding ResolutionText}" Width="230"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <TextBlock x:Name="FeePlansEmptyText" Style="{StaticResource OuBodyStyle}" Margin="0,8,0,0" Visibility="Collapsed"
+                                           Text="لا خطط رسوم Plan4 محفوظة بعد — خطط الشاشة القائمة تبقى كما هي حتى توحيد الشاشتين."/>
+                                <WrapPanel Margin="0,10,0,0">
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="عنوان خطة جديدة" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="FeePlanTitleBox" Style="{StaticResource OuInputStyle}" Width="210"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="الصندوق" Style="{StaticResource OuLabelStyle}"/>
+                                        <ComboBox x:Name="FeePlanFundCombo" Style="{StaticResource OuComboStyle}" Width="170" DisplayMemberPath="Name" SelectedValuePath="Kind"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="الدورية" Style="{StaticResource OuLabelStyle}"/>
+                                        <ComboBox x:Name="FeeFrequencyCombo" Style="{StaticResource OuComboStyle}" Width="130" SelectedIndex="0">
+                                            <ComboBoxItem Content="شهري"/>
+                                            <ComboBoxItem Content="ربع سنوي"/>
+                                            <ComboBoxItem Content="نصف سنوي"/>
+                                            <ComboBoxItem Content="سنوي"/>
+                                        </ComboBox>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="أساس التوزيع" Style="{StaticResource OuLabelStyle}"/>
+                                        <ComboBox x:Name="FeeBasisCombo" Style="{StaticResource OuComboStyle}" Width="170" SelectedIndex="0">
+                                            <ComboBoxItem Content="مساحة×معامل"/>
+                                            <ComboBoxItem Content="ثابت لكل وحدة"/>
+                                        </ComboBox>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="مكوّن الرسوم" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="FeeComponentTitleBox" Style="{StaticResource OuInputStyle}" Width="180"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="مبلغ المكوّن/فترة" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="FeeComponentAmountBox" Style="{StaticResource OuInputStyle}" Width="140" FlowDirection="LeftToRight" TextAlignment="Center"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="سريان الإصدار" Style="{StaticResource OuLabelStyle}"/>
+                                        <DatePicker x:Name="FeeEffectivePicker" Width="150"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="مرجع سند القرار" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="FeeResolutionRefBox" Style="{StaticResource OuInputStyle}" Width="200"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="من اعتمد" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="FeeApprovedByBox" Style="{StaticResource OuInputStyle}" Width="170"/>
+                                    </StackPanel>
+                                    <Button Content="إنشاء الخطة بإصدارها الأول" Style="{StaticResource OuButtonStyle}" Margin="0,22,0,8" Click="CreateFeePlanButton_Click"/>
+                                    <Button Content="إصدار جديد للخطة المحددة" Style="{StaticResource OuButtonStyle}" Margin="10,22,0,8" Click="AddFeeVersionButton_Click"/>
+                                </WrapPanel>
+                                <TextBlock Style="{StaticResource OuBodyStyle}" Margin="0,6,0,0"
+                                           Text="الإنشاء من الشاشة بمكوّن واحد؛ مكونات إضافية عبر الخدمة. لا إصدار معتمد بلا مرجع سند قرار، والإصدار الجديد يلغي سريان سابقه ولا يعدّله."/>
+                                <DataGrid x:Name="NoticesGrid" Style="{StaticResource OuGridStyle}" Margin="0,12,0,0"
+                                          ColumnHeaderStyle="{StaticResource OuGridHeaderStyle}"
+                                          RowStyle="{StaticResource OuGridRowStyle}"
+                                          CellStyle="{StaticResource OuGridCellStyle}" Height="150">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="إشعار التصحيح" Binding="{Binding NumberText}" Width="150"/>
+                                        <DataGridTextColumn Header="الوحدة/المطالبة" Binding="{Binding ClaimText}" Width="220"/>
+                                        <DataGridTextColumn Header="الأصلي ← المصحَّح" Binding="{Binding AmountsText}" Width="220"/>
+                                        <DataGridTextColumn Header="السبب" Binding="{Binding ReasonText}" Width="*"/>
+                                        <DataGridTextColumn Header="الحالة" Binding="{Binding StatusText}" Width="130"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <TextBlock x:Name="NoticesEmptyText" Style="{StaticResource OuBodyStyle}" Margin="0,8,0,0" Visibility="Collapsed"
+                                           Text="لا إشعارات تصحيح رسوم بعد."/>
+                                <WrapPanel Margin="0,10,0,0">
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="رقم صف المطالبة Plan4" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="CorrectionClaimIdBox" Style="{StaticResource OuInputStyle}" Width="160" FlowDirection="LeftToRight" TextAlignment="Center"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="المبلغ المصحَّح" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="CorrectionAmountBox" Style="{StaticResource OuInputStyle}" Width="150" FlowDirection="LeftToRight" TextAlignment="Center"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="سبب التصحيح" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="CorrectionReasonBox" Style="{StaticResource OuInputStyle}" Width="260"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="من أصدر الإشعار" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="CorrectionIssuedByBox" Style="{StaticResource OuInputStyle}" Width="170"/>
+                                    </StackPanel>
+                                    <Button Content="إصدار إشعار التصحيح" Style="{StaticResource OuButtonStyle}" Margin="0,22,0,8" Click="IssueCorrectionButton_Click"/>
+                                    <Button Content="تطبيق الإشعار المحدد" Style="{StaticResource OuButtonStyle}" Margin="10,22,0,8" Click="ApplyCorrectionButton_Click"/>
+                                    <Button Content="إلغاء الإشعار المحدد بالسبب" Style="{StaticResource OuButtonStyle}" Margin="10,22,0,8" Click="CancelCorrectionButton_Click"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </TabItem>
+
+                <!-- ============ مطابقة وإقفال وحزمة مجلس (مهمة 58) ============ -->
+                <TabItem Header="المطابقة والإقفال" Style="{StaticResource OuTabItemStyle}">
+                    <StackPanel Margin="0,14,0,0">
+                        <Border Style="{StaticResource OuCardStyle}">
+                            <StackPanel>
+                                <TextBlock Text="مطابقة بنكية" Style="{StaticResource OuSectionTitleStyle}"/>
+                                <TextBlock x:Name="BankSummaryText" Style="{StaticResource OuBodyStyle}" Margin="0,0,0,10"/>
+                                <DataGrid x:Name="BankLinesGrid" Style="{StaticResource OuGridStyle}"
+                                          ColumnHeaderStyle="{StaticResource OuGridHeaderStyle}"
+                                          RowStyle="{StaticResource OuGridRowStyle}"
+                                          CellStyle="{StaticResource OuGridCellStyle}" Height="200">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="التاريخ" Binding="{Binding DateText}" Width="110"/>
+                                        <DataGridTextColumn Header="بيان الكشف" Binding="{Binding Description}" Width="*"/>
+                                        <DataGridTextColumn Header="المبلغ الموقّع" Binding="{Binding AmountText}" Width="140"/>
+                                        <DataGridTextColumn Header="مرجع الكشف" Binding="{Binding ReferenceText}" Width="180"/>
+                                        <DataGridTextColumn Header="المطابقة" Binding="{Binding StatusText}" Width="280"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <TextBlock x:Name="BankLinesEmptyText" Style="{StaticResource OuBodyStyle}" Margin="0,8,0,0" Visibility="Collapsed"
+                                           Text="لا سطور كشف بنك مسجلة بعد."/>
+                                <WrapPanel Margin="0,10,0,0">
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="اسم حساب جديد" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="BankAccountNameBox" Style="{StaticResource OuInputStyle}" Width="190"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="البنك" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="BankNameBox" Style="{StaticResource OuInputStyle}" Width="160"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="مرجع الحساب" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="BankRefBox" Style="{StaticResource OuInputStyle}" Width="160"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="الصندوق" Style="{StaticResource OuLabelStyle}"/>
+                                        <ComboBox x:Name="BankFundCombo" Style="{StaticResource OuComboStyle}" Width="180" DisplayMemberPath="Name" SelectedValuePath="Kind"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="رصيد افتتاحي موقّع" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="BankOpeningBox" Style="{StaticResource OuInputStyle}" Width="140" FlowDirection="LeftToRight" TextAlignment="Center"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="تاريخ الافتتاحي" Style="{StaticResource OuLabelStyle}"/>
+                                        <DatePicker x:Name="BankOpeningDatePicker" Width="150"/>
+                                    </StackPanel>
+                                    <Button Content="إضافة الحساب" Style="{StaticResource OuButtonStyle}" Margin="0,22,0,8" Click="AddBankAccountButton_Click"/>
+                                </WrapPanel>
+                                <WrapPanel Margin="0,6,0,0">
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="تاريخ سطر الكشف" Style="{StaticResource OuLabelStyle}"/>
+                                        <DatePicker x:Name="BankLineDatePicker" Width="150"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="بيان السطر" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="BankLineDescBox" Style="{StaticResource OuInputStyle}" Width="240"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="مبلغ موقّع (صادر بالسالب)" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="BankLineAmountBox" Style="{StaticResource OuInputStyle}" Width="160" FlowDirection="LeftToRight" TextAlignment="Center"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="مرجع السطر / سبب التجاهل" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="BankLineRefBox" Style="{StaticResource OuInputStyle}" Width="220"/>
+                                    </StackPanel>
+                                    <Button Content="إضافة سطر الكشف" Style="{StaticResource OuButtonStyle}" Margin="0,22,0,8" Click="AddBankLineButton_Click"/>
+                                    <Button Content="تشغيل المطابقة وحفظها" Style="{StaticResource OuButtonStyle}" Margin="10,22,0,8" Click="ReconcileBankButton_Click"/>
+                                    <Button Content="تجاهل السطر المحدد بسبب" Style="{StaticResource OuButtonStyle}" Margin="10,22,0,8" Click="IgnoreBankLineButton_Click"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource OuCardStyle}">
+                            <StackPanel>
+                                <TextBlock Text="إقفال شهري بلقطة أرقام وبصمة" Style="{StaticResource OuSectionTitleStyle}"/>
+                                <DataGrid x:Name="PeriodClosesGrid" Style="{StaticResource OuGridStyle}"
+                                          ColumnHeaderStyle="{StaticResource OuGridHeaderStyle}"
+                                          RowStyle="{StaticResource OuGridRowStyle}"
+                                          CellStyle="{StaticResource OuGridCellStyle}" Height="170">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="الشهر" Binding="{Binding PeriodText}" Width="100"/>
+                                        <DataGridTextColumn Header="الحالة" Binding="{Binding StatusText}" Width="120"/>
+                                        <DataGridTextColumn Header="الإقفال" Binding="{Binding ClosedText}" Width="240"/>
+                                        <DataGridTextColumn Header="لقطة الأرقام" Binding="{Binding SnapshotText}" Width="*"/>
+                                        <DataGridTextColumn Header="البصمة" Binding="{Binding HashText}" Width="150"/>
+                                        <DataGridTextColumn Header="ملاحظة" Binding="{Binding NoteText}" Width="300"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <TextBlock x:Name="PeriodClosesEmptyText" Style="{StaticResource OuBodyStyle}" Margin="0,8,0,0" Visibility="Collapsed"
+                                           Text="لا أشهر مقفلة بعد."/>
+                                <WrapPanel Margin="0,10,0,0">
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="السنة" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="CloseYearBox" Style="{StaticResource OuInputStyle}" Width="90" FlowDirection="LeftToRight" TextAlignment="Center"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="الشهر" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="CloseMonthBox" Style="{StaticResource OuInputStyle}" Width="80" FlowDirection="LeftToRight" TextAlignment="Center"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="من يقفل / يعيد الفتح" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="CloseByBox" Style="{StaticResource OuInputStyle}" Width="190"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,8">
+                                        <TextBlock Text="سبب تجاوز الفحص / إعادة الفتح" Style="{StaticResource OuLabelStyle}"/>
+                                        <TextBox x:Name="CloseOverrideBox" Style="{StaticResource OuInputStyle}" Width="280"/>
+                                    </StackPanel>
+                                    <Button Content="إقفال الشهر" Style="{StaticResource OuButtonStyle}" Margin="0,22,0,8" Click="ClosePeriodButton_Click"/>
+                                    <Button Content="إعادة فتح الشهر" Style="{StaticResource OuButtonStyle}" Margin="10,22,0,8" Click="ReopenPeriodButton_Click"/>
+                                </WrapPanel>
+                                <TextBlock Style="{StaticResource OuBodyStyle}" Margin="0,6,0,0"
+                                           Text="قائمة الفحص: مطابقة بنكية بلا فرق غير مفسر، ولا فواتير مورد فائتة بلا اعتماد، وميزانية السنة معتمدة إن وُجدت. شهر مقفل يرفض إيصالات ومصروفات وسداد فواتير مؤرخة فيه من هذا القسم."/>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource OuCardStyle}">
+                            <StackPanel>
+                                <TextBlock Text="حزمة مجلس الشهر الحالي" Style="{StaticResource OuSectionTitleStyle}"/>
+                                <TextBox x:Name="BoardPackBox" Style="{StaticResource OuInputStyle}"
+                                         Height="340" IsReadOnly="True" AcceptsReturn="True"
+                                         TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+                                         VerticalContentAlignment="Top" Padding="10"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </TabItem>
+            </TabControl>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

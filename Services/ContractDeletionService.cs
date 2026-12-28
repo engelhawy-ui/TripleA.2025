@@ -1,7 +1,7 @@
-using System.Linq;
-using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models.SiteManagement;
+using SimpleAccountingAppNew.Services.Navigation;
+using SimpleAccountingAppNew.Services.Plan4.Modules;
 
 namespace SimpleAccountingAppNew.Services
 {
@@ -33,6 +33,12 @@ namespace SimpleAccountingAppNew.Services
         public static async Task<ContractDeletionResult> DeleteSupervisionContractAsync(
             AppDbContext context, int contractId)
         {
+            // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل الكتابة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Contracts, "contract",
+                (contractId).ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                RecordAction.Delete);
             var contract = await context.ProfessionalSupervisionContracts
                 .FirstOrDefaultAsync(c => c.ID == contractId);
             if (contract == null)
@@ -108,6 +114,12 @@ namespace SimpleAccountingAppNew.Services
         public static async Task<ContractDeletionResult> DeleteLicenseContractAsync(
             AppDbContext context, int contractId)
         {
+            // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل الكتابة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Contracts, "contract",
+                (contractId).ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                RecordAction.Delete);
             var contract = await context.ProfessionalLicenseContracts
                 .FirstOrDefaultAsync(c => c.ID == contractId);
             if (contract == null)

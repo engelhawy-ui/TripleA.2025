@@ -1,17 +1,13 @@
-using System;
-using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
-using System.Linq;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using Microsoft.EntityFrameworkCore;
-using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Models.SiteManagement;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.Export;
 using SimpleAccountingAppNew.Services.SiteManagement;
+using SimpleAccountingAppNew.Views.Ui;
 
 namespace SimpleAccountingAppNew.Views.SiteManagement
 {
@@ -494,7 +490,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                     input, Actor);
                 _agreementId = agreement.Id;
                 await ReloadDetailAsync();
-                MessageBox.Show(
+                AppDialogs.Show(
                     "أُنشئ اتفاق المقاول بجدول كمياته. أنشئ مسودة مستخلص للقياس التراكمي.",
                     "مستخلصات BOQ", MessageBoxButton.OK,
                     MessageBoxImage.Information);
@@ -665,7 +661,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                         _certificateId.Value, CertificateInput(), Actor);
                 _newDraftMode = false;
                 await ReloadDetailAsync(certificate.Id);
-                MessageBox.Show(
+                AppDialogs.Show(
                     "حُفظت مسودة المستخلص بتسويتها الظاهرة — لا التزام قبل الاعتماد.",
                     "مستخلصات BOQ", MessageBoxButton.OK,
                     MessageBoxImage.Information);
@@ -704,7 +700,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                         certificate.Id, Actor, reason);
                 }
                 await ReloadDetailAsync(certificate.Id);
-                MessageBox.Show(
+                AppDialogs.Show(
                     "اعتُمد المستخلص وصدرت فاتورته المستقلة بالإجمالي، والاحتجاز منفصل بسجل إفراج.",
                     "مستخلصات BOQ", MessageBoxButton.OK,
                     MessageBoxImage.Information);
@@ -918,8 +914,8 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             {
                 Content = "تأكيد", Padding = new Thickness(18, 7, 18, 7),
                 Margin = new Thickness(4),
-                Background = System.Windows.Media.Brushes.SeaGreen,
-                Foreground = System.Windows.Media.Brushes.White,
+                Background = SimpleAccountingAppNew.Services.ThemeService.Brush("UiSuccessBrush"),
+                Foreground = SimpleAccountingAppNew.Services.ThemeService.Brush("UiOnColorBrush"),
                 FontWeight = FontWeights.Bold, IsDefault = true
             };
             var cancel = new Button
@@ -943,7 +939,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             {
                 if (string.IsNullOrWhiteSpace(box.Text))
                 {
-                    MessageBox.Show(window, "هذا الحقل إلزامي.",
+                    AppDialogs.Show(window, "هذا الحقل إلزامي.",
                         title, MessageBoxButton.OK,
                         MessageBoxImage.Warning);
                     return;

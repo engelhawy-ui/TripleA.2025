@@ -1,5 +1,3 @@
-using System;
-using System.Collections.Generic;
 
 namespace SimpleAccountingAppNew.Services
 {
@@ -17,7 +15,15 @@ namespace SimpleAccountingAppNew.Services
             public string Unit { get; set; } = "";
             public double Quantity { get; set; }
             public double UnitPrice { get; set; }
-            public double Total => Math.Round(Quantity * UnitPrice, 2);
+
+            /// <summary>
+            /// مفتاح سعر هذا السطر في دفتر الأسعار
+            /// (PriceBookService.Keys) إن جاء سعره منه؛ يصل
+            /// الحصر بمسودة BOQ بمصدر سعر معروف لا مخمَّن
+            /// من الوصف. فارغ = سعر يدوي بلا مصدر دفتر.
+            /// </summary>
+            public string? PriceKey { get; set; }
+            public double Total => Math.Round(Quantity * UnitPrice, 2, MidpointRounding.AwayFromZero);
         }
 
         public class CalcResult
@@ -68,9 +74,9 @@ namespace SimpleAccountingAppNew.Services
             r.Breakdown.Add($"مونة رطبة = حجم الحائط {wallVolume:F3} − حجم الطوب {brickVolume:F3} = {wetMortar:F3} م³؛ جافة ×{dryFactor:F2} = {dryMortar:F3} م³");
             r.Breakdown.Add($"خلط 1:{sandRatio:F0} ← أسمنت {cementKg:F0} كجم = {cementBags:F0} شيكارة، رمل {sandM3:F2} م³");
 
-            r.Lines.Add(new EstimateLine { Description = $"طوب أحمر {brickLengthCm:F0}×{brickWidthCm:F0}×{brickHeightCm:F0} (مباني {net:F1} م²)", Unit = "طوبة", Quantity = purchaseBricks, UnitPrice = brickPrice });
-            r.Lines.Add(new EstimateLine { Description = "أسمنت (مونة مباني)", Unit = "شيكارة", Quantity = cementBags, UnitPrice = cementBagPrice });
-            r.Lines.Add(new EstimateLine { Description = "رمل (مونة مباني)", Unit = "م³", Quantity = Math.Round(sandM3, 2), UnitPrice = sandPrice });
+            r.Lines.Add(new EstimateLine { Description = $"طوب أحمر {brickLengthCm:F0}×{brickWidthCm:F0}×{brickHeightCm:F0} (مباني {net:F1} م²)", Unit = "طوبة", Quantity = purchaseBricks, UnitPrice = brickPrice, PriceKey = PriceBookService.Keys.BrickUnit });
+            r.Lines.Add(new EstimateLine { Description = "أسمنت (مونة مباني)", Unit = "شيكارة", Quantity = cementBags, UnitPrice = cementBagPrice, PriceKey = PriceBookService.Keys.CementBag });
+            r.Lines.Add(new EstimateLine { Description = "رمل (مونة مباني)", Unit = "م³", Quantity = Math.Round(sandM3, 2, MidpointRounding.AwayFromZero), UnitPrice = sandPrice, PriceKey = PriceBookService.Keys.SandM3 });
             return r;
         }
 
@@ -95,8 +101,8 @@ namespace SimpleAccountingAppNew.Services
             r.Breakdown.Add($"مونة رطبة = {net:F2} × {thicknessCm:F1} سم = {wet:F3} م³؛ جافة ×{dryFactor:F2} + هالك {wastePercent:F0}% = {dry:F3} م³");
             r.Breakdown.Add($"خلط 1:{sandRatio:F0} ← أسمنت {cementKg:F0} كجم = {cementBags:F0} شيكارة، رمل {sandM3:F2} م³، مايه تقريبي {waterLiters:F0} لتر");
 
-            r.Lines.Add(new EstimateLine { Description = $"أسمنت (محارة {net:F1} م² سمك {thicknessCm:F1} سم)", Unit = "شيكارة", Quantity = cementBags, UnitPrice = cementBagPrice });
-            r.Lines.Add(new EstimateLine { Description = "رمل (محارة)", Unit = "م³", Quantity = Math.Round(sandM3, 2), UnitPrice = sandPrice });
+            r.Lines.Add(new EstimateLine { Description = $"أسمنت (محارة {net:F1} م² سمك {thicknessCm:F1} سم)", Unit = "شيكارة", Quantity = cementBags, UnitPrice = cementBagPrice, PriceKey = PriceBookService.Keys.CementBag });
+            r.Lines.Add(new EstimateLine { Description = "رمل (محارة)", Unit = "م³", Quantity = Math.Round(sandM3, 2, MidpointRounding.AwayFromZero), UnitPrice = sandPrice, PriceKey = PriceBookService.Keys.SandM3 });
             return r;
         }
 
@@ -125,9 +131,9 @@ namespace SimpleAccountingAppNew.Services
             r.Breakdown.Add($"كراتين = {pieces:F0} ÷ {tilesPerCarton} = {cartons:F0} كرتونة (تغطي {cartons * tilesPerCarton * tileArea:F1} م²)");
             r.Breakdown.Add($"لاصق {adhesiveKgPerM2:F1} كجم/م² = {adhesiveKg:F0} كجم = {adhesiveBags:F0} شيكارة {adhesiveBagKg:F0} كجم؛ فواصل {groutKg:F0} كجم");
 
-            r.Lines.Add(new EstimateLine { Description = $"سيراميك/بورسلين {tileLengthCm:F0}×{tileWidthCm:F0} ({net:F1} م²)", Unit = "كرتونة", Quantity = cartons, UnitPrice = cartonPrice });
-            r.Lines.Add(new EstimateLine { Description = "لاصق سيراميك", Unit = "شيكارة", Quantity = adhesiveBags, UnitPrice = adhesiveBagPrice });
-            r.Lines.Add(new EstimateLine { Description = "فواصل (جروت)", Unit = "كجم", Quantity = groutKg, UnitPrice = groutKgPrice });
+            r.Lines.Add(new EstimateLine { Description = $"سيراميك/بورسلين {tileLengthCm:F0}×{tileWidthCm:F0} ({net:F1} م²)", Unit = "كرتونة", Quantity = cartons, UnitPrice = cartonPrice, PriceKey = PriceBookService.Keys.CeramicCarton });
+            r.Lines.Add(new EstimateLine { Description = "لاصق سيراميك", Unit = "شيكارة", Quantity = adhesiveBags, UnitPrice = adhesiveBagPrice, PriceKey = PriceBookService.Keys.AdhesiveBag });
+            r.Lines.Add(new EstimateLine { Description = "فواصل (جروت)", Unit = "كجم", Quantity = groutKg, UnitPrice = groutKgPrice, PriceKey = PriceBookService.Keys.GroutKg });
             return r;
         }
 
@@ -155,9 +161,9 @@ namespace SimpleAccountingAppNew.Services
             r.Breakdown.Add($"برايمر {primerCoats} وش ÷ فرد {primerCoverageM2PerLiter:F0} م²/لتر = {primerLiters:F1} لتر (≈{Ceil(primerLiters / Math.Max(1, bucketLiters)):F0} جردل {bucketLiters:F0} لتر)");
             r.Breakdown.Add($"دهان {paintCoats} وش ÷ فرد {paintCoverageM2PerLiter:F0} م²/لتر = {paintLiters:F1} لتر (≈{Ceil(paintLiters / Math.Max(1, bucketLiters)):F0} جردل {bucketLiters:F0} لتر) + هالك {wastePercent:F0}%");
 
-            r.Lines.Add(new EstimateLine { Description = $"معجون حوائط ({net:F1} م²)", Unit = "شيكارة", Quantity = puttyBags, UnitPrice = puttyBagPrice });
-            r.Lines.Add(new EstimateLine { Description = "برايمر/سيلر", Unit = "لتر", Quantity = Math.Round(primerLiters, 1), UnitPrice = primerLiterPrice });
-            r.Lines.Add(new EstimateLine { Description = "دهان تشطيب", Unit = "لتر", Quantity = Math.Round(paintLiters, 1), UnitPrice = paintLiterPrice });
+            r.Lines.Add(new EstimateLine { Description = $"معجون حوائط ({net:F1} م²)", Unit = "شيكارة", Quantity = puttyBags, UnitPrice = puttyBagPrice, PriceKey = PriceBookService.Keys.PuttyBag });
+            r.Lines.Add(new EstimateLine { Description = "برايمر/سيلر", Unit = "لتر", Quantity = Math.Round(primerLiters, 1, MidpointRounding.AwayFromZero), UnitPrice = primerLiterPrice, PriceKey = PriceBookService.Keys.PrimerLiter });
+            r.Lines.Add(new EstimateLine { Description = "دهان تشطيب", Unit = "لتر", Quantity = Math.Round(paintLiters, 1, MidpointRounding.AwayFromZero), UnitPrice = paintLiterPrice, PriceKey = PriceBookService.Keys.PaintLiter });
             return r;
         }
 
@@ -193,10 +199,10 @@ namespace SimpleAccountingAppNew.Services
                 r.Breakdown.Add($"مراجعة: الخلط الضمني من الأرقام ≈ 1:{sandM3 / cementDryVol:F1}:{aggregateM3 / cementDryVol:F1} (حجم أسمنت جاف {cementDryVol:F2} م³)");
             r.Breakdown.Add($"حديد {steelKgPerM3:F0} كجم/م³ (تقديري حسب العنصر) = {steelKg:F0} كجم ⚠ راجع جدول التسليح");
 
-            r.Lines.Add(new EstimateLine { Description = $"أسمنت (خرسانة {volumeM3:F1} م³)", Unit = "شيكارة", Quantity = cementBags, UnitPrice = cementBagPrice });
-            r.Lines.Add(new EstimateLine { Description = "رمل (خرسانة)", Unit = "م³", Quantity = Math.Round(sandM3, 2), UnitPrice = sandPrice });
-            r.Lines.Add(new EstimateLine { Description = "زلط/سن (خرسانة)", Unit = "م³", Quantity = Math.Round(aggregateM3, 2), UnitPrice = aggregatePrice });
-            r.Lines.Add(new EstimateLine { Description = "حديد تسليح (تقديري)", Unit = "كجم", Quantity = Math.Round(steelKg, 0), UnitPrice = steelKgPrice });
+            r.Lines.Add(new EstimateLine { Description = $"أسمنت (خرسانة {volumeM3:F1} م³)", Unit = "شيكارة", Quantity = cementBags, UnitPrice = cementBagPrice, PriceKey = PriceBookService.Keys.CementBag });
+            r.Lines.Add(new EstimateLine { Description = "رمل (خرسانة)", Unit = "م³", Quantity = Math.Round(sandM3, 2, MidpointRounding.AwayFromZero), UnitPrice = sandPrice, PriceKey = PriceBookService.Keys.SandM3 });
+            r.Lines.Add(new EstimateLine { Description = "زلط/سن (خرسانة)", Unit = "م³", Quantity = Math.Round(aggregateM3, 2, MidpointRounding.AwayFromZero), UnitPrice = aggregatePrice, PriceKey = PriceBookService.Keys.GravelM3 });
+            r.Lines.Add(new EstimateLine { Description = "حديد تسليح (تقديري)", Unit = "كجم", Quantity = Math.Round(steelKg, 0, MidpointRounding.AwayFromZero), UnitPrice = steelKgPrice, PriceKey = PriceBookService.Keys.SteelKg });
             return r;
         }
     }

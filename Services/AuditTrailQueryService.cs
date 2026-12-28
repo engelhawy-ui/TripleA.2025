@@ -1,8 +1,7 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Services.Export;
+using SimpleAccountingAppNew.Services.Navigation;
+using SimpleAccountingAppNew.Services.Plan4.Modules;
 
 namespace SimpleAccountingAppNew.Services
 {
@@ -94,6 +93,12 @@ namespace SimpleAccountingAppNew.Services
             DeviceAuditLog? deviceLog = null,
             ExportAuditLog? exportLog = null)
         {
+            // خطة 4 مهمة 39: سجل التدقيق سجل مديول
+            // التقارير بسياسة السجل وصلاحية وجهته.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.AuditTrail, "audit-trail",
+                "all", RecordAction.View,
+                AppPermission.ViewExportAudit);
             var rows = new List<AuditTrailRow>();
             bool Want(string c) =>
                 string.IsNullOrWhiteSpace(category) || category == c;
@@ -288,6 +293,10 @@ namespace SimpleAccountingAppNew.Services
             DeviceAuditLog? deviceLog = null,
             ExportAuditLog? exportLog = null)
         {
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.AuditTrail, "audit-trail",
+                "all", RecordAction.View,
+                AppPermission.ViewExportAudit);
             var lines = new List<string>();
             bool ok = true;
 

@@ -1,8 +1,7 @@
-using System;
-using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Text.Json;
+using SimpleAccountingAppNew.Services.Navigation;
+using SimpleAccountingAppNew.Services.Plan4.Modules;
 
 namespace SimpleAccountingAppNew.Services
 {
@@ -61,9 +60,7 @@ namespace SimpleAccountingAppNew.Services
 
         public string FilePath => _path;
 
-        public static string DefaultFilePath => Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            AppProfile.LocalRootName, "custom-report-templates.json");
+        public static string DefaultFilePath => AppProfile.LocalPath("custom-report-templates.json");
 
         public CustomReportTemplateService(string? path = null)
         {
@@ -96,6 +93,11 @@ namespace SimpleAccountingAppNew.Services
         /// </summary>
         public bool Save(CustomReportTemplate template)
         {
+            // خطة 4 مهمة 39: قالب التقرير سجل مديول
+            // التقارير، يُفرض في الخدمة قبل الكتابة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.CustomReport, "report-template",
+                template?.Name ?? string.Empty, RecordAction.Edit);
             if (PermissionService.IsDeniedForLoggedInUser(AppPermission.Edit))
                 throw new PermissionDeniedException(AppPermission.Edit,
                     PermissionService.DeniedMessage(
@@ -125,6 +127,9 @@ namespace SimpleAccountingAppNew.Services
         /// <summary>حذف قالب بالاسم. يرجع false إن لم يوجد.</summary>
         public bool Delete(string name)
         {
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.CustomReport, "report-template",
+                name ?? string.Empty, RecordAction.Delete);
             if (PermissionService.IsDeniedForLoggedInUser(AppPermission.Delete))
                 throw new PermissionDeniedException(AppPermission.Delete,
                     PermissionService.DeniedMessage(

@@ -1,12 +1,11 @@
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models.SiteManagement;
 using SimpleAccountingAppNew.Services.SiteManagement;
-using System;
-using System.Linq;
 using System.IO;
 using System.Windows;
 using Microsoft.Win32;
 using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Views.Ui;
 
 namespace SimpleAccountingAppNew.Views.SiteManagement
 {
@@ -23,7 +22,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         public AddDailyLogWindow(int projectId)
         {
             InitializeComponent();
-            _context = new AppDbContext();
+            _context = AppDbContextFactory.Default.CreateDbContext();
             _dailyLogService = new SiteDailyLogService(_context);
             _voiceService = new VoiceDailyLogService(_context);
             _projectId = projectId;
@@ -70,13 +69,13 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 // التحقق من التاريخ
                 if (!LogDatePicker.SelectedDate.HasValue)
                 {
-                    MessageBox.Show("التاريخ مطلوب", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    AppDialogs.Show("التاريخ مطلوب", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
 
                 if (LogDatePicker.SelectedDate.Value.Date > DateTime.Today)
                 {
-                    MessageBox.Show("تاريخ اليومية في المستقبل", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    AppDialogs.Show("تاريخ اليومية في المستقبل", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
 
@@ -92,7 +91,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                     && string.IsNullOrWhiteSpace(ProblemsTextBox.Text)
                     && string.IsNullOrWhiteSpace(TechnicalNotesTextBox.Text))
                 {
-                    MessageBox.Show("اكتب على الأقل بندًا واحدًا في اليومية (أعمال منجزة/جارية/مشاكل/ملاحظات)", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    AppDialogs.Show("اكتب على الأقل بندًا واحدًا في اليومية (أعمال منجزة/جارية/مشاكل/ملاحظات)", "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
 
@@ -153,7 +152,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                     }, await File.ReadAllBytesAsync(_audioPath));
                 }
 
-                MessageBox.Show("تم إضافة اليومية بنجاح", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                AppDialogs.Show("تم إضافة اليومية بنجاح", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
                 DialogResult = true;
                 Close();
             }
@@ -180,7 +179,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             if (dialog.ShowDialog(this) != true) return;
             if (!VoiceDailyLogLogic.IsAudioFile(dialog.FileName))
             {
-                MessageBox.Show(
+                AppDialogs.Show(
                     "الصيغة غير مدعومة — المسموح WAV/MP3/M4A/OGG.",
                     "يومية صوتية", MessageBoxButton.OK,
                     MessageBoxImage.Warning);
@@ -197,7 +196,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             {
                 if (_audioPath == null)
                 {
-                    MessageBox.Show("استورد تسجيلًا صوتيًا أولًا.",
+                    AppDialogs.Show("استورد تسجيلًا صوتيًا أولًا.",
                         "يومية صوتية", MessageBoxButton.OK,
                         MessageBoxImage.Warning);
                     return;

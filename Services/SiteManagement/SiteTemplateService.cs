@@ -1,9 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models.SiteManagement;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading.Tasks;
+using SimpleAccountingAppNew.Services.Navigation;
+using SimpleAccountingAppNew.Services.Plan4.Modules;
 
 namespace SimpleAccountingAppNew.Services.SiteManagement
 {
@@ -19,6 +17,12 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         // الحصول على جميع القوالب
         public async Task<List<SiteWorkflowTemplate>> GetAllTemplatesAsync()
         {
+            // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل القراءة الحساسة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.SiteTemplates, "site-template",
+                (0).ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                RecordAction.View);
             return await _context.SiteWorkflowTemplates
                 .Include(t => t.ProjectType)
                 .Include(t => t.Stages)
@@ -29,20 +33,15 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         }
 
         // الحصول على قوالب حسب نوع المشروع
-        public async Task<List<SiteWorkflowTemplate>> GetTemplatesByProjectTypeAsync(int projectTypeId)
-        {
-            return await _context.SiteWorkflowTemplates
-                .Include(t => t.ProjectType)
-                .Include(t => t.Stages)
-                    .ThenInclude(s => s.ParentStage)
-                .Where(t => t.ProjectTypeId == projectTypeId && t.IsActive)
-                .OrderBy(t => t.TemplateName)
-                .ToListAsync();
-        }
-
-        // إنشاء قالب جديد
+         // إنشاء قالب جديد
         public async Task<SiteWorkflowTemplate> CreateTemplateAsync(SiteWorkflowTemplate template)
         {
+            // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل الكتابة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.SiteTemplates, "site-template",
+                (template.Id).ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                RecordAction.Create);
             template.CreatedAt = DateTime.UtcNow;
             template.IsActive = true;
 
@@ -53,20 +52,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         }
 
         // تحديث قالب
-        public async Task<SiteWorkflowTemplate> UpdateTemplateAsync(SiteWorkflowTemplate template)
-        {
-            var existing = await _context.SiteWorkflowTemplates.FindAsync(template.Id);
-            if (existing == null)
-                throw new Exception("القالب غير موجود");
-
-            template.UpdatedAt = DateTime.UtcNow;
-            _context.Entry(existing).CurrentValues.SetValues(template);
-            await _context.SaveChangesAsync();
-
-            return template;
-        }
-
-        /// <summary>
+         /// <summary>
         /// نسخ مراحل بكل مستوياتها (رئيسية وفرعية وفرعية الفرعية…)
         /// بترتيب الأب قبل الابن مهما كان عمق الشجرة — كان النسخ
         /// القديم يقف عند مستويين فيُسقط الأحفاد بصمت. سلسلة أب
@@ -120,9 +106,73 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             return stages;
         }
 
-        // نسخ مراحل من قالب إلى مشروع
-        public async Task<List<SiteProjectStage>> CopyTemplateStagesToProjectAsync(int templateId, int projectId)
+        /// <summary>
+        /// نسخ المراحل كلها (حفظ لكل مرحلة للحصول على معرّف
+        /// الأب) مع سجل التدقيق وإعادة حساب المشروع في معاملة
+        /// واحدة: فشل أي مرحلة أو التدقيق أو إعادة الحساب في
+        /// المنتصف كان يترك مراحل منسوخة جزئيًا بلا تدقيق
+        /// وبنسبة مشروع قديمة. معاملة خارجية قائمة (إنشاء
+        /// مشروع+مراحل من النافذة) تُحترم فلا التزام/تراجع
+        /// داخلي؛ ومزوّد الذاكرة في الاختبارات بلا معاملات.
+        /// عند التراجع يُنظَّف المتعقّب فلا تُكتب المراحل
+        /// الفاشلة مع حفظ لاحق على السياق نفسه.
+        /// </summary>
+        private async Task<List<SiteProjectStage>> CopyStagesAtomicallyAsync(
+            Func<Task<List<SiteProjectStage>>> copy)
         {
+            bool ownTransaction = _context.Database.IsRelational()
+                && _context.Database.CurrentTransaction == null;
+            await using var transaction = ownTransaction
+                ? await _context.Database.BeginTransactionAsync()
+                : null;
+            // كيانات قبل النسخ: عند التراجع تُفصل الكيانات
+            // الجديدة (مراحل حُفظت داخل المعاملة ثم تراجعت
+            // فصارت Unchanged بمعرّفات وهمية) ويُستعاد المعدَّل
+            var trackedBefore = new HashSet<object>(
+                _context.ChangeTracker.Entries().Select(e => e.Entity),
+                ReferenceEqualityComparer.Instance);
+            try
+            {
+                var stages = await copy();
+                if (transaction != null)
+                    await transaction.CommitAsync();
+                return stages;
+            }
+            catch
+            {
+                if (transaction != null)
+                {
+                    await transaction.RollbackAsync();
+                    foreach (var entry in _context.ChangeTracker
+                                 .Entries().ToList())
+                    {
+                        if (!trackedBefore.Contains(entry.Entity))
+                            entry.State = EntityState.Detached;
+                    }
+                    _context.DiscardPendingChanges();
+                }
+                throw;
+            }
+        }
+
+        // نسخ مراحل من قالب إلى مشروع. sortOrderOffset تُضاف
+        // لترتيب كل مرحلة منسوخة داخل المعاملة نفسها (إضافة
+        // بعد مراحل قائمة) بدل حفظ ثانٍ بعد النسخ كان فشله
+        // يترك ترتيبًا مكررًا مع مراحل محفوظة.
+        public Task<List<SiteProjectStage>> CopyTemplateStagesToProjectAsync(
+            int templateId, int projectId, int sortOrderOffset = 0)
+            => CopyStagesAtomicallyAsync(() =>
+                CopyTemplateStagesCoreAsync(templateId, projectId, sortOrderOffset));
+
+        private async Task<List<SiteProjectStage>> CopyTemplateStagesCoreAsync(
+            int templateId, int projectId, int sortOrderOffset)
+        {
+            // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل الكتابة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.SiteTemplates, "site-template",
+                (projectId).ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                RecordAction.Create);
             var template = await _context.SiteWorkflowTemplates
                 .Include(t => t.Stages)
                 .FirstOrDefaultAsync(t => t.Id == templateId);
@@ -145,7 +195,7 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     ProjectId = projectId,
                     StageName = templateStage.StageName,
                     Description = templateStage.Description,
-                    SortOrder = templateStage.SortOrder,
+                    SortOrder = templateStage.SortOrder + sortOrderOffset,
                     ParentStageId = newParentId,
                     PlannedDurationDays = templateStage.PlannedDurationDays,
                     Weight = templateStage.DefaultWeight,
@@ -184,9 +234,21 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             await _context.SaveChangesAsync();
         }
 
-        // نسخ مراحل من مشروع آخر
-        public async Task<List<SiteProjectStage>> CopyProjectStagesAsync(int sourceProjectId, int targetProjectId)
+        // نسخ مراحل من مشروع آخر — ذري كنسخ القالب تمامًا
+        public Task<List<SiteProjectStage>> CopyProjectStagesAsync(
+            int sourceProjectId, int targetProjectId)
+            => CopyStagesAtomicallyAsync(() =>
+                CopyProjectStagesCoreAsync(sourceProjectId, targetProjectId));
+
+        private async Task<List<SiteProjectStage>> CopyProjectStagesCoreAsync(
+            int sourceProjectId, int targetProjectId)
         {
+            // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل الكتابة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.SiteTemplates, "site-template",
+                (targetProjectId).ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                RecordAction.Create);
             var sourceProject = await _context.SiteProjects
                 .Include(p => p.Stages)
                 .FirstOrDefaultAsync(p => p.Id == sourceProjectId);
@@ -241,6 +303,12 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
         // حذف قالب (تعطيل فقط)
         public async Task DisableTemplateAsync(int templateId)
         {
+            // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل الكتابة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.SiteTemplates, "site-template",
+                (templateId).ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                RecordAction.Edit);
             var template = await _context.SiteWorkflowTemplates.FindAsync(templateId);
             if (template == null)
                 throw new Exception("القالب غير موجود");

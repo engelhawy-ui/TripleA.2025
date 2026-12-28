@@ -1,5 +1,6 @@
 ﻿using System.Windows;
 using SimpleAccountingAppNew.Models.Workflow;
+using SimpleAccountingAppNew.Views.Ui;
 
 namespace SimpleAccountingAppNew.Views.Workflow
 {
@@ -31,7 +32,7 @@ namespace SimpleAccountingAppNew.Views.Workflow
             
             if (string.IsNullOrEmpty(name))
             {
-                MessageBox.Show("يرجى إدخال اسم المرحلة", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppDialogs.Show("يرجى إدخال اسم المرحلة", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 

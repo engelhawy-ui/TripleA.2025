@@ -4,12 +4,8 @@
 // (ShellHostedContent): حفظ/تجاهل/بقاء من مصدره الكامل، أو
 // تجاهل/بقاء صريح لاتساخ بلا عقد حفظ — لا مصدر قديم مسجل
 // على نافذة الـShell، ولا سؤال مزدوج من تسجيلين.
-using System;
-using System.Collections.Generic;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
-using SimpleAccountingAppNew.Services;
 
 namespace SimpleAccountingAppNew.Services.Navigation
 {

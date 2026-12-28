@@ -8,11 +8,8 @@
 // المورد بفلتر الدافع Office فقط (ودفعاته العادية كما في كشف
 // المورد)، ورصيد الخزينة الرسمي كاش+بنك+محفظة+عهد بأسماء
 // حسابات TreasuryBalanceService مع استبعاد المرآة.
-using System;
-using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
-using System.Linq;
 using System.Reflection;
 using SimpleAccountingAppNew.Models;
 

@@ -1,23 +1,24 @@
-<Page x:Class="SimpleAccountingAppNew.SettingsPage"
+﻿<views:ShellHostedPage x:Class="SimpleAccountingAppNew.SettingsPage"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="clr-namespace:SimpleAccountingAppNew.Views"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:SimpleAccountingAppNew"
         xmlns:converters="clr-namespace:SimpleAccountingAppNew.Converters"
         mc:Ignorable="d"
         FlowDirection="RightToLeft"
-        Background="{StaticResource PrimaryBackgroundColor}"
+        Background="{DynamicResource PrimaryBackgroundColor}"
         Title="الإعدادات"
         AutomationProperties.AutomationId="W6.SettingsPage">
-    <Page.Resources>
+    <views:ShellHostedPage.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="/Styles/CommonStyles.xaml"/>
             </ResourceDictionary.MergedDictionaries>
             <converters:FilePathToImageSourceConverter x:Key="FilePathToImageSourceConverter"/>
         </ResourceDictionary>
-    </Page.Resources>
+    </views:ShellHostedPage.Resources>
     <Grid Margin="20">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -45,7 +46,7 @@
                        FontSize="24" FontWeight="Bold"
                        HorizontalAlignment="Center"
                        VerticalAlignment="Center"
-                       Foreground="{StaticResource AccentBrush}"/>
+                       Foreground="{DynamicResource UiPurpleTextBrush}"/>
             <!-- خارج الـ ScrollViewer عمداً: كان بداخله فيختفي معه عند فتح صفحة فرعية ويحبس المستخدم؛
                  يظهر وحده في الترويسة أثناء الصفحة الفرعية، ويقابله زر الرئيسية
                  في محتوى الإعدادات الأصلي عند الرجوع إليها، فلا يجتمعان أبدًا
@@ -58,9 +59,31 @@
 
         <ScrollViewer x:Name="SettingsScrollViewer" Grid.Row="1" VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="0,0,0,20">
+                <!-- مهمة 40: الإعدادات مقسومة نواة/مديولات كما في
+                     ModuleDecompositionCatalog؛ النواة في هذه
+                     الصفحة، وإعداد كل مديول في صفحته بمساره. -->
                 <Border Style="{StaticResource BorderStyle}" Margin="0,0,0,20">
                     <StackPanel>
-                        <TextBlock Text="بيانات الشركة/المكتب" FontWeight="Bold" FontSize="18" Margin="0,0,0,15" Foreground="{StaticResource DarkTextColor}"/>
+                        <TextBlock Text="إعدادات النواة" FontWeight="Bold" FontSize="18" Margin="0,0,0,8" Foreground="{DynamicResource DarkTextColor}"/>
+                        <TextBlock Text="بيانات المكتب ومسارات الملفات والقوالب وأمان الدخول والتحديث في هذه الصفحة أدناه. الشركات والمكاتب نواة بصفحة مستقلة:" TextWrapping="Wrap" Margin="0,0,0,10" Foreground="{DynamicResource UiTextSecondaryBrush}"/>
+                        <WrapPanel>
+                            <Button Content="🏢 الشركات والمكاتب" Height="40" Margin="0,0,10,8" Padding="15,8" Tag="companies" AutomationProperties.AutomationId="SettingsPage.CompaniesButton" Click="ModuleSettingsButton_Click" Style="{StaticResource SecondaryButtonStyle}"/>
+                            <Button Content="🧩 عناصر القوالب" Height="40" Margin="0,0,10,8" Padding="15,8" Tag="manage-template-placeholders" AutomationProperties.AutomationId="SettingsPage.TemplatePlaceholdersButton" Click="ModuleSettingsButton_Click" Style="{StaticResource SecondaryButtonStyle}"/>
+                        </WrapPanel>
+                        <TextBlock Text="إعدادات المديولات" FontWeight="Bold" FontSize="18" Margin="0,10,0,8" Foreground="{DynamicResource DarkTextColor}"/>
+                        <TextBlock Text="كل مديول يملك إعداداته في صفحته؛ لا تُعدَّل من هنا:" TextWrapping="Wrap" Margin="0,0,0,10" Foreground="{DynamicResource UiTextSecondaryBrush}"/>
+                        <WrapPanel>
+                            <Button Content="🧱 أسعار الخامات والتسعير" Height="40" Margin="0,0,10,8" Padding="15,8" Tag="material-prices" AutomationProperties.AutomationId="SettingsPage.MaterialPricesButton" Click="ModuleSettingsButton_Click" Style="{StaticResource SecondaryButtonStyle}"/>
+                            <Button Content="🧾 تكاليف التراخيص" Height="40" Margin="0,0,10,8" Padding="15,8" Tag="manage-license-costs" AutomationProperties.AutomationId="SettingsPage.LicenseCostsButton" Click="ModuleSettingsButton_Click" Style="{StaticResource SecondaryButtonStyle}"/>
+                            <Button Content="🏘 نماذج العملاء" Height="40" Margin="0,0,10,8" Padding="15,8" Tag="manage-client-models" AutomationProperties.AutomationId="SettingsPage.ClientModelsButton" Click="ModuleSettingsButton_Click" Style="{StaticResource SecondaryButtonStyle}"/>
+                            <Button Content="👷 إدارة المهندسين" Height="40" Margin="0,0,10,8" Padding="15,8" Tag="manage-engineers" AutomationProperties.AutomationId="SettingsPage.EngineersButton" Click="ModuleSettingsButton_Click" Style="{StaticResource SecondaryButtonStyle}"/>
+                            <Button Content="🤖 إعدادات المساعد الذكي" Height="40" Margin="0,0,10,8" Padding="15,8" Tag="ai-settings" AutomationProperties.AutomationId="SettingsPage.AiSettingsButton" Click="ModuleSettingsButton_Click" Style="{StaticResource SecondaryButtonStyle}"/>
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource BorderStyle}" Margin="0,0,0,20">
+                    <StackPanel>
+                        <TextBlock Text="بيانات الشركة/المكتب" FontWeight="Bold" FontSize="18" Margin="0,0,0,15" Foreground="{DynamicResource DarkTextColor}"/>
                         <Grid Margin="0,5">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto"/>
@@ -81,7 +104,7 @@
                             <TextBox x:Name="CompanyNameTextBox" Grid.Row="0" Grid.Column="1" Margin="5" Height="32"/>
 
                             <Label Content="شعار الشركة/المكتب:" Grid.Row="1" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
-                            <TextBox x:Name="LogoPathTextBox" Grid.Row="1" Grid.Column="1" Margin="5" IsReadOnly="True" Background="#EFEFEF" Height="32"/>
+                            <TextBox x:Name="LogoPathTextBox" Grid.Row="1" Grid.Column="1" Margin="5" IsReadOnly="True" Background="{DynamicResource UiSurfaceAltBrush}" Height="32"/>
                             <Button x:Name="SelectLogoButton" Content="اختيار لوجو" Grid.Row="1" Grid.Column="2" Margin="5,0,0,0" AutomationProperties.AutomationId="SettingsPage.SelectLogoButton" Click="SelectLogoButton_Click" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5"/>
 
                             <Label Content="عنوان الشركة/المكتب:" Grid.Row="2" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
@@ -108,7 +131,7 @@
 
                 <Border Style="{StaticResource BorderStyle}" Margin="0,0,0,20">
                     <StackPanel>
-                        <TextBlock Text="مسارات الملفات" FontWeight="Bold" FontSize="18" Margin="0,0,0,15" Foreground="{StaticResource DarkTextColor}"/>
+                        <TextBlock Text="مسارات الملفات" FontWeight="Bold" FontSize="18" Margin="0,0,0,15" Foreground="{DynamicResource DarkTextColor}"/>
                         <Grid Margin="0,5">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto"/>
@@ -142,92 +165,92 @@
                             </Grid.RowDefinitions>
 
                             <Label Content="مسار حفظ ملفات العملاء:" Grid.Row="0" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
-                            <TextBox x:Name="ClientFilesPathTextBox" Grid.Row="0" Grid.Column="1" Margin="5" IsReadOnly="True" Background="#EFEFEF" Height="32"/>
+                            <TextBox x:Name="ClientFilesPathTextBox" Grid.Row="0" Grid.Column="1" Margin="5" IsReadOnly="True" Background="{DynamicResource UiSurfaceAltBrush}" Height="32"/>
                             <Button x:Name="SelectClientFilesPathButton" Content="اختيار مسار" Grid.Row="0" Grid.Column="2" Margin="5,0,0,0" AutomationProperties.AutomationId="SettingsPage.SelectClientFilesPathButton" Click="SelectClientFilesPathButton_Click" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5"/>
 
                             <Label Content="مسار قاعدة البيانات:" Grid.Row="1" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
-                            <TextBox x:Name="DatabasePathTextBox" Grid.Row="1" Grid.Column="1" Margin="5" IsReadOnly="True" Background="#EFEFEF" Height="32"/>
+                            <TextBox x:Name="DatabasePathTextBox" Grid.Row="1" Grid.Column="1" Margin="5" IsReadOnly="True" Background="{DynamicResource UiSurfaceAltBrush}" Height="32"/>
                             <Button x:Name="SelectDatabasePathButton" Content="اختيار مسار" Grid.Row="1" Grid.Column="2" Margin="5,0,0,0" AutomationProperties.AutomationId="SettingsPage.SelectDatabasePathButton" Click="SelectDatabasePathButton_Click" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5"/>
 
                             <CheckBox x:Name="AllowCustomDatabasePathCheckBox" Content="السماح بتغيير مسار قاعدة البيانات" Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="4" Margin="0,10,0,0" Checked="AllowCustomDatabasePathCheckBox_CheckedChanged" Unchecked="AllowCustomDatabasePathCheckBox_CheckedChanged"/>
 
                             <Label Content="مسار ملف إكسل 1:" Grid.Row="3" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
-                            <TextBox x:Name="ExcelFile1PathTextBox" Grid.Row="3" Grid.Column="1" Margin="5" IsReadOnly="True" Background="#EFEFEF" Height="32"/>
+                            <TextBox x:Name="ExcelFile1PathTextBox" Grid.Row="3" Grid.Column="1" Margin="5" IsReadOnly="True" Background="{DynamicResource UiSurfaceAltBrush}" Height="32"/>
                             <Button x:Name="SelectExcelFile1Button" Content="اختيار ملف" Grid.Row="3" Grid.Column="2" Margin="5,0,0,0" AutomationProperties.AutomationId="SettingsPage.SelectExcelFile" Click="SelectExcelFile_Click" Tag="ExcelFile1Path" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5"/>
                             <Button x:Name="ClearExcelFile1Button" Content="مسح" Grid.Row="3" Grid.Column="3" Margin="5,0,0,0" AutomationProperties.AutomationId="SettingsPage.ClearTemplatePath" Click="ClearTemplatePath_Click" Tag="ExcelFile1Path" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5" ToolTip="مسح مسار هذا القالب فقط — الملف نفسه لا يُحذف"/>
 
                             <Label Content="مسار ملف إكسل 2:" Grid.Row="4" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
-                            <TextBox x:Name="ExcelFile2PathTextBox" Grid.Row="4" Grid.Column="1" Margin="5" IsReadOnly="True" Background="#EFEFEF" Height="32"/>
+                            <TextBox x:Name="ExcelFile2PathTextBox" Grid.Row="4" Grid.Column="1" Margin="5" IsReadOnly="True" Background="{DynamicResource UiSurfaceAltBrush}" Height="32"/>
                             <Button x:Name="SelectExcelFile2Button" Content="اختيار ملف" Grid.Row="4" Grid.Column="2" Margin="5,0,0,0" AutomationProperties.AutomationId="SettingsPage.SelectExcelFile2" Click="SelectExcelFile_Click" Tag="ExcelFile2Path" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5"/>
                             <Button x:Name="ClearExcelFile2Button" Content="مسح" Grid.Row="4" Grid.Column="3" Margin="5,0,0,0" AutomationProperties.AutomationId="SettingsPage.ClearTemplatePath2" Click="ClearTemplatePath_Click" Tag="ExcelFile2Path" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5" ToolTip="مسح مسار هذا القالب فقط — الملف نفسه لا يُحذف"/>
 
                             <Label Content="مسار ملف إكسل 3:" Grid.Row="5" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
-                            <TextBox x:Name="ExcelFile3PathTextBox" Grid.Row="5" Grid.Column="1" Margin="5" IsReadOnly="True" Background="#EFEFEF" Height="32"/>
+                            <TextBox x:Name="ExcelFile3PathTextBox" Grid.Row="5" Grid.Column="1" Margin="5" IsReadOnly="True" Background="{DynamicResource UiSurfaceAltBrush}" Height="32"/>
                             <Button x:Name="SelectExcelFile3Button" Content="اختيار ملف" Grid.Row="5" Grid.Column="2" Margin="5,0,0,0" AutomationProperties.AutomationId="SettingsPage.SelectExcelFile3" Click="SelectExcelFile_Click" Tag="ExcelFile3Path" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5"/>
                             <Button x:Name="ClearExcelFile3Button" Content="مسح" Grid.Row="5" Grid.Column="3" Margin="5,0,0,0" AutomationProperties.AutomationId="SettingsPage.ClearTemplatePath3" Click="ClearTemplatePath_Click" Tag="ExcelFile3Path" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5" ToolTip="مسح مسار هذا القالب فقط — الملف نفسه لا يُحذف"/>
 
                             <Label Content="مسار ملف إكسل 4:" Grid.Row="6" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
-                            <TextBox x:Name="ExcelFile4PathTextBox" Grid.Row="6" Grid.Column="1" Margin="5" IsReadOnly="True" Background="#EFEFEF" Height="32"/>
+                            <TextBox x:Name="ExcelFile4PathTextBox" Grid.Row="6" Grid.Column="1" Margin="5" IsReadOnly="True" Background="{DynamicResource UiSurfaceAltBrush}" Height="32"/>
                             <Button x:Name="SelectExcelFile4Button" Content="اختيار ملف" Grid.Row="6" Grid.Column="2" Margin="5,0,0,0" AutomationProperties.AutomationId="SettingsPage.SelectExcelFile4" Click="SelectExcelFile_Click" Tag="ExcelFile4Path" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5"/>
                             <Button x:Name="ClearExcelFile4Button" Content="مسح" Grid.Row="6" Grid.Column="3" Margin="5,0,0,0" AutomationProperties.AutomationId="SettingsPage.ClearTemplatePath4" Click="ClearTemplatePath_Click" Tag="ExcelFile4Path" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5" ToolTip="مسح مسار هذا القالب فقط — الملف نفسه لا يُحذف"/>
 
                             <Label Content="مسار ملف إكسل 5:" Grid.Row="7" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
-                            <TextBox x:Name="ExcelFile5PathTextBox" Grid.Row="7" Grid.Column="1" Margin="5" IsReadOnly="True" Background="#EFEFEF" Height="32"/>
+                            <TextBox x:Name="ExcelFile5PathTextBox" Grid.Row="7" Grid.Column="1" Margin="5" IsReadOnly="True" Background="{DynamicResource UiSurfaceAltBrush}" Height="32"/>
                             <Button x:Name="SelectExcelFile5Button" Content="اختيار ملف" Grid.Row="7" Grid.Column="2" Margin="5,0,0,0" AutomationProperties.AutomationId="SettingsPage.SelectExcelFile5" Click="SelectExcelFile_Click" Tag="ExcelFile5Path" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5"/>
                             <Button x:Name="ClearExcelFile5Button" Content="مسح" Grid.Row="7" Grid.Column="3" Margin="5,0,0,0" AutomationProperties.AutomationId="SettingsPage.ClearTemplatePath5" Click="ClearTemplatePath_Click" Tag="ExcelFile5Path" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5" ToolTip="مسح مسار هذا القالب فقط — الملف نفسه لا يُحذف"/>
 
                             <Label Content="مسار ملف إكسل 6:" Grid.Row="8" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
-                            <TextBox x:Name="ExcelFile6PathTextBox" Grid.Row="8" Grid.Column="1" Margin="5" IsReadOnly="True" Background="#EFEFEF" Height="32"/>
+                            <TextBox x:Name="ExcelFile6PathTextBox" Grid.Row="8" Grid.Column="1" Margin="5" IsReadOnly="True" Background="{DynamicResource UiSurfaceAltBrush}" Height="32"/>
                             <Button x:Name="SelectExcelFile6Button" Content="اختيار ملف" Grid.Row="8" Grid.Column="2" Margin="5,0,0,0" AutomationProperties.AutomationId="SettingsPage.SelectExcelFile6" Click="SelectExcelFile_Click" Tag="ExcelFile6Path" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5"/>
                             <Button x:Name="ClearExcelFile6Button" Content="مسح" Grid.Row="8" Grid.Column="3" Margin="5,0,0,0" AutomationProperties.AutomationId="SettingsPage.ClearTemplatePath6" Click="ClearTemplatePath_Click" Tag="ExcelFile6Path" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5" ToolTip="مسح مسار هذا القالب فقط — الملف نفسه لا يُحذف"/>
 
                             <Label Content="مسار ملف إكسل 7:" Grid.Row="9" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
-                            <TextBox x:Name="ExcelFile7PathTextBox" Grid.Row="9" Grid.Column="1" Margin="5" IsReadOnly="True" Background="#EFEFEF" Height="32"/>
+                            <TextBox x:Name="ExcelFile7PathTextBox" Grid.Row="9" Grid.Column="1" Margin="5" IsReadOnly="True" Background="{DynamicResource UiSurfaceAltBrush}" Height="32"/>
                             <Button x:Name="SelectExcelFile7Button" Content="اختيار ملف" Grid.Row="9" Grid.Column="2" Margin="5,0,0,0" AutomationProperties.AutomationId="SettingsPage.SelectExcelFile7" Click="SelectExcelFile_Click" Tag="ExcelFile7Path" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5"/>
                             <Button x:Name="ClearExcelFile7Button" Content="مسح" Grid.Row="9" Grid.Column="3" Margin="5,0,0,0" AutomationProperties.AutomationId="SettingsPage.ClearTemplatePath7" Click="ClearTemplatePath_Click" Tag="ExcelFile7Path" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5" ToolTip="مسح مسار هذا القالب فقط — الملف نفسه لا يُحذف"/>
 
                             <Label Content="مسار ملف إكسل 8:" Grid.Row="10" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
-                            <TextBox x:Name="ExcelFile8PathTextBox" Grid.Row="10" Grid.Column="1" Margin="5" IsReadOnly="True" Background="#EFEFEF" Height="32"/>
+                            <TextBox x:Name="ExcelFile8PathTextBox" Grid.Row="10" Grid.Column="1" Margin="5" IsReadOnly="True" Background="{DynamicResource UiSurfaceAltBrush}" Height="32"/>
                             <Button x:Name="SelectExcelFile8Button" Content="اختيار ملف" Grid.Row="10" Grid.Column="2" Margin="5,0,0,0" AutomationProperties.AutomationId="SettingsPage.SelectExcelFile8" Click="SelectExcelFile_Click" Tag="ExcelFile8Path" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5"/>
                             <Button x:Name="ClearExcelFile8Button" Content="مسح" Grid.Row="10" Grid.Column="3" Margin="5,0,0,0" AutomationProperties.AutomationId="SettingsPage.ClearTemplatePath8" Click="ClearTemplatePath_Click" Tag="ExcelFile8Path" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5" ToolTip="مسح مسار هذا القالب فقط — الملف نفسه لا يُحذف"/>
 
                             <Label Content="مسار ملف إكسل 9:" Grid.Row="11" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
-                            <TextBox x:Name="ExcelFile9PathTextBox" Grid.Row="11" Grid.Column="1" Margin="5" IsReadOnly="True" Background="#EFEFEF" Height="32"/>
+                            <TextBox x:Name="ExcelFile9PathTextBox" Grid.Row="11" Grid.Column="1" Margin="5" IsReadOnly="True" Background="{DynamicResource UiSurfaceAltBrush}" Height="32"/>
                             <Button x:Name="SelectExcelFile9Button" Content="اختيار ملف" Grid.Row="11" Grid.Column="2" Margin="5,0,0,0" AutomationProperties.AutomationId="SettingsPage.SelectExcelFile9" Click="SelectExcelFile_Click" Tag="ExcelFile9Path" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5"/>
                             <Button x:Name="ClearExcelFile9Button" Content="مسح" Grid.Row="11" Grid.Column="3" Margin="5,0,0,0" AutomationProperties.AutomationId="SettingsPage.ClearTemplatePath9" Click="ClearTemplatePath_Click" Tag="ExcelFile9Path" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5" ToolTip="مسح مسار هذا القالب فقط — الملف نفسه لا يُحذف"/>
 
                             <Label Content="مسار ملف إكسل 10:" Grid.Row="12" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
-                            <TextBox x:Name="ExcelFile10PathTextBox" Grid.Row="12" Grid.Column="1" Margin="5" IsReadOnly="True" Background="#EFEFEF" Height="32"/>
+                            <TextBox x:Name="ExcelFile10PathTextBox" Grid.Row="12" Grid.Column="1" Margin="5" IsReadOnly="True" Background="{DynamicResource UiSurfaceAltBrush}" Height="32"/>
                             <Button x:Name="SelectExcelFile10Button" Content="اختيار ملف" Grid.Row="12" Grid.Column="2" Margin="5,0,0,0" AutomationProperties.AutomationId="SettingsPage.SelectExcelFile10" Click="SelectExcelFile_Click" Tag="ExcelFile10Path" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5"/>
                             <Button x:Name="ClearExcelFile10Button" Content="مسح" Grid.Row="12" Grid.Column="3" Margin="5,0,0,0" AutomationProperties.AutomationId="SettingsPage.ClearTemplatePath10" Click="ClearTemplatePath_Click" Tag="ExcelFile10Path" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5" ToolTip="مسح مسار هذا القالب فقط — الملف نفسه لا يُحذف"/>
 
                             <Label Content="مسار ملف إكسل 11:" Grid.Row="13" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
-                            <TextBox x:Name="ExcelFile11PathTextBox" Grid.Row="13" Grid.Column="1" Margin="5" IsReadOnly="True" Background="#EFEFEF" Height="32"/>
+                            <TextBox x:Name="ExcelFile11PathTextBox" Grid.Row="13" Grid.Column="1" Margin="5" IsReadOnly="True" Background="{DynamicResource UiSurfaceAltBrush}" Height="32"/>
                             <Button x:Name="SelectExcelFile11Button" Content="اختيار ملف" Grid.Row="13" Grid.Column="2" Margin="5,0,0,0" AutomationProperties.AutomationId="SettingsPage.SelectExcelFile11" Click="SelectExcelFile_Click" Tag="ExcelFile11Path" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5"/>
                             <Button x:Name="ClearExcelFile11Button" Content="مسح" Grid.Row="13" Grid.Column="3" Margin="5,0,0,0" AutomationProperties.AutomationId="SettingsPage.ClearTemplatePath11" Click="ClearTemplatePath_Click" Tag="ExcelFile11Path" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5" ToolTip="مسح مسار هذا القالب فقط — الملف نفسه لا يُحذف"/>
 
                             <Label Content="مسار ملف إكسل 12:" Grid.Row="14" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
-                            <TextBox x:Name="ExcelFile12PathTextBox" Grid.Row="14" Grid.Column="1" Margin="5" IsReadOnly="True" Background="#EFEFEF" Height="32"/>
+                            <TextBox x:Name="ExcelFile12PathTextBox" Grid.Row="14" Grid.Column="1" Margin="5" IsReadOnly="True" Background="{DynamicResource UiSurfaceAltBrush}" Height="32"/>
                             <Button x:Name="SelectExcelFile12Button" Content="اختيار ملف" Grid.Row="14" Grid.Column="2" Margin="5,0,0,0" AutomationProperties.AutomationId="SettingsPage.SelectExcelFile12" Click="SelectExcelFile_Click" Tag="ExcelFile12Path" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5"/>
                             <Button x:Name="ClearExcelFile12Button" Content="مسح" Grid.Row="14" Grid.Column="3" Margin="5,0,0,0" AutomationProperties.AutomationId="SettingsPage.ClearTemplatePath12" Click="ClearTemplatePath_Click" Tag="ExcelFile12Path" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5" ToolTip="مسح مسار هذا القالب فقط — الملف نفسه لا يُحذف"/>
 
                             <Label Content="مسار ملف وورد 1:" Grid.Row="15" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
-                            <TextBox x:Name="WordFile1PathTextBox" Grid.Row="15" Grid.Column="1" Margin="5" IsReadOnly="True" Background="#EFEFEF" Height="32"/>
+                            <TextBox x:Name="WordFile1PathTextBox" Grid.Row="15" Grid.Column="1" Margin="5" IsReadOnly="True" Background="{DynamicResource UiSurfaceAltBrush}" Height="32"/>
                             <Button x:Name="SelectWordFile1Button" Content="اختيار ملف" Grid.Row="15" Grid.Column="2" Margin="5,0,0,0" AutomationProperties.AutomationId="SettingsPage.SelectWordFile" Click="SelectWordFile_Click" Tag="WordFile1Path" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5"/>
                             <Button x:Name="ClearWordFile1Button" Content="مسح" Grid.Row="15" Grid.Column="3" Margin="5,0,0,0" AutomationProperties.AutomationId="SettingsPage.ClearTemplatePath13" Click="ClearTemplatePath_Click" Tag="WordFile1Path" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5" ToolTip="مسح مسار هذا القالب فقط — الملف نفسه لا يُحذف"/>
 
                             <Label Content="مسار ملف وورد 2:" Grid.Row="16" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
-                            <TextBox x:Name="WordFile2PathTextBox" Grid.Row="16" Grid.Column="1" Margin="5" IsReadOnly="True" Background="#EFEFEF" Height="32"/>
+                            <TextBox x:Name="WordFile2PathTextBox" Grid.Row="16" Grid.Column="1" Margin="5" IsReadOnly="True" Background="{DynamicResource UiSurfaceAltBrush}" Height="32"/>
                             <Button x:Name="SelectWordFile2Button" Content="اختيار ملف" Grid.Row="16" Grid.Column="2" Margin="5,0,0,0" AutomationProperties.AutomationId="SettingsPage.SelectWordFile2" Click="SelectWordFile_Click" Tag="WordFile2Path" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5"/>
                             <Button x:Name="ClearWordFile2Button" Content="مسح" Grid.Row="16" Grid.Column="3" Margin="5,0,0,0" AutomationProperties.AutomationId="SettingsPage.ClearTemplatePath14" Click="ClearTemplatePath_Click" Tag="WordFile2Path" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5" ToolTip="مسح مسار هذا القالب فقط — الملف نفسه لا يُحذف"/>
 
                             <Label Content="مسار ملف وورد 3:" Grid.Row="17" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
-                            <TextBox x:Name="WordFile3PathTextBox" Grid.Row="17" Grid.Column="1" Margin="5" IsReadOnly="True" Background="#EFEFEF" Height="32"/>
+                            <TextBox x:Name="WordFile3PathTextBox" Grid.Row="17" Grid.Column="1" Margin="5" IsReadOnly="True" Background="{DynamicResource UiSurfaceAltBrush}" Height="32"/>
                             <Button x:Name="SelectWordFile3Button" Content="اختيار ملف" Grid.Row="17" Grid.Column="2" Margin="5,0,0,0" AutomationProperties.AutomationId="SettingsPage.SelectWordFile3" Click="SelectWordFile_Click" Tag="WordFile3Path" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5"/>
                             <Button x:Name="ClearWordFile3Button" Content="مسح" Grid.Row="17" Grid.Column="3" Margin="5,0,0,0" AutomationProperties.AutomationId="SettingsPage.ClearTemplatePath15" Click="ClearTemplatePath_Click" Tag="WordFile3Path" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5" ToolTip="مسح مسار هذا القالب فقط — الملف نفسه لا يُحذف"/>
 
                             <Label Content="مسار حفظ العقود:" Grid.Row="18" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
-                            <TextBox x:Name="ContractsPathTextBox" Grid.Row="18" Grid.Column="1" Margin="5" IsReadOnly="True" Background="#EFEFEF" Height="32"/>
+                            <TextBox x:Name="ContractsPathTextBox" Grid.Row="18" Grid.Column="1" Margin="5" IsReadOnly="True" Background="{DynamicResource UiSurfaceAltBrush}" Height="32"/>
                             <Button x:Name="SelectContractsPathButton" Content="اختيار مسار" Grid.Row="18" Grid.Column="2" Margin="5,0,0,0" AutomationProperties.AutomationId="SettingsPage.SelectContractsPathButton" Click="SelectContractsPathButton_Click" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5"/>
 
                             <!-- [بند 18] مدة صلاحية الرخصة الافتراضية -->
@@ -242,7 +265,7 @@
                                      FlowDirection="LeftToRight" TextAlignment="Center"
                                      ToolTip="الافتراضي 30 يومًا: تنبيه ذكي إن تجاوز أقدم مبلغ عهدة لم يُصفَّ بعد هذه المدة."/>
 
-                            <TextBlock Grid.Row="21" Grid.Column="0" Grid.ColumnSpan="4" Margin="0,5,0,0" TextWrapping="Wrap" Foreground="#566573"
+                            <TextBlock Grid.Row="21" Grid.Column="0" Grid.ColumnSpan="4" Margin="0,5,0,0" TextWrapping="Wrap" Foreground="{DynamicResource UiTextSecondaryBrush}"
                                        Text="مدة الرخصة افتراضي مكتب فقط: كل رخصة تتجاوزها بمدتها الخاصة أو بتاريخ انتهاء مكتوب صراحة في طلب الترخيص."/>
                         </Grid>
                     </StackPanel>
@@ -253,7 +276,7 @@
                      إلى صفحة النسخ الاحتياطي بقرار توحيد النسخ فيها. -->
                 <Border Style="{StaticResource BorderStyle}" Margin="0,0,0,20">
                     <StackPanel>
-                        <TextBlock Text="أمان الدخول والجلسة" FontWeight="Bold" FontSize="18" Margin="0,0,0,15" Foreground="{StaticResource DarkTextColor}"/>
+                        <TextBlock Text="أمان الدخول والجلسة" FontWeight="Bold" FontSize="18" Margin="0,0,0,15" Foreground="{DynamicResource DarkTextColor}"/>
                         <Grid Margin="0,5">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto"/>
@@ -269,22 +292,23 @@
                             <TextBox x:Name="MaxLoginAttemptsTextBox" Grid.Row="0" Grid.Column="1" Margin="5" Height="32" VerticalContentAlignment="Center"
                                      ToolTip="بعد هذا العدد يُقفل الحساب مؤقتًا بمدة متدرجة (دقيقة ثم تتضاعف حتى 60) — 0 يعني تعطيل الحد"/>
                             <TextBlock Grid.Row="0" Grid.Column="2" Margin="5,0,0,0" VerticalAlignment="Center"
-                                       Text="0 = معطَّل" Foreground="#566573"/>
+                                       Text="0 = معطَّل" Foreground="{DynamicResource UiTextSecondaryBrush}"/>
 
                             <Label Content="قفل الجلسة بعد خمول (دقائق):" Grid.Row="1" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
                             <TextBox x:Name="IdleLockMinutesTextBox" Grid.Row="1" Grid.Column="1" Margin="5" Height="32" VerticalContentAlignment="Center"
                                      ToolTip="عند القفل تُخفى النوافذ ويُطلب تسجيل الدخول من جديد دون إغلاق عملك — 0 يعني معطَّلًا"/>
                             <TextBlock Grid.Row="1" Grid.Column="2" Margin="5,0,0,0" VerticalAlignment="Center"
-                                       Text="0 = معطَّل" Foreground="#566573"/>
+                                       Text="0 = معطَّل" Foreground="{DynamicResource UiTextSecondaryBrush}"/>
                         </Grid>
                     </StackPanel>
                 </Border>
 
                 <Border Style="{StaticResource BorderStyle}" Margin="0,0,0,20">
                     <StackPanel>
-                        <TextBlock Text="إعدادات التحديث التلقائي" FontWeight="Bold" FontSize="18" Margin="0,0,0,15" Foreground="{StaticResource DarkTextColor}"/>
+                        <TextBlock Text="إعدادات التحديث التلقائي" FontWeight="Bold" FontSize="18" Margin="0,0,0,15" Foreground="{DynamicResource DarkTextColor}"/>
                         <!-- المصدر الحالي GitHub ثابت في UpdateService؛ خيارات المصدر/القناة/الرابط غير منفذة بعد فهي معطلة بوسم صريح ولا تُحفظ من زر الحفظ حتى لا توحي بأنها مؤثرة -->
-                        <TextBlock x:Name="UpdateSettingsDisabledNote" Text="مصدر التحديث الحالي: GitHub. خيارات المصدر والقناة والرابط أدناه غير مفعّلة بعد ولا تُحفظ — تغييرها لا يؤثر في التحديث، وزر التحقق يعمل بالمصدر الحالي." TextWrapping="Wrap" FontSize="13" Margin="0,0,0,10" Foreground="#B7791F"/>
+                        <TextBlock x:Name="UpdateSettingsDisabledNote" Text="مصدر التحديث الحالي: GitHub. خيارات المصدر والقناة والرابط أدناه غير مفعّلة بعد ولا تُحفظ — تغييرها لا يؤثر في التحديث، وزر التحقق يعمل بالمصدر الحالي." TextWrapping="Wrap" FontSize="13" Margin="0,0,0,10" Foreground="{DynamicResource UiWarningTextBrush}"/>
+                        <TextBlock x:Name="UpdateSigningStatusText" TextWrapping="Wrap" FontSize="13" Margin="0,0,0,10" Foreground="{DynamicResource UiWarningTextBrush}"/>
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
@@ -306,7 +330,7 @@
 
                             <Label Content="رابط التحديث:" Grid.Row="1" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
                             <TextBox x:Name="UpdateUrlTextBox" Grid.Row="1" Grid.Column="1" Margin="5" Height="32" IsEnabled="False" TextWrapping="NoWrap"/>
-                            <Button x:Name="SelectUpdateUrlButton" Content="اختيار مجلد" Grid.Row="1" Grid.Column="2" Margin="5,0,0,0" IsEnabled="False" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5"/>
+                            <Button x:Name="SelectUpdateUrlButton" Content="اختيار مجلد" Grid.Row="1" Grid.Column="2" Margin="5,0,0,0" IsEnabled="False" Style="{StaticResource SecondaryButtonStyle}" Padding="10,5" AutomationProperties.AutomationId="SettingsPage.SelectUpdateUrlButton" ToolTip="غير مفعّل بعد: مصدر التحديث الحالي GitHub ثابت، واختيار مجلد/رابط بديل غير منفذ ولا يُحفظ" ToolTipService.ShowOnDisabled="True" Click="SelectUpdateUrlButton_Click"/>
 
                             <Label Content="قناة التحديث:" Grid.Row="2" Grid.Column="0" Margin="0,5" VerticalAlignment="Center"/>
                             <ComboBox x:Name="UpdateChannelComboBox" Grid.Row="2" Grid.Column="1" Margin="5" Height="32" IsEnabled="False" SelectedIndex="0" Style="{StaticResource ComboBoxStyle}">
@@ -326,4 +350,4 @@
             <Button x:Name="SaveSettingsButton" Content="حفظ الإعدادات" Height="45" Width="160" Margin="0,0,15,0" AutomationProperties.AutomationId="SettingsPage.SaveSettingsButton" Click="SaveSettingsButton_Click" Style="{StaticResource SuccessButtonStyle}"/>
         </StackPanel>
     </Grid>
-</Page>
+</views:ShellHostedPage>

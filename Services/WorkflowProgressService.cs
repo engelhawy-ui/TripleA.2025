@@ -1,9 +1,7 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models.Workflow;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading.Tasks;
+using SimpleAccountingAppNew.Services.Navigation;
+using SimpleAccountingAppNew.Services.Plan4.Modules;
 
 namespace SimpleAccountingAppNew.Services
 {
@@ -18,6 +16,12 @@ namespace SimpleAccountingAppNew.Services
 
         public async Task<decimal> CalculateProgressAsync(int workflowId)
         {
+            // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل القراءة الحساسة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Workflow, "workflow",
+                (workflowId).ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                RecordAction.View);
             var workflow = await _context.Workflows
                 .Include(w => w.Steps)
                 .FirstOrDefaultAsync(w => w.Id == workflowId);
@@ -70,6 +74,12 @@ namespace SimpleAccountingAppNew.Services
 
         public async Task UpdateWorkflowProgressAsync(int workflowId)
         {
+            // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل الكتابة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Workflow, "workflow",
+                (workflowId).ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                RecordAction.Edit);
             var workflow = await _context.Workflows.FindAsync(workflowId);
             if (workflow == null)
                 return;
@@ -100,6 +110,12 @@ namespace SimpleAccountingAppNew.Services
         // افتراضيًا، true = المؤرشفة عند اختيار «عرض المؤرشفة».
         public async Task<List<Workflow>> GetDelayedWorkflowsAsync(bool archived = false)
         {
+            // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل القراءة الحساسة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Workflow, "workflow",
+                (0).ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                RecordAction.View);
             var thresholdDate = DateTime.UtcNow.AddDays(-7);
 
             return await _context.Workflows
@@ -109,17 +125,6 @@ namespace SimpleAccountingAppNew.Services
                 .Where(w => w.IsArchived == archived
                             && w.Status == "نشطة" && w.CreatedAt < thresholdDate && w.ProgressPercentage < 100)
                 .OrderBy(w => w.CreatedAt)
-                .ToListAsync();
-        }
-
-        public async Task<List<Workflow>> GetCompletedWorkflowsAsync()
-        {
-            return await _context.Workflows
-                .Include(w => w.Client)
-                .Include(w => w.WorkflowType)
-                .Include(w => w.AssignedEngineer)
-                .Where(w => w.Status == "مكتملة")
-                .OrderByDescending(w => w.ClosedAt)
                 .ToListAsync();
         }
 
@@ -147,6 +152,12 @@ namespace SimpleAccountingAppNew.Services
         // الافتراضي يستبعد المؤرشفة بدل شمولها في البطاقات وحدها.
         public async Task<Dictionary<string, int>> GetWorkflowStatisticsAsync(bool archived = false)
         {
+            // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل القراءة الحساسة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Workflow, "workflow",
+                (0).ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                RecordAction.View);
             var workflows = await _context.Workflows
                 .Where(w => w.IsArchived == archived)
                 .ToListAsync();
@@ -154,42 +165,14 @@ namespace SimpleAccountingAppNew.Services
             return ComputeStatistics(workflows);
         }
 
-        public async Task<List<Workflow>> GetWorkflowsByClientAsync(int clientId)
-        {
-            return await _context.Workflows
-                .Include(w => w.WorkflowType)
-                .Include(w => w.AssignedEngineer)
-                .Include(w => w.CurrentStep)
-                .Where(w => w.ClientId == clientId)
-                .OrderByDescending(w => w.CreatedAt)
-                .ToListAsync();
-        }
-
-        public async Task<List<Workflow>> GetWorkflowsByEngineerAsync(int engineerId)
-        {
-            return await _context.Workflows
-                .Include(w => w.Client)
-                .Include(w => w.WorkflowType)
-                .Include(w => w.CurrentStep)
-                .Where(w => w.AssignedTo == engineerId)
-                .OrderByDescending(w => w.CreatedAt)
-                .ToListAsync();
-        }
-
-        public async Task<List<Workflow>> GetTopProgressWorkflowsAsync(int count = 10)
-        {
-            return await _context.Workflows
-                .Include(w => w.Client)
-                .Include(w => w.WorkflowType)
-                .Include(w => w.AssignedEngineer)
-                .Where(w => w.Status == "نشطة")
-                .OrderByDescending(w => w.ProgressPercentage)
-                .Take(count)
-                .ToListAsync();
-        }
-
         public async Task RecalculateAllWorkflowsProgressAsync()
         {
+            // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل الكتابة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Workflow, "workflow",
+                (0).ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                RecordAction.Edit);
             var workflows = await _context.Workflows
                 .Include(w => w.Steps)
                 .ToListAsync();
@@ -205,9 +188,10 @@ namespace SimpleAccountingAppNew.Services
         public async Task RecalculateAllWorkflowsProgressAsyncOnceAsync()
         {
             // Check if recalculation was already done
-            var dbPath = DataMigration.GetDatabasePath();
-            var dbDirectory = System.IO.Path.GetDirectoryName(dbPath);
-            var flagFile = System.IO.Path.Combine(dbDirectory ?? "", ".progress_recalculated");
+            // PostgreSQL إنتاجيًا: علامة محلية في جذر البروفايل فقط،
+            // لا مسار قاعدة SQLite ولا ملف بجانب قاعدة خادم.
+            System.IO.Directory.CreateDirectory(AppProfile.LocalRoot);
+            var flagFile = AppProfile.LocalPath(".progress_recalculated");
 
             if (System.IO.File.Exists(flagFile))
                 return;

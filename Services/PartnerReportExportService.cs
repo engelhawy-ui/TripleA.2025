@@ -33,10 +33,6 @@
 // موقّع دائمًا (موجب دائن للشريك، سالب مدين عليه — مسحوبات
 // وخسارة سالبة)، والنسب نقاط مئوية (40 = 40%) تُقسم على 100
 // لصيغة ReportValue.FromPercent.
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services.Export;

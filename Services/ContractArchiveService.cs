@@ -1,7 +1,7 @@
-using System;
-using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
+using SimpleAccountingAppNew.Services.Navigation;
+using SimpleAccountingAppNew.Services.Plan4.Modules;
 
 namespace SimpleAccountingAppNew.Services
 {
@@ -80,6 +80,12 @@ namespace SimpleAccountingAppNew.Services
             bool archived,
             DateTime? archivedAt = null)
         {
+            // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل الكتابة.
+            RecordAccessGate.RequireForRoute(
+                null, ShellRoutes.Contracts, "contract",
+                (contractId).ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                RecordAction.Edit);
             DateTime now = DateTime.Now;
             DateTime stamp = archivedAt.HasValue
                 ? archivedAt.Value.Kind == DateTimeKind.Utc

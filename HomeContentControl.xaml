@@ -2,7 +2,7 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              FlowDirection="RightToLeft"
-             Background="#F4F7FC"
+             Background="{DynamicResource UiContentBackgroundBrush}"
              FontFamily="Segoe UI">
     <!-- جسم الرئيسية المستضاف داخل Shell كما في الصورة المعتمدة:
          بلا ترويسة ولا شريط جانبي ولا أزرار رئيسية مكررة — تلك
@@ -10,8 +10,8 @@
          رموز التصميم المشتركة (Styles/* ملكيته). -->
     <UserControl.Resources>
         <Style x:Key="HomeCard" TargetType="Border">
-            <Setter Property="Background" Value="White"/>
-            <Setter Property="BorderBrush" Value="#DCE6F2"/>
+            <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiBorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius" Value="14"/>
         </Style>
@@ -30,10 +30,10 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Chrome" Property="Background" Value="#EEF4FD"/>
+                                <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource UiInfoSoftBrush}"/>
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Chrome" Property="BorderBrush" Value="#0B5ED7"/>
+                                <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource UiPrimaryBrush}"/>
                                 <Setter TargetName="Chrome" Property="BorderThickness" Value="2"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
@@ -45,9 +45,9 @@
             </Setter>
         </Style>
         <Style x:Key="AttentionActionButton" TargetType="Button">
-            <Setter Property="Background" Value="White"/>
-            <Setter Property="Foreground" Value="#0B5ED7"/>
-            <Setter Property="BorderBrush" Value="#B9D2F2"/>
+            <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiPrimaryTextBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiPrimaryBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="16,5"/>
             <Setter Property="FontSize" Value="12.5"/>
@@ -55,8 +55,8 @@
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
         <Style x:Key="PinnedCardButton" TargetType="Button">
-            <Setter Property="Background" Value="White"/>
-            <Setter Property="BorderBrush" Value="#DCE6F2"/>
+            <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiBorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Margin" Value="5,0"/>
@@ -72,11 +72,11 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Chrome" Property="Background" Value="#EEF4FD"/>
-                                <Setter TargetName="Chrome" Property="BorderBrush" Value="#0B5ED7"/>
+                                <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource UiInfoSoftBrush}"/>
+                                <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource UiPrimaryBrush}"/>
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Chrome" Property="BorderBrush" Value="#0B5ED7"/>
+                                <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource UiPrimaryBrush}"/>
                                 <Setter TargetName="Chrome" Property="BorderThickness" Value="2"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -102,24 +102,24 @@
                 </Grid.ColumnDefinitions>
                 <StackPanel Grid.Column="0">
                     <TextBlock x:Name="GreetingText" FontSize="22" FontWeight="Bold"
-                               Foreground="#0B2A5B" TextTrimming="CharacterEllipsis"/>
-                    <TextBlock Text="إليك ملخص اليوم في المكتب." FontSize="13.5"
-                               Foreground="#5B6B7A" Margin="0,2,0,0"/>
+                               Foreground="{DynamicResource UiPrimaryTextBrush}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="TodaySummaryText" Text="إليك ملخص اليوم في المكتب." FontSize="13.5" TextTrimming="CharacterEllipsis"
+                               Foreground="{DynamicResource UiTextSecondaryBrush}" Margin="0,2,0,0"/>
                 </StackPanel>
                 <TextBlock x:Name="LoadingText" Grid.Column="1"
                            Text="جارٍ تحميل ملخص اليوم…"
-                           FontSize="13" Foreground="#5B6B7A"
+                           FontSize="13" Foreground="{DynamicResource UiTextSecondaryBrush}"
                            Margin="12,0" VerticalAlignment="Center"/>
-                <Border Grid.Column="2" Background="White" BorderBrush="#DCE6F2"
+                <Border Grid.Column="2" Background="{DynamicResource UiSurfaceBrush}" BorderBrush="{DynamicResource UiBorderBrush}"
                         BorderThickness="1" CornerRadius="16" Padding="12,5"
                         VerticalAlignment="Top">
-                    <TextBlock x:Name="DateText" FontSize="12.5" Foreground="#33475B"/>
+                    <TextBlock x:Name="DateText" FontSize="12.5" Foreground="{DynamicResource UiTextBrush}"/>
                 </Border>
             </Grid>
 
             <!-- حالة الخطأ (التحميل داخل صف التحية فلا يضيف ارتفاعًا) -->
-            <Border x:Name="ErrorBorder" Visibility="Collapsed" Background="#FDECEC"
-                    BorderBrush="#F2B8B5" BorderThickness="1" CornerRadius="12"
+            <Border x:Name="ErrorBorder" Visibility="Collapsed" Background="{DynamicResource UiDangerSoftBrush}"
+                    BorderBrush="{DynamicResource UiDangerBrush}" BorderThickness="1" CornerRadius="12"
                     Padding="14,8" Margin="0,0,0,8">
                 <Grid>
                     <Grid.ColumnDefinitions>
@@ -127,7 +127,7 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <TextBlock x:Name="ErrorText" Grid.Column="0" FontSize="14"
-                               Foreground="#7A1F1A" TextWrapping="Wrap"
+                               Foreground="{DynamicResource UiDangerTextBrush}" TextWrapping="Wrap"
                                VerticalAlignment="Center"/>
                     <Button Grid.Column="1" Content="إعادة المحاولة"
                             Style="{StaticResource AttentionActionButton}"
@@ -143,7 +143,7 @@
             <!-- يحتاج انتباهك اليوم -->
             <Border Style="{StaticResource HomeCard}" Margin="0,0,0,8">
                 <StackPanel>
-                    <Border Background="#EEF4FD" CornerRadius="14,14,0,0"
+                    <Border Background="{DynamicResource UiInfoSoftBrush}" CornerRadius="14,14,0,0"
                             Padding="16,6">
                         <Grid>
                             <Grid.ColumnDefinitions>
@@ -152,22 +152,22 @@
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0" Orientation="Horizontal">
                                 <TextBlock Text="يحتاج انتباهك اليوم" FontSize="16"
-                                           FontWeight="Bold" Foreground="#0B2A5B"
+                                           FontWeight="Bold" Foreground="{DynamicResource UiPrimaryTextBrush}"
                                            VerticalAlignment="Center"/>
-                                <Border x:Name="AttentionCountBadge" Background="#F5B301"
+                                <Border x:Name="AttentionCountBadge" Background="{DynamicResource UiWarningBrush}"
                                         CornerRadius="9" MinWidth="26" Height="20"
                                         Padding="7,0" Margin="10,0,0,0"
                                         VerticalAlignment="Center">
                                     <TextBlock x:Name="AttentionCountText" Text="0"
                                                FontSize="12" FontWeight="Bold"
-                                               Foreground="#4A3600"
+                                               Foreground="{DynamicResource UiOnColorBrush}"
                                                HorizontalAlignment="Center"
                                                VerticalAlignment="Center"/>
                                 </Border>
                             </StackPanel>
                             <Button Grid.Column="1" x:Name="ViewAllAttentionButton"
                                     Content="عرض الكل ‹" Background="Transparent"
-                                    BorderThickness="0" Foreground="#0B5ED7"
+                                    BorderThickness="0" Foreground="{DynamicResource UiPrimaryTextBrush}"
                                     FontSize="13.5" Cursor="Hand"
                                     Click="ViewAllAttentionButton_Click"/>
                         </Grid>
@@ -175,7 +175,7 @@
                     <ItemsControl x:Name="AttentionList"/>
                     <TextBlock x:Name="AttentionEmptyText" Visibility="Collapsed"
                                Text="لا شيء يحتاج انتباهك الآن — كل التنبيهات الحية خالية."
-                               FontSize="14" Foreground="#5B6B7A"
+                               FontSize="14" Foreground="{DynamicResource UiTextSecondaryBrush}"
                                Margin="16,8"/>
                 </StackPanel>
             </Border>
@@ -187,21 +187,21 @@
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <TextBlock Grid.Column="0" Text="📌 إجراءات مثبتة" FontSize="15"
-                           FontWeight="Bold" Foreground="#0B2A5B"/>
+                           FontWeight="Bold" Foreground="{DynamicResource UiPrimaryTextBrush}"/>
                 <Button Grid.Column="1" x:Name="EditPinnedButton"
                         Content="✏️ تعديل التثبيت" Background="Transparent"
-                        BorderThickness="0" Foreground="#0B5ED7" FontSize="12.5"
+                        BorderThickness="0" Foreground="{DynamicResource UiPrimaryTextBrush}" FontSize="12.5"
                         Cursor="Hand" Click="EditPinnedButton_Click"/>
             </Grid>
             <Border x:Name="PinnedEditPanel" Visibility="Collapsed"
                     Style="{StaticResource HomeCard}" Padding="16,12" Margin="0,0,0,12">
                 <StackPanel>
                     <TextBlock Text="اختر حتى 4 إجراءات تظهر في الرئيسية (تُحفظ لحسابك على هذا الجهاز):"
-                               FontSize="13" Foreground="#33475B" Margin="0,0,0,10"/>
+                               FontSize="13" Foreground="{DynamicResource UiTextBrush}" Margin="0,0,0,10"/>
                     <WrapPanel x:Name="PinnedEditChoices"/>
                     <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                        <Button Content="حفظ التثبيت" Background="#0B5ED7"
-                                Foreground="White" BorderThickness="0"
+                        <Button Content="حفظ التثبيت" Background="{DynamicResource UiPrimaryBrush}"
+                                Foreground="{DynamicResource UiOnColorBrush}" BorderThickness="0"
                                 Padding="18,8" FontSize="13" Cursor="Hand"
                                 Click="SavePinnedButton_Click"/>
                         <Button Content="إلغاء" Margin="10,0,0,0"
@@ -213,12 +213,12 @@
             <UniformGrid x:Name="PinnedGrid" Columns="4" Rows="1"/>
             <TextBlock x:Name="PinnedEmptyText" Visibility="Collapsed"
                        Text="لا إجراءات مثبتة — اضغط «تعديل التثبيت» لاختيار إجراءات تظهر هنا."
-                       FontSize="14" Foreground="#5B6B7A" Margin="0,6,0,0"/>
+                       FontSize="14" Foreground="{DynamicResource UiTextSecondaryBrush}" Margin="0,6,0,0"/>
 
             <!-- مشروعات وتراخيص قيد التنفيذ: آخر بلوك، 4 صفوف كحد أقصى -->
             <Border Style="{StaticResource HomeCard}" Margin="0,8,0,0">
                 <StackPanel>
-                    <Border Background="#EEF4FD" CornerRadius="14,14,0,0"
+                    <Border Background="{DynamicResource UiInfoSoftBrush}" CornerRadius="14,14,0,0"
                             Padding="16,6">
                         <Grid>
                             <Grid.ColumnDefinitions>
@@ -228,7 +228,7 @@
                             <TextBlock Grid.Column="0"
                                        Text="مشروعات وتراخيص قيد التنفيذ"
                                        FontSize="16" FontWeight="Bold"
-                                       Foreground="#0B2A5B"
+                                       Foreground="{DynamicResource UiPrimaryTextBrush}"
                                        VerticalAlignment="Center"/>
                             <StackPanel Grid.Column="1" x:Name="WorkViewAllPanel"
                                         Orientation="Horizontal"/>
@@ -242,17 +242,17 @@
                             <ColumnDefinition Width="110"/>
                         </Grid.ColumnDefinitions>
                         <TextBlock Grid.Column="0" Text="المشروع / الترخيص"
-                                   FontSize="11.5" Foreground="#5B6B7A"/>
+                                   FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}"/>
                         <TextBlock Grid.Column="1" Text="العميل"
-                                   FontSize="11.5" Foreground="#5B6B7A"/>
+                                   FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}"/>
                         <TextBlock Grid.Column="2" Text="المرحلة / الحالة"
-                                   FontSize="11.5" Foreground="#5B6B7A"/>
+                                   FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}"/>
                         <TextBlock Grid.Column="3" Text="التقدم"
-                                   FontSize="11.5" Foreground="#5B6B7A"/>
+                                   FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}"/>
                     </Grid>
                     <ItemsControl x:Name="WorkList"/>
                     <TextBlock x:Name="WorkEmptyText" Visibility="Collapsed"
-                               FontSize="13.5" Foreground="#5B6B7A"
+                               FontSize="13.5" Foreground="{DynamicResource UiTextSecondaryBrush}"
                                Margin="16,8"/>
                 </StackPanel>
             </Border>

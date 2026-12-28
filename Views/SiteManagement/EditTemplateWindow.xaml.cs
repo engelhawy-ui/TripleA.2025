@@ -2,11 +2,9 @@
 using SimpleAccountingAppNew.Models.SiteManagement;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.SiteManagement;
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using SimpleAccountingAppNew.Views.Ui;
 
 namespace SimpleAccountingAppNew.Views.SiteManagement
 {
@@ -21,7 +19,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
         public EditTemplateWindow(int templateId)
         {
             InitializeComponent();
-            _context = new AppDbContext();
+            _context = AppDbContextFactory.Default.CreateDbContext();
             _templateService = new SiteTemplateService(_context);
             _templateId = templateId;
 
@@ -156,13 +154,13 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             // التحقق من الحقول المطلوبة
             if (string.IsNullOrWhiteSpace(TemplateNameTextBox.Text))
             {
-                MessageBox.Show("يرجى إدخال اسم القالب", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppDialogs.Show("يرجى إدخال اسم القالب", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
             if (ProjectTypeComboBox.SelectedItem == null)
             {
-                MessageBox.Show("يرجى اختيار نوع المشروع", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppDialogs.Show("يرجى اختيار نوع المشروع", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
@@ -205,7 +203,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
 
                 await _context.SaveChangesAsync();
 
-                MessageBox.Show("تم حفظ التعديلات بنجاح", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                AppDialogs.Show("تم حفظ التعديلات بنجاح", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
                 DialogResult = true;
                 Close();
             }

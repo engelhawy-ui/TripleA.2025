@@ -5,11 +5,6 @@
 // ShellRouteFactory وShellLeaveGuard وViews/Shell.
 // لا منطق أعمال هنا: الصلاحية تُفحص دائمًا عبر PermissionService،
 // والمحتوى يُنشأ في المصنع، والبيانات تبقى في خدماتها القائمة.
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using SimpleAccountingAppNew.Models;
-using SimpleAccountingAppNew.Services;
 
 namespace SimpleAccountingAppNew.Services.Navigation
 {
@@ -147,6 +142,19 @@ namespace SimpleAccountingAppNew.Services.Navigation
 
         /// <summary>تمرير لقسم داخل الصفحة (cloudSync مثلًا في صفحة النسخ الاحتياطي).</summary>
         public const string Section = "section";
+
+        /// <summary>
+        /// تبويب سطح تقرير داخل مركز التقارير (خطة 4 مهمة 37):
+        /// مفتاح تبويب من ReportSurfaceCatalog، فالرابط العميق
+        /// لسطح تبويبي يفتح المركز على تبويبه لا صفحة منفصلة.
+        /// </summary>
+        public const string ReportTab = "reportTab";
+
+        /// <summary>مهمة بعينها في قائمة المهام (نواة اليوم، مهمة 38).</summary>
+        public const string TodoId = "todoId";
+
+        /// <summary>إشعار بعينه في صفحة الإشعارات (نواة اليوم، مهمة 38).</summary>
+        public const string NotificationId = "notificationId";
     }
 
     /// <summary>قيم نية الإجراء المعروفة.</summary>

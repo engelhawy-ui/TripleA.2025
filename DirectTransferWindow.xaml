@@ -1,65 +1,21 @@
-﻿<Window x:Class="SimpleAccountingAppNew.Views.DirectTransferWindow"
+﻿<views:DirectMoneyWindowBase x:Class="SimpleAccountingAppNew.Views.DirectTransferWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="clr-namespace:SimpleAccountingAppNew.Views"
         xmlns:controls="clr-namespace:SimpleAccountingAppNew.Controls"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
         Title="تحويل بين حسابات الخزينة" Height="650" Width="800"
-        FlowDirection="RightToLeft" Background="#F0F0F0"
+        FlowDirection="RightToLeft" Background="{DynamicResource UiSurfaceAltBrush}"
         WindowStartupLocation="CenterScreen">
-    <Window.Resources>
-        <!-- ستايل موحد للأزرار -->
-        <Style TargetType="Button">
-            <Setter Property="Background" Value="#3498DB"/>
-            <Setter Property="Foreground" Value="White"/>
-            <Setter Property="BorderBrush" Value="#2980B9"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="10,5"/>
-            <Setter Property="Margin" Value="5"/>
-            <Setter Property="FontSize" Value="14"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="5">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#2980B9"/>
-                </Trigger>
-            </Style.Triggers>
-        </Style>
-        <!-- ستايل لحقول الإدخال -->
-        <Style TargetType="TextBox">
-            <Setter Property="Padding" Value="5"/>
-            <Setter Property="Margin" Value="0,2"/>
-            <Setter Property="BorderBrush" Value="#BDC3C7"/>
-            <Setter Property="BorderThickness" Value="1"/>
-        </Style>
-        <Style TargetType="DatePicker">
-            <Setter Property="Language" Value="ar-EG"/>
-            <Setter Property="Padding" Value="5"/>
-            <Setter Property="Margin" Value="0,2"/>
-            <Setter Property="BorderBrush" Value="#BDC3C7"/>
-            <Setter Property="BorderThickness" Value="1"/>
-        </Style>
-        <!-- ستايل لـ TextBlock العناوين -->
-        <Style TargetType="TextBlock" x:Key="LabelStyle">
-            <Setter Property="FontSize" Value="14"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Foreground" Value="#34495E"/>
-            <Setter Property="Margin" Value="0,10,0,0"/>
-        </Style>
-    </Window.Resources>
+    <views:DirectMoneyWindowBase.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/Styles/DirectMoneyWindowStyles.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </views:DirectMoneyWindowBase.Resources>
 
     <Grid Margin="20">
         <Grid.RowDefinitions>
@@ -72,10 +28,10 @@
         </Grid.RowDefinitions>
 
         <!-- العنوان -->
-        <TextBlock Grid.Row="0" Text="تحويل بين حسابات الخزينة" FontSize="28" FontWeight="Bold" Foreground="#2C3E50" HorizontalAlignment="Center" Margin="0,0,0,20"/>
+        <TextBlock Grid.Row="0" Text="تحويل بين حسابات الخزينة" FontSize="28" FontWeight="Bold" Foreground="{DynamicResource UiTextBrush}" HorizontalAlignment="Center" Margin="0,0,0,20"/>
 
         <!-- حقول الإدخال -->
-        <Border Grid.Row="1" Background="White" Padding="20" CornerRadius="10" BorderBrush="#E0E0E0" BorderThickness="1">
+        <Border Grid.Row="1" Background="{DynamicResource UiSurfaceBrush}" Padding="20" CornerRadius="10" BorderBrush="{DynamicResource UiBorderStrongBrush}" BorderThickness="1">
             <StackPanel>
                 <TextBlock Text="المبلغ:" Style="{StaticResource LabelStyle}"/>
                 <TextBox x:Name="AmountTextBox" PreviewTextInput="AmountTextBox_PreviewTextInput" Text="{Binding TransferAmount, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
@@ -100,8 +56,8 @@
 
         <!-- الأزرار -->
         <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,20,0,0">
-            <Button x:Name="SaveTransferButton" Content="حفظ التحويل" Click="SaveTransferButton_Click" Background="#27AE60" BorderBrush="#229954"/>
-            <Button x:Name="CancelButton" Content="إلغاء" Click="CancelButton_Click" Background="#E67E22" BorderBrush="#D35400"/>
+            <Button x:Name="SaveTransferButton" Content="حفظ التحويل" Click="SaveTransferButton_Click" Background="{DynamicResource UiSuccessBrush}" BorderBrush="{DynamicResource UiSuccessBrush}"/>
+            <Button x:Name="CancelButton" Content="إلغاء" Click="CancelButton_Click" Background="{DynamicResource UiWarningBrush}" BorderBrush="{DynamicResource UiWarningBrush}"/>
         </StackPanel>
     </Grid>
-</Window>
+</views:DirectMoneyWindowBase>

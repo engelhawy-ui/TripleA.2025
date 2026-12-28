@@ -1,13 +1,12 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 // تم تعديل هذا الـ using ليتوافق مع تغيير الـ namespace في User و UserRole
 using SimpleAccountingAppNew;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
-using System;
 using SimpleAccountingAppNew.Views;
+using SimpleAccountingAppNew.Views.Ui;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -93,7 +92,8 @@ namespace SimpleAccountingAppNew
                 }
             }
 
-            // إدارة المستخدمين Admin/Manager فقط مهما كان مسار الفتح
+            // إدارة المستخدمين Admin فقط مهما كان مسار الفتح
+            // (PermissionService.AdminOnlyPermissions)
             GuardWindowPermissionOnLoad(AppPermission.ManageUsers);
 
             // كشف تعديل غير محفوظ للمضيف فقط؛ لا يغيّر الحفظ/الإلغاء.
@@ -134,6 +134,8 @@ namespace SimpleAccountingAppNew
                 RoleComboBox.SelectedValue = UserRole.Viewer;
             }
 
+            OwnersAssociationComboBox.SelectedValue =
+                SelectedUser?.OwnersAssociationId;
             PasswordBox.Clear();
             ConfirmPasswordBox.Clear();
 
@@ -158,6 +160,7 @@ namespace SimpleAccountingAppNew
             PasswordBox.IsEnabled = !isReadOnly;
             ConfirmPasswordBox.IsEnabled = !isReadOnly;
             RoleComboBox.IsEnabled = !isReadOnly;
+            OwnersAssociationComboBox.IsEnabled = !isReadOnly;
 
             bool canManage = CanManageUsers;
             SaveButton.IsEnabled = canManage && !isReadOnly;
@@ -195,7 +198,7 @@ namespace SimpleAccountingAppNew
 
             if (string.IsNullOrWhiteSpace(username))
             {
-                MessageBox.Show("الرجاء إدخال اسم المستخدم.", "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppDialogs.Show("الرجاء إدخال اسم المستخدم.", "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return false;
             }
 
@@ -205,7 +208,7 @@ namespace SimpleAccountingAppNew
                 || !UsernameRules.Equals(SelectedUser?.Username, username);
             if (usernameChanged && !UsernameRules.IsValidNew(username))
             {
-                MessageBox.Show(UsernameRules.InvalidNewMessage, "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppDialogs.Show(UsernameRules.InvalidNewMessage, "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return false;
             }
 
@@ -213,21 +216,36 @@ namespace SimpleAccountingAppNew
             {
                 if (string.IsNullOrWhiteSpace(password) || string.IsNullOrWhiteSpace(confirmPassword))
                 {
-                    MessageBox.Show("الرجاء إدخال وتأكيد كلمة المرور.", "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    AppDialogs.Show("الرجاء إدخال وتأكيد كلمة المرور.", "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return false;
                 }
 
                 if (password.Length < 8)
                 {
-                    MessageBox.Show("كلمة المرور يجب أن تكون 8 أحرف على الأقل.", "خطأ في الإدخال", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    AppDialogs.Show("كلمة المرور يجب أن تكون 8 أحرف على الأقل.", "خطأ في الإدخال", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return false;
                 }
 
                 if (password != confirmPassword)
                 {
-                    MessageBox.Show("كلمة المرور وتأكيدها غير متطابقين.", "خطأ في الإدخال", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    AppDialogs.Show("كلمة المرور وتأكيدها غير متطابقين.", "خطأ في الإدخال", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return false;
                 }
+            }
+
+            var selectedRole =
+                (UserRole)RoleComboBox.SelectedValue;
+            int? ownersAssociationId =
+                OwnersAssociationComboBox.SelectedValue is int aid
+                    ? aid : null;
+            string? linkError =
+                SimpleAccountingAppNew.Services.Plan4.OwnersUnion
+                    .OwnersBoardAccess.ValidateUserLink(
+                        selectedRole, ownersAssociationId);
+            if (linkError != null)
+            {
+                AppDialogs.Show(linkError, "ربط عضو المجلس", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return false;
             }
 
             try
@@ -236,7 +254,7 @@ namespace SimpleAccountingAppNew
                 {
                     if (_context.Users.AsEnumerable().Any(u => UsernameRules.Equals(u.Username, username)))
                     {
-                        MessageBox.Show("اسم المستخدم هذا موجود بالفعل.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                        AppDialogs.Show("اسم المستخدم هذا موجود بالفعل.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                         return false;
                     }
 
@@ -244,7 +262,8 @@ namespace SimpleAccountingAppNew
                     {
                         Username = username,
                         PasswordHash = PasswordHasher.HashPassword(password),
-                        Role = (UserRole)RoleComboBox.SelectedValue,
+                        Role = selectedRole,
+                        OwnersAssociationId = ownersAssociationId,
                         IsActive = true,
                         MustChangePassword = false
                     };
@@ -256,6 +275,16 @@ namespace SimpleAccountingAppNew
                     if (userToUpdate != null)
                     {
                         var newRole = (UserRole)RoleComboBox.SelectedValue;
+                        // آخر مسؤول صالح لا يُخفَّض ولو إلى مدير:
+                        // إدارة المستخدمين والاستعادة للمسؤول وحده
+                        if (userToUpdate.Role == UserRole.Admin
+                            && newRole != UserRole.Admin
+                            && DefaultAccountGuard.IsLastUsableAdmin(
+                                _context.Users.ToList(), userToUpdate))
+                        {
+                            AppDialogs.Show("لا يمكن تخفيض آخر مسؤول نظام — أنشئ مسؤولاً آخر أولاً، فإدارة المستخدمين والاستعادة للمسؤول وحده.", "حماية الإدارة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                            return false;
+                        }
                         // آخر مدير صالح مفعَّل (Admin/Manager، والمعطَّلون
                         // والافتراضيون لا يُحسبون) لا يُخفَّض لغير مدير
                         if (DefaultAccountGuard.IsManagerRole(userToUpdate.Role)
@@ -263,13 +292,13 @@ namespace SimpleAccountingAppNew
                             && DefaultAccountGuard.IsLastUsableManager(
                                 _context.Users.ToList(), userToUpdate))
                         {
-                            MessageBox.Show("لا يمكن تخفيض صلاحية آخر مدير نظام — أنشئ مديراً آخر أولاً حتى لا تُقفل الإدارة.", "حماية الإدارة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                            AppDialogs.Show("لا يمكن تخفيض صلاحية آخر مدير نظام — أنشئ مديراً آخر أولاً حتى لا تُقفل الإدارة.", "حماية الإدارة", MessageBoxButton.OK, MessageBoxImage.Warning);
                             return false;
                         }
 
                         if (!UsernameRules.Equals(userToUpdate.Username, username) && _context.Users.AsEnumerable().Any(u => UsernameRules.Equals(u.Username, username) && u.Id != userToUpdate.Id))
                         {
-                            MessageBox.Show("اسم المستخدم هذا موجود بالفعل لمستخدم آخر.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                            AppDialogs.Show("اسم المستخدم هذا موجود بالفعل لمستخدم آخر.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                             return false;
                         }
 
@@ -283,12 +312,14 @@ namespace SimpleAccountingAppNew
                             userToUpdate.MustChangePassword = false;
                         }
                         userToUpdate.Role = newRole;
+                        userToUpdate.OwnersAssociationId =
+                            ownersAssociationId;
                         _context.Users.Update(userToUpdate);
                     }
                 }
 
                 _context.SaveChanges();
-                MessageBox.Show("تم حفظ بيانات المستخدم بنجاح.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                AppDialogs.Show("تم حفظ بيانات المستخدم بنجاح.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
                 LoadUsers();
                 ResetForm();
             }
@@ -324,7 +355,7 @@ namespace SimpleAccountingAppNew
             }
             else
             {
-                MessageBox.Show("الرجاء تحديد مستخدم لتعديل بياناته.", "لا يوجد تحديد", MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppDialogs.Show("الرجاء تحديد مستخدم لتعديل بياناته.", "لا يوجد تحديد", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
 
@@ -340,14 +371,20 @@ namespace SimpleAccountingAppNew
             {
                 if (CurrentUser.LoggedInUser != null && SelectedUser.Id == CurrentUser.LoggedInUser.Id)
                 {
-                    MessageBox.Show("لا يمكنك حذف حسابك الذي سجلت الدخول به.", "حماية الحساب", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    AppDialogs.Show("لا يمكنك حذف حسابك الذي سجلت الدخول به.", "حماية الحساب", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
 
+                if (DefaultAccountGuard.IsLastUsableAdmin(
+                        _context.Users.ToList(), SelectedUser))
+                {
+                    AppDialogs.Show("لا يمكن حذف آخر مسؤول نظام — أنشئ مسؤولاً آخر أولاً، فإدارة المستخدمين والاستعادة للمسؤول وحده.", "حماية الإدارة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
                 if (DefaultAccountGuard.IsLastUsableManager(
                         _context.Users.ToList(), SelectedUser))
                 {
-                    MessageBox.Show("لا يمكن حذف آخر مدير نظام — أنشئ مديراً آخر أولاً حتى لا تُقفل الإدارة.", "حماية الإدارة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    AppDialogs.Show("لا يمكن حذف آخر مدير نظام — أنشئ مديراً آخر أولاً حتى لا تُقفل الإدارة.", "حماية الإدارة", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
             }
@@ -363,7 +400,7 @@ namespace SimpleAccountingAppNew
                         {
                             _context.Users.Remove(userToDelete);
                             _context.SaveChanges();
-                            MessageBox.Show("تم حذف المستخدم بنجاح.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                            AppDialogs.Show("تم حذف المستخدم بنجاح.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
                             LoadUsers();
                             ResetForm();
                         }
@@ -376,7 +413,7 @@ namespace SimpleAccountingAppNew
             }
             else
             {
-                MessageBox.Show("الرجاء تحديد مستخدم لحذفه.", "لا يوجد تحديد", MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppDialogs.Show("الرجاء تحديد مستخدم لحذفه.", "لا يوجد تحديد", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
 
@@ -393,7 +430,7 @@ namespace SimpleAccountingAppNew
 
             if (SelectedUser == null || SelectedUser.Id == 0)
             {
-                MessageBox.Show("الرجاء تحديد مستخدم.", "لا يوجد تحديد", MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppDialogs.Show("الرجاء تحديد مستخدم.", "لا يوجد تحديد", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
@@ -405,13 +442,20 @@ namespace SimpleAccountingAppNew
                 // لا تعطيل لحسابك الحالي ولا لآخر مدير مفعَّل بكلمة مرور خاصة
                 if (CurrentUser.LoggedInUser != null && user.Id == CurrentUser.LoggedInUser.Id)
                 {
-                    MessageBox.Show("لا يمكنك تعطيل حسابك الذي سجلت الدخول به.", "حماية الحساب", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    AppDialogs.Show("لا يمكنك تعطيل حسابك الذي سجلت الدخول به.", "حماية الحساب", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+                if (DefaultAccountGuard.IsLastUsableAdmin(
+                        _context.Users.ToList(), user))
+                {
+                    AppDialogs.Show("لا يمكن تعطيل آخر مسؤول مفعَّل — أنشئ مسؤولاً آخر أولاً، فإدارة المستخدمين والاستعادة للمسؤول وحده.",
+                        "حماية الإدارة", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
                 if (DefaultAccountGuard.IsLastUsableManager(
                         _context.Users.ToList(), user))
                 {
-                    MessageBox.Show("لا يمكن تعطيل آخر مدير مفعَّل حتى لا تُقفل خارج البرنامج. أنشئ مديراً آخر أولاً.",
+                    AppDialogs.Show("لا يمكن تعطيل آخر مدير مفعَّل حتى لا تُقفل خارج البرنامج. أنشئ مديراً آخر أولاً.",
                         "حماية الإدارة", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
@@ -423,7 +467,7 @@ namespace SimpleAccountingAppNew
                 // عيّن له كلمة مرور جديدة أولاً (وهي تعيد تفعيله تلقائياً).
                 if (DefaultAccountGuard.IsKnownDefaultHash(user.PasswordHash))
                 {
-                    MessageBox.Show("هذا الحساب ما زال بكلمة مرور افتراضية معروفة. عيّن له كلمة مرور جديدة من زر تعديل وسيُفعَّل تلقائياً.",
+                    AppDialogs.Show("هذا الحساب ما زال بكلمة مرور افتراضية معروفة. عيّن له كلمة مرور جديدة من زر تعديل وسيُفعَّل تلقائياً.",
                         "تنبيه أمان", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
@@ -479,6 +523,7 @@ namespace SimpleAccountingAppNew
                 PasswordBox.Clear();
                 ConfirmPasswordBox.Clear();
                 RoleComboBox.SelectedItem = UserRole.Viewer;
+                OwnersAssociationComboBox.SelectedItem = null;
                 UsersDataGrid.SelectedItem = null;
             }
         }
@@ -515,6 +560,11 @@ namespace SimpleAccountingAppNew
 
         private void LoadUsers()
         {
+            // اتحادات ربط عضو المجلس (مهمة 60): قائمة
+            // اختيار فقط، والحفظ يتحقق من الربط.
+            OwnersAssociationComboBox.ItemsSource =
+                _context.OwnersAssociations
+                    .OrderBy(a => a.Name).ToList();
             Users.Clear();
             foreach (var user in _context.Users.ToList())
             {

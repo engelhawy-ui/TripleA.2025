@@ -8,16 +8,16 @@
     public static class ReportTheme
     {
         // الألوان
-        public const string NavyHex = "#2C3E50";        // ترويسة الجداول والعناوين
-        public const string NavyLightHex = "#34495E";   // عناوين الأقسام
+        public const string NavyHex = "#0A2540";        // ترويسة الجداول والعناوين
+        public const string NavyLightHex = "#12365E";   // عناوين الأقسام
         public const string HeaderTextHex = "#FFFFFF";
-        public const string AltRowHex = "#F2F4F7";      // صفوف متناوبة
-        public const string GroupFillHex = "#D9E2F3";   // رأس مجموعة (فاتورة)
+        public const string AltRowHex = "#EEF3F9";      // صفوف متناوبة
+        public const string GroupFillHex = "#D6EAF8";   // رأس مجموعة (فاتورة)
         public const string SubtotalFillHex = "#E2EFDA";// مجموع فرعي
         public const string ReconFillHex = "#FCE4D6";   // سطر تسوية
-        public const string TotalFillHex = "#BDD7EE";   // إجمالي كلي
-        public const string BorderHex = "#B4C2D1";
-        public const string MutedTextHex = "#566573";
+        public const string TotalFillHex = "#D6EAF8";   // إجمالي كلي
+        public const string BorderHex = "#A9BCD1";
+        public const string MutedTextHex = "#44586E";
         public const string IncomeHex = "#1E8449";      // وارد (دلالي فقط)
         public const string ExpenseHex = "#C0392B";     // منصرف (دلالي فقط)
 

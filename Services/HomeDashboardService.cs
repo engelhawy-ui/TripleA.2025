@@ -1,12 +1,10 @@
-using System;
-using System.Collections.Generic;
 using System.Globalization;
-using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services.Navigation;
+using SimpleAccountingAppNew.Services.Plan4.Activities;
+using SimpleAccountingAppNew.Services.Plan4.Foundations;
+using SimpleAccountingAppNew.Services.Plan4.Reports;
 using SimpleAccountingAppNew.Services.SiteManagement;
 
 namespace SimpleAccountingAppNew.Services
@@ -155,6 +153,32 @@ namespace SimpleAccountingAppNew.Services
         /// </summary>
         public int NotificationBadgeCount { get; init; }
 
+        /// <summary>
+        /// لقطة محرك المقاييس الموحد (خطة 4 مهمة 37) التي اشتُقت
+        /// منها بطاقات الرئيسية — مركز التقارير يقيّم المحرك نفسه
+        /// فيعرض الأرقام والتعريفات ذاتها، لا حسابًا موازيًا.
+        /// </summary>
+        public MetricSnapshot? Metrics { get; init; }
+
+        /// <summary>
+        /// أنشطة اليوم (خطة 4 مهمة 38): أحدث أسطر سجل الأنشطة
+        /// النواة مدموجة بسجل التدقيق القائم بلا ازدواج، وعددها
+        /// الكلي اليوم. فارغة عند البناء النقي بلا أنشطة ممررة.
+        /// </summary>
+        public IReadOnlyList<RecordActivityEntry> ActivitiesToday { get; init; } =
+            Array.Empty<RecordActivityEntry>();
+        public int ActivitiesTodayTotal { get; init; }
+
+        /// <summary>
+        /// قائمة اليوم الواحدة من نواة السجل (خطة 4 مهمة
+        /// 38): مهام مفتوحة مستحقة وإشعارات/تنبيهات
+        /// مفتوحة وأنشطة اليوم في خط واحد مرتب، كل بند
+        /// مربوط بسجله — الشاشة التي تمتص شاشات اليوم
+        /// المتداخلة بدل أربع قوائم منفصلة.
+        /// </summary>
+        public IReadOnlyList<RecordKernelItem> KernelToday
+            { get; init; } = Array.Empty<RecordKernelItem>();
+
         /// <summary>جدول المشروعات والتراخيص قيد التنفيذ (مفلتر بالصلاحية).</summary>
         public HomeWorkTable WorkTable { get; init; } =
             new(Array.Empty<HomeWorkRow>(), 0, null,
@@ -207,22 +231,48 @@ namespace SimpleAccountingAppNew.Services
             int unreadStoredNotifications,
             UserRole? role,
             DateTime today,
-            IReadOnlyList<HomeWorkInput>? workInputs = null)
+            IReadOnlyList<HomeWorkInput>? workInputs = null,
+            IReadOnlyList<RecordActivityEntry>? activitiesToday = null,
+            int activitiesTodayTotal = 0,
+            FoundationContext? foundation = null,
+            IReadOnlyList<RecordKernelItem>? kernelItems = null)
         {
             var day = today.Date;
-            var kpis = new List<HomeKpi>
-            {
-                TreasuryKpi(board, role),
-                ReceivablesKpi(board, role),
-                DuePaymentsKpi(cashFlowItems, role, day),
-                LicensesKpi(board, licensesInProgress, role)
-            };
+            // خطة 4 مهام 37/38: البطاقات من لقطة محرك المقاييس
+            // الموحد (HomeMetricWiring) لا من حسابات الشاشة؛
+            // البوابات ونصوص الدعم نفسها حرفيًا داخل المزوّد.
+            var metrics = HomeMetricWiring.Evaluate(
+                board, cashFlowItems, licensesInProgress, role,
+                day, foundation);
+            var kpis = HomeMetricWiring.ToHomeCards(metrics);
 
-            var attention = BuildAttention(board.Alerts, role);
+            var kernelToday = RecordKernel.TodayQueue(
+                kernelItems
+                ?? (activitiesToday
+                    ?? Array.Empty<RecordActivityEntry>())
+                    .Select(RecordKernel.FromActivity)
+                    .ToArray(),
+                day);
+            // مهمة 38 (موجة ثانية): انتباه الرئيسية من نواة
+            // اليوم الواحدة نفسها (مهام وإشعارات مفتوحة
+            // بروابط عميقة لسجلاتها) مدموجًا بتنبيهات اللوحة
+            // الحية بلا ازدواج عنوان/وجهة، وبنفس سقف
+            // الصفوف الظاهرة فلا تتغير ميزانية الصورة.
+            var attention = BuildKernelAttention(kernelToday, role)
+                .Concat(BuildAttention(board.Alerts, role))
+                .GroupBy(a => a.Title.Trim() + "|" + a.Route.RouteKey,
+                    StringComparer.Ordinal)
+                .Select(g => g.First())
+                .ToList();
             return new HomeDashboardSnapshot
             {
                 Date = day,
                 Kpis = kpis,
+                Metrics = metrics,
+                ActivitiesToday = activitiesToday
+                    ?? Array.Empty<RecordActivityEntry>(),
+                ActivitiesTodayTotal = activitiesTodayTotal,
+                KernelToday = kernelToday,
                 AttentionVisible = attention.Take(AttentionVisibleMax).ToList(),
                 AttentionTotal = attention.Count,
                 NotificationBadgeCount =
@@ -322,41 +372,6 @@ namespace SimpleAccountingAppNew.Services
                 progress, progressText, route);
         }
 
-        private static string Money(decimal v) =>
-            v.ToString("N0", CultureInfo.InvariantCulture) + " ج.م";
-
-        private static HomeKpi Locked(string key, string title, string route) =>
-            new(key, title, "—", "لا صلاحية لعرض هذا المؤشر بدورك الحالي",
-                route, HomeKpiState.Locked);
-
-        private static HomeKpi TreasuryKpi(MorningBoardSnapshot board, UserRole? role)
-        {
-            // بوابة المؤشر = صلاحية وجهته في سجل Shell حرفيًا
-            // (treasury: ViewFinancialRecords). كانت ViewReports
-            // فكان المشاهد يرى الرقم وينقر فيُرفض عند الوجهة.
-            if (!PermissionService.Can(role, AppPermission.ViewFinancialRecords))
-                return Locked("treasury", "الخزينة والبنوك", HomeRouteKeys.Treasury);
-            var t = board.Treasury;
-            decimal available = t.Cash + t.Bank + t.Wallet;
-            string support = t.Custody != 0
-                ? $"متاح الآن — عهد لدى الأفراد {Money(t.Custody)} خارج الرقم"
-                : "متاح الآن (كاش + بنك + محفظة)";
-            return new HomeKpi("treasury", "الخزينة والبنوك",
-                Money(available), support, HomeRouteKeys.Treasury);
-        }
-
-        private static HomeKpi ReceivablesKpi(MorningBoardSnapshot board, UserRole? role)
-        {
-            if (!PermissionService.Can(role, AppPermission.ViewReports))
-                return Locked("receivables", "مستحقات العملاء", HomeRouteKeys.ClientsSummary);
-            string support = board.ClientReceivablesCount > 0
-                ? $"على {board.ClientReceivablesCount} عميل"
-                : "لا مستحقات على العملاء حاليًا";
-            return new HomeKpi("receivables", "مستحقات العملاء",
-                Money(board.ClientReceivablesTotal), support,
-                HomeRouteKeys.ClientsSummary);
-        }
-
         /// <summary>
         /// دفعات صادرة مؤكدة التاريخ داخل [اليوم، اليوم+6] وعددها،
         /// والمتأخرة المؤرخة قبل اليوم منفصلة. نقية للاختبار.
@@ -392,47 +407,6 @@ namespace SimpleAccountingAppNew.Services
             return (total, count, overdue);
         }
 
-        private static HomeKpi DuePaymentsKpi(
-            IReadOnlyList<CashFlowPlanItem>? items, UserRole? role, DateTime day)
-        {
-            // نفس بوابة التدفق النقدي: سجلات مالية + تقارير معًا.
-            if (!CashFlowForecastService.CanView(role) || items == null)
-                return Locked("due-payments", "دفعات مستحقة هذا الأسبوع",
-                    HomeRouteKeys.CashFlow);
-            var (total, count, overdue) = DuePayments(items, day);
-            // النص يصرّح بتعريف الاستعلام الفعلي: دفعات صادرة
-            // فقط، مؤكدة التاريخ من المستخدم، خلال 7 أيام
-            // متدحرجة (اليوم..+6) لا أسبوع تقويمي، والمتأخرة
-            // المؤرخة خارج الرقم ومذكورة منفصلة.
-            string support = count > 0
-                ? $"{count} دفعة صادرة مؤكدة التاريخ خلال 7 أيام"
-                  + (overdue > 0 ? $" • و{overdue} متأخرة مؤرخة" : string.Empty)
-                : overdue > 0
-                    ? $"لا دفعات صادرة خلال 7 أيام • {overdue} متأخرة مؤرخة تحتاج إعادة تأريخ"
-                    : "لا دفعات صادرة مؤكدة التاريخ خلال 7 أيام (غير المؤرخة في التدفق النقدي)";
-            return new HomeKpi("due-payments", "دفعات مستحقة هذا الأسبوع",
-                Money(total), support, HomeRouteKeys.CashFlow);
-        }
-
-        private static HomeKpi LicensesKpi(
-            MorningBoardSnapshot board, int inProgress, UserRole? role)
-        {
-            if (!PermissionService.Can(role, AppPermission.ViewFinancialRecords))
-                return Locked("licenses", "تراخيص قيد التنفيذ",
-                    HomeRouteKeys.LicensesWorkflow);
-            int expiringSoon = board.Alerts.Count(
-                a => a.Kind == SmartAlertKind.LicenseExpiring);
-            string support =
-                expiringSoon > 0 ? $"{expiringSoon} رخصة تنتهي قريبًا"
-                : board.StalledLicensesCount > 0
-                    ? $"منها {board.StalledLicensesCount} متوقفة تحتاج متابعة"
-                    : inProgress > 0 ? "كلها تتحرك بلا توقف"
-                    : "لا طلبات ترخيص نشطة حاليًا";
-            return new HomeKpi("licenses", "تراخيص قيد التنفيذ",
-                inProgress == 1 ? "ترخيص واحد" : $"{inProgress} تراخيص",
-                support, HomeRouteKeys.LicensesWorkflow);
-        }
-
         /// <summary>
         /// بنود الانتباه القابلة للتنفيذ فقط: لها وجهة، ودور
         /// المستخدم يملك صلاحية وجهتها، بلا تكرار. الترتيب ترتيب
@@ -460,6 +434,56 @@ namespace SimpleAccountingAppNew.Services
                     RouteFor(alert.Target),
                     alert.Priority,
                     alert.DueDate));
+            }
+            return result;
+        }
+
+        /// <summary>
+        /// بنود انتباه من نواة اليوم الواحدة (مهمة 38):
+        /// مهام وإشعارات مفتوحة فقط (النشاط تاريخ لا
+        /// انتباه)، كل بند برابطه العميق لسجله بعينه،
+        /// ومفلتر بصلاحية وجهته في سجل Shell فلا يظهر
+        /// عنوان سجل لا يملك الدور فتحه. ترتيب قائمة
+        /// اليوم نفسه محفوظ.
+        /// </summary>
+        public static IReadOnlyList<HomeAttentionItem>
+            BuildKernelAttention(
+                IEnumerable<RecordKernelItem> kernelToday,
+                UserRole? role)
+        {
+            var result = new List<HomeAttentionItem>();
+            foreach (var item in kernelToday)
+            {
+                if (!item.IsOpen
+                    || item.Kind == RecordKernelKind.Activity)
+                    continue;
+                var link = RecordKernelDeepLink.For(item);
+                if (!ShellRouteRegistry.CanAccess(
+                        role, link.RouteKey))
+                    continue;
+                result.Add(new HomeAttentionItem(
+                    item.Title,
+                    item.KindText
+                        + (string.IsNullOrWhiteSpace(item.Detail)
+                            ? string.Empty
+                            : " — " + item.Detail),
+                    item.Kind == RecordKernelKind.Task
+                        ? "فتح المهمة"
+                        : "فتح الإشعار",
+                    new HomeRouteRequest(
+                        link.RouteKey,
+                        link.Parameters.IsEmpty
+                            ? null
+                            : new Dictionary<string, string>(
+                                link.Parameters.Values)),
+                    item.Priority switch
+                    {
+                        >= 3 => NotificationPriority.Critical,
+                        2 => NotificationPriority.High,
+                        1 => NotificationPriority.Medium,
+                        _ => NotificationPriority.Low
+                    },
+                    item.DueAt));
             }
             return result;
         }
@@ -682,9 +706,82 @@ namespace SimpleAccountingAppNew.Services
                 int unread = new NotificationService(context).GetUnreadCount();
                 cancellationToken.ThrowIfCancellationRequested();
 
+                // خطة 4 مهمة 38: أنشطة اليوم من سجل التدقيق القائم
+                // (AuditEntries) محوّلة لأسطر نواة بمعرّفات حتمية —
+                // بلا هجرة تاريخية وبلا ازدواج. حدود اليوم المحلي
+                // تُحوَّل UTC صراحة فلا افتراض توقيت داخل الدمج.
+                // أنشطة التدقيق حساسة: لا تُقرأ أصلًا إلا لمن يرى
+                // السجلات المالية، فلا تصل أسماء/ملخصات لمحجوب.
+                var activitiesToday =
+                    new List<RecordActivityEntry>();
+                int activitiesTodayTotal = 0;
+                if (PermissionService.Can(role,
+                        AppPermission.ViewFinancialRecords))
+                {
+                    var dayStartUtc = DateTime.SpecifyKind(
+                        today.Date, DateTimeKind.Local).ToUniversalTime();
+                    var dayEndUtc = dayStartUtc.AddDays(1);
+                    var auditToday = context.AuditEntries.AsNoTracking()
+                        .Where(a => a.OccurredAtUtc >= dayStartUtc
+                            && a.OccurredAtUtc < dayEndUtc)
+                        .OrderByDescending(a => a.OccurredAtUtc)
+                        .Take(500)
+                        .ToList();
+                    activitiesTodayTotal = context.AuditEntries
+                        .AsNoTracking()
+                        .Count(a => a.OccurredAtUtc >= dayStartUtc
+                            && a.OccurredAtUtc < dayEndUtc);
+                    activitiesToday = RecordActivityTimeline.Merge(
+                        Array.Empty<RecordActivityEntry>(),
+                        auditToday.Select(
+                            RecordActivityTimeline.FromAuditEntry),
+                        TodayBoard.ActivitiesVisibleMax).ToList();
+                }
+                cancellationToken.ThrowIfCancellationRequested();
+
+                // خطة 4 مهمة 38: نواة اليوم من مصادرها
+                // القائمة وحدها — مهام مفتوحة مستحقة اليوم
+                // أو قبله، إشعارات مخزّنة غير مقروءة يراها
+                // الدور، تنبيهات حية وجهتها مرئية للدور،
+                // وأنشطة اليوم أعلاه. تذكير مهمة حاضرها لا
+                // يتكرر بندًا ثانيًا (RecordKernel.Merge).
+                var kernelItems = new List<RecordKernelItem>();
+                var storedNotifications = new List<Notification>();
+                if (PermissionService.Can(role, AppPermission.View))
+                {
+                    var dueBeforeTomorrow = today.Date.AddDays(1);
+                    kernelItems.AddRange(context.TodoItems
+                        .AsNoTracking()
+                        .Where(t => !t.IsCompleted
+                            && t.DueDate < dueBeforeTomorrow)
+                        .OrderBy(t => t.DueDate)
+                        .ThenByDescending(t => t.Priority)
+                        .Take(100)
+                        .ToList()
+                        .Select(RecordKernel.FromTodo));
+                    storedNotifications = new NotificationService(
+                            context)
+                        .GetRecentForRole(role, 50)
+                        .Where(n => !n.IsRead)
+                        .ToList();
+                    kernelItems.AddRange(storedNotifications
+                        .Select(RecordKernel.FromNotification));
+                }
+                kernelItems.AddRange(board.Alerts
+                    .Where(a => a.Target != null
+                        && a.Target.IsVisibleTo(role))
+                    .Select(RecordKernel.FromSmartAlert));
+                kernelItems.AddRange(activitiesToday
+                    .Select(RecordKernel.FromActivity));
+                var mergedKernel = RecordKernel.Merge(
+                    kernelItems, storedNotifications);
+                cancellationToken.ThrowIfCancellationRequested();
+
                 return HomeDashboardBuilder.Build(
                     board, cashFlowItems, licensesInProgress, unread,
-                    role, today, workInputs);
+                    role, today, workInputs,
+                    activitiesToday, activitiesTodayTotal,
+                    kernelItems: mergedKernel);
             }, cancellationToken).ConfigureAwait(false);
         }
 

@@ -1,0 +1,37 @@
+<views:ContractSectionBase x:Class="SimpleAccountingAppNew.Views.ContractEngineerPickerSection"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="clr-namespace:SimpleAccountingAppNew.Views"
+             xmlns:controls="clr-namespace:SimpleAccountingAppNew.Controls"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d"
+             FlowDirection="RightToLeft">
+    <views:ContractSectionBase.Resources>
+        <ResourceDictionary Source="/Styles/CommonStyles.xaml"/>
+    </views:ContractSectionBase.Resources>
+
+    <StackPanel>
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Grid.Column="0">
+                <Label Content="المهندس:" Margin="0,5"/>
+                <ComboBox x:Name="EngineerComboBox" Height="32" Margin="0,0,0,10"
+                          DisplayMemberPath="Name" SelectedValuePath="Id"
+                          Style="{StaticResource ComboBoxStyle}" controls:SearchableComboBox.IsSearchable="True" controls:SearchableComboBox.SearchPaths="PhoneNumber" ToolTip="اكتب للبحث أو اختر من القائمة — تُعبأ بياناته تلقائيًا"/>
+            </StackPanel>
+
+            <Button Grid.Column="1" Content="تحديث من المهندس" MinWidth="140" Height="32" Padding="10,0"
+                    Margin="10,25,0,0" Background="{Binding AccentBrush, RelativeSource={RelativeSource AncestorType=UserControl}}" Foreground="{DynamicResource UiOnColorBrush}"
+                    ToolTip="استبدال بيانات المهندس في العقد ببياناته الحالية (بعد تأكيد إن عدّلت يدويًا)"
+                    Click="LoadEngineerDataButton_Click"/>
+        </Grid>
+
+        <TextBlock x:Name="EngineerAutoFillNoticeText" FontSize="12" Foreground="{DynamicResource UiPrimaryTextBrush}"
+                   TextWrapping="Wrap" Visibility="Collapsed" Margin="0,0,0,10"/>
+    </StackPanel>
+</views:ContractSectionBase>

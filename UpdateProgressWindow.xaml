@@ -10,7 +10,7 @@
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
         ShowInTaskbar="False"
-        Background="#F5F5F5"
+        Background="{DynamicResource UiContentBackgroundBrush}"
         FlowDirection="RightToLeft">
 
     <Grid Margin="30">
@@ -28,7 +28,7 @@
                    Text="جاري تنزيل التحديث..."
                    FontSize="18"
                    FontWeight="Bold"
-                   Foreground="#333333"
+                   Foreground="{DynamicResource UiTextBrush}"
                    Margin="0,0,0,20"/>
 
         <!-- معلومات الإصدار -->
@@ -36,7 +36,7 @@
                    Grid.Row="1"
                    Text="الإصدار الجديد: v1.0.7"
                    FontSize="14"
-                   Foreground="#666666"
+                   Foreground="{DynamicResource UiTextSecondaryBrush}"
                    Margin="0,0,0,15"/>
 
         <!-- شريط التقدم -->
@@ -47,15 +47,15 @@
                      Maximum="100"
                      Value="0"
                      Margin="0,0,0,10"
-                     Foreground="#32CD32"
-                     Background="#E0E0E0"/>
+                     Foreground="{DynamicResource UiSuccessTextBrush}"
+                     Background="{DynamicResource UiMutedBackgroundBrush}"/>
 
         <!-- معلومات الحجم والنسبة -->
         <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,0,0,15">
             <TextBlock x:Name="ProgressTextBlock"
                       Text="تم تنزيل 0 MB من 0 MB (0%)"
                       FontSize="12"
-                      Foreground="#666666"/>
+                      Foreground="{DynamicResource UiTextSecondaryBrush}"/>
         </StackPanel>
 
         <!-- الحالة الحالية -->
@@ -63,7 +63,7 @@
                    Grid.Row="4"
                    Text="جاري الاتصال بالخادم..."
                    FontSize="12"
-                   Foreground="#595959"
+                   Foreground="{DynamicResource UiTextSecondaryBrush}"
                    TextWrapping="Wrap"/>
     </Grid>
 </Window>

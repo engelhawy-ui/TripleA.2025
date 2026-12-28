@@ -3,10 +3,7 @@
 // بلا شبكة ولا قاعدة بيانات: النماذج المثبتة، المهلة الإجمالية،
 // طبقة إعادة المحاولة الواحدة، الصياغة المحلية بدل طلب ثانٍ،
 // رسائل المراحل، وتقليص السياق المرسل (مخطط/ملاحظات/أمثلة/سجل).
-using System;
-using System.Collections.Generic;
 using System.Data;
-using System.Linq;
 using System.Text.RegularExpressions;
 
 namespace SimpleAccountingAppNew.Services

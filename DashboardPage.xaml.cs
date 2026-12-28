@@ -16,8 +16,6 @@
 // ← مركز التقارير». التصدير والطباعة باقيان لكنهما يعكسان
 // البطاقات والتنبيهات الحالية (MorningBoardReportBuilder) من
 // لقطة لحظة الضغط نفسها المعروضة على الشاشة.
-using System;
-using System.Collections.Generic;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
@@ -26,8 +24,6 @@ using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.Export;
 using SimpleAccountingAppNew.Services.Navigation;
 using SimpleAccountingAppNew.Views;
-using SimpleAccountingAppNew.Views.SiteManagement;
-using SimpleAccountingAppNew.Views.Workflow;
 
 namespace SimpleAccountingAppNew
 {
@@ -86,7 +82,7 @@ namespace SimpleAccountingAppNew
         /// <summary>قراءة لقطة اللوحة الآن وعرضها — مصدر الشاشة والتصدير واحد.</summary>
         private MorningBoardSnapshot CaptureAndApply()
         {
-            using var context = new AppDbContext();
+            using var context = AppDbContextFactory.Default.CreateDbContext();
             var board = MorningBoardService.Load(context, DateTime.Today);
             ApplyBoard(board);
             return board;

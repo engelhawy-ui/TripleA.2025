@@ -13,11 +13,6 @@
 // واحد من الحوار المركزي نفسه. تتبع الاتساخ يُربط على المحتوى
 // نفسه (أحداث موجّهة تصعد من أحفاده) ويُفك عند Unloaded/Dispose
 // فلا اشتراكات معلّقة على نافذة المضيف.
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using Microsoft.EntityFrameworkCore;
@@ -25,6 +20,7 @@ using SimpleAccountingAppNew.Controls;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.Navigation;
+using SimpleAccountingAppNew.Views.Ui;
 
 namespace SimpleAccountingAppNew
 {
@@ -251,7 +247,7 @@ namespace SimpleAccountingAppNew
             catch (Exception ex)
             {
                 if (!token.IsCancellationRequested && !_shellDisposed)
-                    MessageBox.Show(
+                    AppDialogs.Show(
                         $"حدث خطأ أثناء تحميل العملاء: {ex.Message}",
                         "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
             }

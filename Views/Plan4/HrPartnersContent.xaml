@@ -1,0 +1,1016 @@
+<!--
+  خطة 4 — صفحة الموارد البشرية وجدول الساعات والشركاء.
+  عربية RTL، ألوانها كلها رموز ثيم دلالية (DynamicResource Ui*)
+  فتعمل بالوضعين الفاتح والداكن، وجداولها بلا تظليل: خلفية
+  الصف والصف المتناوب نفس رمز السطح صراحة في نمط الجدول.
+  لا بيانات تجريبية ولا معدلات مخترعة: كل خانة رقمية تبدأ
+  فارغة، وكل نسبة/سعر/مقسّم/طاقة/عطلة يدخله المستخدم صراحة
+  أو لا يدخل الحساب أصلًا. الموظفون والشركاء من البيانات
+  القائمة، وسياسات/طلبات الإجازة وسجلات الساعات ومسير
+  الرواتب الصريح تُحفظ دائمًا في كيانات Plan4.
+-->
+<UserControl x:Class="SimpleAccountingAppNew.Views.Plan4.HrPartnersContent"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        mc:Ignorable="d"
+        FlowDirection="RightToLeft"
+        FontFamily="Segoe UI"
+        Background="{DynamicResource UiContentBackgroundBrush}"
+        Foreground="{DynamicResource UiTextBrush}"
+        AutomationProperties.AutomationId="Plan4.HrPartnersContent"
+        AutomationProperties.Name="الموارد البشرية وجدول الساعات والشركاء">
+
+    <UserControl.Resources>
+        <Style x:Key="Plan4Section" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiBorderStrongBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Padding" Value="14"/>
+            <Setter Property="Margin" Value="0,0,0,12"/>
+        </Style>
+        <Style x:Key="Plan4SectionTitle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="17"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
+            <Setter Property="Margin" Value="0,0,0,6"/>
+        </Style>
+        <Style x:Key="Plan4Note" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiTextSecondaryBrush}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,0,0,10"/>
+        </Style>
+        <Style x:Key="Plan4FieldLabel" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
+            <Setter Property="Margin" Value="0,0,0,4"/>
+        </Style>
+        <Style x:Key="Plan4Input" TargetType="TextBox">
+            <Setter Property="Width" Value="150"/>
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Background" Value="{DynamicResource UiInputBackgroundBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiBorderStrongBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="6,0"/>
+        </Style>
+        <Style x:Key="Plan4Combo" TargetType="ComboBox">
+            <Setter Property="Width" Value="190"/>
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Background" Value="{DynamicResource UiInputBackgroundBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiBorderStrongBrush}"/>
+        </Style>
+        <Style x:Key="Plan4Date" TargetType="DatePicker">
+            <Setter Property="Width" Value="150"/>
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Background" Value="{DynamicResource UiInputBackgroundBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiBorderStrongBrush}"/>
+        </Style>
+        <Style x:Key="Plan4PrimaryButton" TargetType="Button">
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="MinWidth" Value="130"/>
+            <Setter Property="Padding" Value="12,0"/>
+            <Setter Property="Margin" Value="0,0,8,8"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Background" Value="{DynamicResource UiPrimaryBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiOnColorBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiPrimaryBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+        </Style>
+        <Style x:Key="Plan4NeutralButton" TargetType="Button">
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="MinWidth" Value="130"/>
+            <Setter Property="Padding" Value="12,0"/>
+            <Setter Property="Margin" Value="0,0,8,8"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Background" Value="{DynamicResource UiNeutralButtonBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiBorderStrongBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+        </Style>
+        <Style x:Key="Plan4Summary" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,10,0,0"/>
+        </Style>
+        <!-- جدول بلا تظليل: الصف والمتناوب بنفس رمز السطح -->
+        <Style x:Key="Plan4Grid" TargetType="DataGrid">
+            <Setter Property="AutoGenerateColumns" Value="False"/>
+            <Setter Property="IsReadOnly" Value="True"/>
+            <Setter Property="CanUserAddRows" Value="False"/>
+            <Setter Property="CanUserDeleteRows" Value="False"/>
+            <Setter Property="SelectionMode" Value="Single"/>
+            <Setter Property="SelectionUnit" Value="FullRow"/>
+            <Setter Property="HeadersVisibility" Value="Column"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Background" Value="{DynamicResource UiSurfaceBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiTextBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiBorderStrongBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="RowBackground" Value="{DynamicResource UiSurfaceBrush}"/>
+            <Setter Property="AlternatingRowBackground" Value="{DynamicResource UiSurfaceBrush}"/>
+            <Setter Property="HorizontalGridLinesBrush" Value="{DynamicResource UiBorderBrush}"/>
+            <Setter Property="VerticalGridLinesBrush" Value="{DynamicResource UiBorderBrush}"/>
+            <Setter Property="MaxHeight" Value="300"/>
+            <Setter Property="Margin" Value="0,8,0,0"/>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid Margin="18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Background="{DynamicResource UiHeaderBrush}"
+                CornerRadius="6" Padding="20" Margin="0,0,0,12">
+            <StackPanel>
+                <TextBlock Text="الموارد البشرية وجدول الساعات والشركاء"
+                           FontSize="25" FontWeight="Bold"
+                           Foreground="{DynamicResource UiHeaderTextBrush}"/>
+                <TextBlock Text="رواتب وإجازات، وساعات مهندسين واستغلال وتكلفة، وكشوف شركاء وتوزيع مرجح زمنيًا وفحص مسحوبات. كل معدل ونسبة وسعر ومقسّم وطاقة وعطلة أسبوعية مدخل صراحة منك — لا نسبة مخترعة ولا افتراض خفي، الموظفون والشركاء يُحمَّلون من بيانات البرنامج القائمة، والإجازات والساعات تُحفظ دائمًا في كيانات Plan4، ومسير الرواتب لا يُحفظ إلا بزر حفظه الصريح — بلا أي قيد محاسبي هنا."
+                           FontSize="13.5" TextWrapping="Wrap" Margin="0,6,0,0"
+                           Foreground="{DynamicResource UiHeaderTextBrush}"/>
+            </StackPanel>
+        </Border>
+
+        <Border Grid.Row="1" Background="{DynamicResource UiWarningSoftBrush}"
+                BorderBrush="{DynamicResource UiWarningBrush}" BorderThickness="1"
+                CornerRadius="6" Padding="12" Margin="0,0,0,12">
+            <TextBlock x:Name="StatusText" FontSize="13" FontWeight="SemiBold"
+                       TextWrapping="Wrap"
+                       Foreground="{DynamicResource UiWarningTextBrush}"
+                       Text="جارٍ تحميل الموظفين والشركاء والإجازات والساعات المحفوظة من قاعدة البرنامج… الخانة الفارغة تعني «غير مدخل» ولا تُستبدل بقيمة افتراضية."/>
+        </Border>
+
+        <TabControl Grid.Row="2" FontSize="13.5"
+                    Background="{DynamicResource UiSurfaceBrush}"
+                    Foreground="{DynamicResource UiTextBrush}"
+                    BorderBrush="{DynamicResource UiBorderStrongBrush}">
+            <!-- ============ الرواتب والإجازات ============ -->
+            <TabItem Header="الموارد البشرية: الرواتب والإجازات">
+                <ScrollViewer VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="14">
+
+                        <Border Style="{StaticResource Plan4Section}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Plan4SectionTitle}"
+                                           Text="مسير الرواتب — بنود مدخلة صراحة فقط"/>
+                                <TextBlock Style="{StaticResource Plan4Note}"
+                                           Text="لا تأمينات ولا ضرائب ولا أي نسبة مفترضة: البند الذي لا تدخله لا يظهر ولا يؤثر. الإجمالي = الأساسي + الاستحقاقات، والصافي = الإجمالي − الاستقطاعات المدخلة، وتكلفة المكتب = الإجمالي + تكاليف المكتب المدخلة."/>
+                                <WrapPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="معرف الموظف"/>
+                                        <TextBox x:Name="PayrollEmployeeIdBox" Style="{StaticResource Plan4Input}" Tag="text"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="اسم الموظف"/>
+                                        <TextBox x:Name="PayrollEmployeeNameBox" Style="{StaticResource Plan4Input}" Width="190" Tag="text"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="فترة الراتب (نص حر)"/>
+                                        <TextBox x:Name="PayrollPeriodBox" Style="{StaticResource Plan4Input}" Tag="text"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="الراتب الأساسي للفترة"/>
+                                        <TextBox x:Name="PayrollBaseSalaryBox" Style="{StaticResource Plan4Input}" Tag="amount"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="تناسب: أيام مستحقة"/>
+                                        <TextBox x:Name="ProratePayableDaysBox" Style="{StaticResource Plan4Input}" Width="110" Tag="numeric"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="تناسب: أيام الفترة كلها"/>
+                                        <TextBox x:Name="ProratePeriodDaysBox" Style="{StaticResource Plan4Input}" Width="110" Tag="numeric"/>
+                                    </StackPanel>
+                                </WrapPanel>
+                                <WrapPanel>
+                                    <Button Style="{StaticResource Plan4NeutralButton}"
+                                            Content="تناسب الأساسي بالأيام المدخلة"
+                                            Click="ProrateBaseSalary_Click"
+                                            ToolTip="يستبدل الأساسي الحالي (راتب الفترة الكاملة) بناتج التناسب بالأيام التي أدخلتها"/>
+                                </WrapPanel>
+
+                                <TextBlock Style="{StaticResource Plan4SectionTitle}" FontSize="15"
+                                           Text="بند راتب للموظف الحالي"/>
+                                <WrapPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="اسم البند"/>
+                                        <TextBox x:Name="PayrollLineLabelBox" Style="{StaticResource Plan4Input}" Width="190" Tag="text"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="نوع البند"/>
+                                        <ComboBox x:Name="PayrollLineKindCombo" Style="{StaticResource Plan4Combo}"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="طريقة حساب البند"/>
+                                        <ComboBox x:Name="PayrollLineModeCombo" Style="{StaticResource Plan4Combo}" Width="260"
+                                                  SelectionChanged="PayrollLineModeCombo_SelectionChanged"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock x:Name="PayrollLineValue1Label" Style="{StaticResource Plan4FieldLabel}" Text="المبلغ الثابت"/>
+                                        <TextBox x:Name="PayrollLineValue1Box" Style="{StaticResource Plan4Input}" Tag="amount"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock x:Name="PayrollLineValue2Label" Style="{StaticResource Plan4FieldLabel}" Text="—"/>
+                                        <TextBox x:Name="PayrollLineValue2Box" Style="{StaticResource Plan4Input}" Tag="amount"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock x:Name="PayrollLineValue3Label" Style="{StaticResource Plan4FieldLabel}" Text="—"/>
+                                        <TextBox x:Name="PayrollLineValue3Box" Style="{StaticResource Plan4Input}" Tag="amount"/>
+                                    </StackPanel>
+                                </WrapPanel>
+                                <WrapPanel>
+                                    <Button Style="{StaticResource Plan4NeutralButton}" Content="إضافة البند"
+                                            Click="AddPayrollLine_Click"/>
+                                    <Button Style="{StaticResource Plan4NeutralButton}" Content="حذف البند المحدد"
+                                            Click="RemovePayrollLine_Click"/>
+                                    <Button Style="{StaticResource Plan4PrimaryButton}" Content="إضافة الموظف للمسير"
+                                            Click="AddPayrollInput_Click"
+                                            ToolTip="يأخذ بيانات الموظف وبنوده الحالية ثم يفرّغ البنود للموظف التالي"/>
+                                    <Button Style="{StaticResource Plan4PrimaryButton}" Content="حساب الرواتب"
+                                            Click="CalculatePayroll_Click"/>
+                                    <Button Style="{StaticResource Plan4NeutralButton}" Content="تفريغ المسير"
+                                            Click="ClearPayrollInputs_Click"/>
+                                    <Button Style="{StaticResource Plan4PrimaryButton}" Content="حفظ المسير المحسوب دائمًا"
+                                            Click="SavePayrollRun_Click"
+                                            ToolTip="يحفظ آخر قسائم محسوبة مسودة مسير في كيانات Plan4؛ لا قيد ولا دفع"/>
+                                    <Button Style="{StaticResource Plan4NeutralButton}" Content="إعادة تحميل الحقيقي"
+                                            Click="ReloadHr_Click"/>
+                                    <Button Style="{StaticResource Plan4PrimaryButton}" Content="معاينة قيود GL الظلية (رواتب/ساعات/شركاء)"
+                                            Click="PreviewGlShadow_Click"
+                                            ToolTip="يبني قيود الاستحقاق وتكلفة المشروعات وقوائم الشركاء ظليًا للمعاينة فقط؛ لا ترحيل ولا حفظ قيد"/>
+                                </WrapPanel>
+                                <!-- موجة 2 خطة 4 (69-75): ترحيل ظلي محفوظ بمدخلات صريحة -->
+                                <TextBlock Style="{StaticResource Plan4Note}" Text="الترحيل الظلي المحفوظ: قيود رواتب وساعات وشركاء مرحّلة ومحفوظة في GL بمعرفات حتمية (إعادة التشغيل لا تكرر، والمتغير تعارض معلن). مدخلاته كلها صريحة أدناه؛ وضع معاينة الشركاء يجب أن يكون مطفأً حتى لا تُحفظ بيانات ذاكرية. يبقى ظليًا: التفعيل الرسمي وأساس اعتراف الرواتب قرار لاحق حتى لا يزدوج مع المصروف النقدي."/>
+                                <WrapPanel>
+                                    <StackPanel Margin="0,0,10,10"><TextBlock Style="{StaticResource Plan4FieldLabel}" Text="تاريخ الترحيل الظلي *"/><DatePicker x:Name="ShadowPostingDatePicker" Width="150" Height="32"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,10"><TextBlock Style="{StaticResource Plan4FieldLabel}" Text="مركز التكلفة *"/><TextBox x:Name="ShadowCostCenterBox" Style="{StaticResource Plan4Input}" Width="150"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,10"><TextBlock Style="{StaticResource Plan4FieldLabel}" Text="قناة نقد الشركاء *"/><ComboBox x:Name="ShadowCashChannelCombo" Width="160" Height="32" SelectedIndex="-1"><ComboBoxItem Content="الخزينة" Tag="Cash"/><ComboBoxItem Content="البنك" Tag="Bank"/><ComboBoxItem Content="محفظة إلكترونية" Tag="Wallet"/></ComboBox></StackPanel>
+                                    <StackPanel Margin="0,0,10,10"><TextBlock Style="{StaticResource Plan4FieldLabel}" Text="مقابل عمل/عائد الشريك *"/><ComboBox x:Name="ShadowAppropriationCombo" Width="210" Height="32" SelectedIndex="-1"><ComboBoxItem Content="اعتماد من الربح" Tag="AppropriationFromProfit"/><ComboBoxItem Content="مصروف تشغيلي" Tag="OperatingExpense"/></ComboBox></StackPanel>
+                                    <StackPanel Margin="0,0,10,10"><TextBlock Style="{StaticResource Plan4FieldLabel}" Text="الحساب المقابل للعيني/التسويات"/><TextBox x:Name="ShadowCounterAccountBox" Style="{StaticResource Plan4Input}" Width="170"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,10"><TextBlock Style="{StaticResource Plan4FieldLabel}" Text="تاريخ افتتاحي الشركاء *"/><DatePicker x:Name="ShadowPartnerOpeningDatePicker" Width="150" Height="32"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,10"><TextBlock Style="{StaticResource Plan4FieldLabel}" Text="ساعات من *"/><DatePicker x:Name="ShadowTimesheetFromPicker" Width="150" Height="32"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,10"><TextBlock Style="{StaticResource Plan4FieldLabel}" Text="ساعات إلى *"/><DatePicker x:Name="ShadowTimesheetToPicker" Width="150" Height="32"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,10"><TextBlock Style="{StaticResource Plan4FieldLabel}" Text="قوائم شركاء من *"/><DatePicker x:Name="ShadowPartnerFromPicker" Width="150" Height="32"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,10"><TextBlock Style="{StaticResource Plan4FieldLabel}" Text="قوائم شركاء إلى *"/><DatePicker x:Name="ShadowPartnerToPicker" Width="150" Height="32"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,10"><TextBlock Style="{StaticResource Plan4FieldLabel}" Text="فاعل الترحيل *"/><TextBox x:Name="ShadowActorBox" Style="{StaticResource Plan4Input}" Width="180"/></StackPanel>
+                                    <Button Style="{StaticResource Plan4PrimaryButton}" Content="ترحيل ظلي وحفظ في GL (رواتب/ساعات/شركاء)" Margin="0,18,0,10"
+                                            Click="PostGlShadow_Click"
+                                            ToolTip="يرحّل القيود الظلية ويحفظها مرحّلة في GL بمعرفات حتمية؛ لا تفعيل رسمي"/>
+                                </WrapPanel>
+                                <DataGrid x:Name="PayrollLinesGrid" Style="{StaticResource Plan4Grid}">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="البند" Binding="{Binding Label}" Width="2*"/>
+                                        <DataGridTextColumn Header="النوع" Binding="{Binding Kind}" Width="*"/>
+                                        <DataGridTextColumn Header="طريقة الحساب المدخلة" Binding="{Binding Details}" Width="3*"/>
+                                        <DataGridTextColumn Header="القيمة" Binding="{Binding Amount, StringFormat=N2}" Width="*"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <DataGrid x:Name="PayslipsGrid" Style="{StaticResource Plan4Grid}">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="المعرف" Binding="{Binding EmployeeId}" Width="*"/>
+                                        <DataGridTextColumn Header="الموظف" Binding="{Binding EmployeeName}" Width="2*"/>
+                                        <DataGridTextColumn Header="الفترة" Binding="{Binding PeriodLabel}" Width="*"/>
+                                        <DataGridTextColumn Header="الأساسي" Binding="{Binding BaseSalary, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="الاستحقاقات" Binding="{Binding TotalEarnings, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="الإجمالي" Binding="{Binding GrossPay, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="الاستقطاعات" Binding="{Binding TotalDeductions, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="الصافي" Binding="{Binding NetPay, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="تكاليف المكتب" Binding="{Binding TotalEmployerCosts, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="تكلفة التوظيف الكلية" Binding="{Binding TotalEmploymentCost, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="تنبيه" Binding="{Binding Warning}" Width="*"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <TextBlock x:Name="PayrollSummaryText" Style="{StaticResource Plan4Summary}"/>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Plan4Section}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Plan4SectionTitle}"
+                                           Text="الإجازات — سياسة ورصيد واعتماد"/>
+                                <TextBlock Style="{StaticResource Plan4Note}"
+                                           Text="الرصيد والاستحقاق والمرحّل وسقفه والعطلة الأسبوعية والعطلات الرسمية كلها مدخلة صراحة؛ لا يستنتج النظام استحقاقًا من القانون ولا أيام عطلة من عنده. حدّد أيام العطلة الأسبوعية بنفسك قبل الحساب، والفارغ يعني لا أيام مستبعدة."/>
+                                <WrapPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="معرف الموظف"/>
+                                        <TextBox x:Name="LeaveEmployeeIdBox" Style="{StaticResource Plan4Input}" Tag="text"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="نوع الإجازة"/>
+                                        <ComboBox x:Name="LeavePolicyTypeCombo" Style="{StaticResource Plan4Combo}"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="رصيد افتتاحي (يوم)"/>
+                                        <TextBox x:Name="LeaveOpeningDaysBox" Style="{StaticResource Plan4Input}" Width="120" Tag="numeric"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="استحقاق الفترة (يوم)"/>
+                                        <TextBox x:Name="LeaveEntitlementDaysBox" Style="{StaticResource Plan4Input}" Width="120" Tag="numeric"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="مرحّل (يوم، فارغ = لا مرحّل)"/>
+                                        <TextBox x:Name="LeaveCarriedDaysBox" Style="{StaticResource Plan4Input}" Width="140" Tag="numeric"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="سقف الترحيل (فارغ = بلا سقف)"/>
+                                        <TextBox x:Name="LeaveCarryCapBox" Style="{StaticResource Plan4Input}" Width="140" Tag="numeric"/>
+                                    </StackPanel>
+                                    <CheckBox x:Name="LeaveAllowNegativeCheck" VerticalAlignment="Center"
+                                              Margin="0,18,10,10" FontSize="13"
+                                              Foreground="{DynamicResource UiTextBrush}"
+                                              Content="السماح برصيد سالب"/>
+                                </WrapPanel>
+                                <WrapPanel>
+                                    <Button Style="{StaticResource Plan4NeutralButton}" Content="إضافة سياسة إجازة"
+                                            Click="AddLeavePolicy_Click"/>
+                                    <Button Style="{StaticResource Plan4NeutralButton}" Content="حذف السياسة المحددة"
+                                            Click="RemoveLeavePolicy_Click"/>
+                                </WrapPanel>
+                                <DataGrid x:Name="LeavePoliciesGrid" Style="{StaticResource Plan4Grid}">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="الموظف" Binding="{Binding EmployeeId}" Width="*"/>
+                                        <DataGridTextColumn Header="النوع" Binding="{Binding Type}" Width="*"/>
+                                        <DataGridTextColumn Header="الافتتاحي" Binding="{Binding OpeningBalanceDays, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="الاستحقاق" Binding="{Binding EntitlementDays, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="المرحّل" Binding="{Binding CarriedOverDays, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="سقف الترحيل" Binding="{Binding CarryOverCapDays, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="رصيد سالب مسموح؟" Binding="{Binding AllowNegative}" Width="*"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+
+                                <TextBlock Style="{StaticResource Plan4SectionTitle}" FontSize="15" Margin="0,16,0,6"
+                                           Text="الاستحقاق المتراكم بمعدل مدخل"/>
+                                <WrapPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="تاريخ التعيين"/>
+                                        <DatePicker x:Name="AccrualHireDatePicker" Style="{StaticResource Plan4Date}"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="حتى تاريخ"/>
+                                        <DatePicker x:Name="AccrualAsOfPicker" Style="{StaticResource Plan4Date}"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="أيام لكل شهر (مدخلة)"/>
+                                        <TextBox x:Name="AccrualDaysPerMonthBox" Style="{StaticResource Plan4Input}" Width="130" Tag="numeric"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="سقف التراكم (فارغ = بلا سقف)"/>
+                                        <TextBox x:Name="AccrualCapBox" Style="{StaticResource Plan4Input}" Width="140" Tag="numeric"/>
+                                    </StackPanel>
+                                </WrapPanel>
+                                <WrapPanel>
+                                    <Button Style="{StaticResource Plan4NeutralButton}" Content="حساب المتراكم"
+                                            Click="CalculateAccrual_Click"/>
+                                    <Button Style="{StaticResource Plan4NeutralButton}" Content="استخدامه كاستحقاق الفترة"
+                                            Click="UseAccrualAsEntitlement_Click"/>
+                                </WrapPanel>
+                                <TextBlock x:Name="AccrualResultText" Style="{StaticResource Plan4Summary}"/>
+
+                                <TextBlock Style="{StaticResource Plan4SectionTitle}" FontSize="15" Margin="0,16,0,6"
+                                           Text="طلب إجازة"/>
+                                <WrapPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="معرف الطلب"/>
+                                        <TextBox x:Name="LeaveRequestIdBox" Style="{StaticResource Plan4Input}" Width="120" Tag="text"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="معرف الموظف"/>
+                                        <TextBox x:Name="LeaveRequestEmployeeIdBox" Style="{StaticResource Plan4Input}" Width="120" Tag="text"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="النوع"/>
+                                        <ComboBox x:Name="LeaveRequestTypeCombo" Style="{StaticResource Plan4Combo}"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="من"/>
+                                        <DatePicker x:Name="LeaveFromPicker" Style="{StaticResource Plan4Date}"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="إلى (شاملًا)"/>
+                                        <DatePicker x:Name="LeaveToPicker" Style="{StaticResource Plan4Date}"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="الحالة"/>
+                                        <ComboBox x:Name="LeaveStatusCombo" Style="{StaticResource Plan4Combo}"/>
+                                    </StackPanel>
+                                    <CheckBox x:Name="LeaveHalfStartCheck" VerticalAlignment="Center"
+                                              Margin="0,18,10,10" FontSize="13"
+                                              Foreground="{DynamicResource UiTextBrush}"
+                                              Content="نصف يوم في أول يوم"/>
+                                    <CheckBox x:Name="LeaveHalfEndCheck" VerticalAlignment="Center"
+                                              Margin="0,18,10,10" FontSize="13"
+                                              Foreground="{DynamicResource UiTextBrush}"
+                                              Content="نصف يوم في آخر يوم"/>
+                                </WrapPanel>
+                                <WrapPanel>
+                                    <Button Style="{StaticResource Plan4NeutralButton}" Content="إضافة طلب إجازة"
+                                            Click="AddLeaveRequest_Click"/>
+                                    <Button Style="{StaticResource Plan4NeutralButton}" Content="حذف الطلب المحدد"
+                                            Click="RemoveLeaveRequest_Click"/>
+                                </WrapPanel>
+                                <DataGrid x:Name="LeaveRequestsGrid" Style="{StaticResource Plan4Grid}">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="الطلب" Binding="{Binding Id}" Width="*"/>
+                                        <DataGridTextColumn Header="الموظف" Binding="{Binding EmployeeId}" Width="*"/>
+                                        <DataGridTextColumn Header="النوع" Binding="{Binding Type}" Width="*"/>
+                                        <DataGridTextColumn Header="من" Binding="{Binding From}" Width="*"/>
+                                        <DataGridTextColumn Header="إلى" Binding="{Binding To}" Width="*"/>
+                                        <DataGridTextColumn Header="الحالة" Binding="{Binding Status}" Width="*"/>
+                                        <DataGridTextColumn Header="أنصاف الأيام" Binding="{Binding HalfDays}" Width="*"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+
+                                <TextBlock Style="{StaticResource Plan4SectionTitle}" FontSize="15" Margin="0,16,0,6"
+                                           Text="أيام العمل: العطلة الأسبوعية والعطلات الرسمية (مدخلة)"/>
+                                <WrapPanel>
+                                    <CheckBox x:Name="WeekendSaturdayCheck" Content="السبت" Margin="0,0,14,10" FontSize="13" Foreground="{DynamicResource UiTextBrush}"/>
+                                    <CheckBox x:Name="WeekendSundayCheck" Content="الأحد" Margin="0,0,14,10" FontSize="13" Foreground="{DynamicResource UiTextBrush}"/>
+                                    <CheckBox x:Name="WeekendMondayCheck" Content="الاثنين" Margin="0,0,14,10" FontSize="13" Foreground="{DynamicResource UiTextBrush}"/>
+                                    <CheckBox x:Name="WeekendTuesdayCheck" Content="الثلاثاء" Margin="0,0,14,10" FontSize="13" Foreground="{DynamicResource UiTextBrush}"/>
+                                    <CheckBox x:Name="WeekendWednesdayCheck" Content="الأربعاء" Margin="0,0,14,10" FontSize="13" Foreground="{DynamicResource UiTextBrush}"/>
+                                    <CheckBox x:Name="WeekendThursdayCheck" Content="الخميس" Margin="0,0,14,10" FontSize="13" Foreground="{DynamicResource UiTextBrush}"/>
+                                    <CheckBox x:Name="WeekendFridayCheck" Content="الجمعة" Margin="0,0,14,10" FontSize="13" Foreground="{DynamicResource UiTextBrush}"/>
+                                </WrapPanel>
+                                <StackPanel Margin="0,0,0,10">
+                                    <TextBlock Style="{StaticResource Plan4FieldLabel}"
+                                               Text="عطلات رسمية (تواريخ yyyy-MM-dd مفصولة بفاصلة، فارغ = لا عطلات)"/>
+                                    <TextBox x:Name="HolidaysBox" Style="{StaticResource Plan4Input}" Width="520"
+                                             HorizontalAlignment="Left" Tag="text"/>
+                                </StackPanel>
+                                <WrapPanel>
+                                    <Button Style="{StaticResource Plan4PrimaryButton}" Content="حساب الأرصدة وفحص الاعتماد"
+                                            Click="CalculateLeave_Click"/>
+                                </WrapPanel>
+                                <DataGrid x:Name="LeaveBalancesGrid" Style="{StaticResource Plan4Grid}">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="الموظف" Binding="{Binding EmployeeId}" Width="*"/>
+                                        <DataGridTextColumn Header="النوع" Binding="{Binding Type}" Width="*"/>
+                                        <DataGridTextColumn Header="مرحّل مطبق" Binding="{Binding CarriedOverAppliedDays, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="مرحّل ساقط فوق السقف" Binding="{Binding CarriedOverForfeitedDays, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="معتمد مأخوذ" Binding="{Binding TakenApprovedDays, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="قيد الاعتماد" Binding="{Binding PendingDays, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="المتاح" Binding="{Binding AvailableDays, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="المتاح بعد المعلّق" Binding="{Binding AvailableAfterPendingDays, StringFormat=N2}" Width="*"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <DataGrid x:Name="LeaveChecksGrid" Style="{StaticResource Plan4Grid}">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="الطلب" Binding="{Binding Id}" Width="*"/>
+                                        <DataGridTextColumn Header="الموظف" Binding="{Binding EmployeeId}" Width="*"/>
+                                        <DataGridTextColumn Header="أيام عمل مطلوبة" Binding="{Binding RequestedWorkingDays, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="المتاح" Binding="{Binding AvailableDays, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="قابل للاعتماد؟" Binding="{Binding CanApprove}" Width="*"/>
+                                        <DataGridTextColumn Header="الأخطاء" Binding="{Binding Errors}" Width="3*"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </StackPanel>
+                        </Border>
+
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- ============ جدول الساعات ============ -->
+            <TabItem Header="جدول الساعات والاستغلال">
+                <ScrollViewer VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="14">
+                        <Border Style="{StaticResource Plan4Section}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Plan4SectionTitle}"
+                                           Text="طاقة المهندس وتكلفة توظيفه — مدخلتان صراحة"/>
+                                <TextBlock Style="{StaticResource Plan4Note}"
+                                           Text="لا افتراض لساعات يوم أو أيام فترة: الطاقة بالساعات وتكلفة التوظيف الكلية عن الفترة تدخلهما بنفسك (تكلفة التوظيف يمكن أخذها من «تكلفة التوظيف الكلية» في قسيمة الراتب). الاستغلال = القابل للفوترة ÷ الطاقة المدخلة، والساعات الخاملة السالبة تعني تجاوز الطاقة وتُعرض كما هي."/>
+                                <WrapPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="معرف المهندس"/>
+                                        <TextBox x:Name="CapacityEmployeeIdBox" Style="{StaticResource Plan4Input}" Tag="text"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="اسم المهندس"/>
+                                        <TextBox x:Name="CapacityEmployeeNameBox" Style="{StaticResource Plan4Input}" Width="190" Tag="text"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="الطاقة بالساعات للفترة"/>
+                                        <TextBox x:Name="CapacityHoursBox" Style="{StaticResource Plan4Input}" Width="140" Tag="numeric"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="تكلفة التوظيف الكلية للفترة"/>
+                                        <TextBox x:Name="EmploymentCostBox" Style="{StaticResource Plan4Input}" Width="170" Tag="amount"/>
+                                    </StackPanel>
+                                </WrapPanel>
+                                <WrapPanel>
+                                    <Button Style="{StaticResource Plan4NeutralButton}" Content="إضافة طاقة مهندس"
+                                            Click="AddCapacity_Click"/>
+                                    <Button Style="{StaticResource Plan4NeutralButton}" Content="حذف المحدد"
+                                            Click="RemoveCapacity_Click"/>
+                                </WrapPanel>
+                                <DataGrid x:Name="CapacitiesGrid" Style="{StaticResource Plan4Grid}">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="المعرف" Binding="{Binding EmployeeId}" Width="*"/>
+                                        <DataGridTextColumn Header="المهندس" Binding="{Binding EmployeeName}" Width="2*"/>
+                                        <DataGridTextColumn Header="الطاقة (ساعة)" Binding="{Binding CapacityHours, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="تكلفة التوظيف" Binding="{Binding EmploymentCost, StringFormat=N2}" Width="*"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Plan4Section}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Plan4SectionTitle}"
+                                           Text="سجل ساعات"/>
+                                <TextBlock Style="{StaticResource Plan4Note}"
+                                           Text="الساعات القابلة للفوترة تحتاج مشروعًا. سعر فوترة الساعة اختياري ومدخل صراحة: بلا سعر لا تُحسب قيمة فوترة ولا يُخترع سعر، والهامش لا يظهر إلا إذا كان لكل ساعة مفوترة سعر مدخل."/>
+                                <WrapPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="معرف المهندس"/>
+                                        <TextBox x:Name="TimesheetEmployeeIdBox" Style="{StaticResource Plan4Input}" Tag="text"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="التاريخ"/>
+                                        <DatePicker x:Name="TimesheetDatePicker" Style="{StaticResource Plan4Date}"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="المشروع (إلزامي للقابل للفوترة)"/>
+                                        <TextBox x:Name="TimesheetProjectIdBox" Style="{StaticResource Plan4Input}" Width="190" Tag="text"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="تصنيف الساعات"/>
+                                        <ComboBox x:Name="TimesheetCategoryCombo" Style="{StaticResource Plan4Combo}" Width="230"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="الساعات"/>
+                                        <TextBox x:Name="TimesheetHoursBox" Style="{StaticResource Plan4Input}" Width="110" Tag="numeric"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="سعر فوترة الساعة (فارغ = بلا سعر)"/>
+                                        <TextBox x:Name="TimesheetBillingRateBox" Style="{StaticResource Plan4Input}" Width="170" Tag="amount"/>
+                                    </StackPanel>
+                                </WrapPanel>
+                                <WrapPanel>
+                                    <Button Style="{StaticResource Plan4NeutralButton}" Content="إضافة سجل ساعات"
+                                            Click="AddTimesheetEntry_Click"/>
+                                    <Button Style="{StaticResource Plan4NeutralButton}" Content="حذف السجل المحدد"
+                                            Click="RemoveTimesheetEntry_Click"/>
+                                </WrapPanel>
+                                <DataGrid x:Name="EntriesGrid" Style="{StaticResource Plan4Grid}">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="السجل" Binding="{Binding Id}" Width="*"/>
+                                        <DataGridTextColumn Header="المهندس" Binding="{Binding EmployeeId}" Width="*"/>
+                                        <DataGridTextColumn Header="التاريخ" Binding="{Binding Date}" Width="*"/>
+                                        <DataGridTextColumn Header="المشروع" Binding="{Binding ProjectId}" Width="2*"/>
+                                        <DataGridTextColumn Header="التصنيف" Binding="{Binding Category}" Width="2*"/>
+                                        <DataGridTextColumn Header="الساعات" Binding="{Binding Hours, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="سعر الفوترة المدخل" Binding="{Binding BillingRate, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="قيمة الفوترة" Binding="{Binding BillableValue, StringFormat=N2}" Width="*"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Plan4Section}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Plan4SectionTitle}"
+                                           Text="الاستغلال وتكلفة الساعة وتوزيع التكلفة على المشاريع"/>
+                                <WrapPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="الفترة من"/>
+                                        <DatePicker x:Name="TimesheetFromPicker" Style="{StaticResource Plan4Date}"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="الفترة إلى (شاملًا)"/>
+                                        <DatePicker x:Name="TimesheetToPicker" Style="{StaticResource Plan4Date}"/>
+                                    </StackPanel>
+                                </WrapPanel>
+                                <WrapPanel>
+                                    <Button Style="{StaticResource Plan4PrimaryButton}" Content="حساب الاستغلال والتوزيع"
+                                            Click="CalculateTimesheet_Click"/>
+                                </WrapPanel>
+                                <DataGrid x:Name="UtilizationGrid" Style="{StaticResource Plan4Grid}">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="المهندس" Binding="{Binding EmployeeName}" Width="2*"/>
+                                        <DataGridTextColumn Header="الطاقة" Binding="{Binding CapacityHours, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="المسجل" Binding="{Binding LoggedHours, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="قابل للفوترة" Binding="{Binding BillableHours, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="مشروع غير مفوتر" Binding="{Binding ProjectNonBillableHours, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="داخلي" Binding="{Binding InternalHours, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="تدريب" Binding="{Binding TrainingHours, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="إجازة" Binding="{Binding LeaveHours, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="خامل" Binding="{Binding IdleHours, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="الاستغلال ٪" Binding="{Binding UtilizationPercent, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="المسجل ٪" Binding="{Binding LoggedPercent, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="تكلفة ساعة الطاقة" Binding="{Binding HourlyCostOnCapacity, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="تكلفة الساعة المفوترة" Binding="{Binding CostPerBillableHour, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="قيمة الفوترة" Binding="{Binding BillableValue, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="الهامش" Binding="{Binding MarginOnBillableValue, StringFormat=N2}" Width="*"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <DataGrid x:Name="AllocationsGrid" Style="{StaticResource Plan4Grid}">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="المهندس" Binding="{Binding EmployeeName}" Width="2*"/>
+                                        <DataGridTextColumn Header="المشروع" Binding="{Binding ProjectId}" Width="2*"/>
+                                        <DataGridTextColumn Header="الساعات" Binding="{Binding Hours, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="حصة التكلفة" Binding="{Binding AllocatedCost, StringFormat=N2}" Width="*"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <TextBlock x:Name="TimesheetSummaryText" Style="{StaticResource Plan4Summary}"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- ============ الشركاء ============ -->
+            <TabItem Header="الشركاء">
+                <ScrollViewer VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="14">
+
+                        <Border Style="{StaticResource Plan4Section}">
+                            <StackPanel>
+                                <CheckBox x:Name="PartnerPreviewModeCheck"
+                                          Content="وضع معاينة الشركاء (تجريبي موسوم — تعديلات ذاكرية لا تُحفظ ولا تبقى بعد إغلاق الصفحة)"
+                                          FontSize="13.5" FontWeight="SemiBold"
+                                          Foreground="{DynamicResource UiTextBrush}"
+                                          AutomationProperties.AutomationId="Plan4.HrPartners.PartnerPreviewMode"/>
+                                <TextBlock Style="{StaticResource Plan4Note}"
+                                           Text="مطفأ افتراضيًا: البيانات المعروضة حقيقية من جداول الشركاء القائمة والحساب عليها متاح، لكن أي إضافة أو حذف أو تعديل في هذا التبويب معاينة ذاكرية فقط لا تُكتب في جداول الشركاء (لها شاشتها وصلاحيتها) وتختفي بإغلاق الصفحة، فلا تُفتح إلا بتفعيل هذا الوضع قصدًا."/>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Plan4Section}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Plan4SectionTitle}"
+                                           Text="الشركاء والأرصدة الافتتاحية"/>
+                                <TextBlock Style="{StaticResource Plan4Note}"
+                                           Text="رأس المال والحساب الجاري منفصلان لا يُخلطان. الافتتاحي هو الرصيد قبل أقدم حركة أو قيد مدخل، والمبالغ بالقرش تمامًا (خانتان عشريتان) ولا تُقرَّب صامتًا. شريك بلا افتتاحي يبدأ من صفر."/>
+                                <WrapPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="رقم الشريك"/>
+                                        <TextBox x:Name="PartnerIdBox" Style="{StaticResource Plan4Input}" Width="110" Tag="numeric"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="اسم الشريك"/>
+                                        <TextBox x:Name="PartnerNameBox" Style="{StaticResource Plan4Input}" Width="220" Tag="text"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="رأس مال افتتاحي"/>
+                                        <TextBox x:Name="OpeningCapitalBox" Style="{StaticResource Plan4Input}" Tag="amount"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="جارٍ افتتاحي (سالب = مدين)"/>
+                                        <TextBox x:Name="OpeningCurrentBox" Style="{StaticResource Plan4Input}" Width="170" Tag="amount"/>
+                                    </StackPanel>
+                                </WrapPanel>
+                                <WrapPanel>
+                                    <Button Style="{StaticResource Plan4NeutralButton}" Content="إضافة شريك"
+                                            Click="AddPartner_Click"/>
+                                    <Button Style="{StaticResource Plan4NeutralButton}" Content="حفظ/تحديث الافتتاحي"
+                                            Click="SaveOpening_Click"
+                                            ToolTip="يستعمل رقم الشريك والافتتاحيين في الخانات أعلاه"/>
+                                    <Button Style="{StaticResource Plan4NeutralButton}" Content="حذف الشريك المحدد"
+                                            Click="RemovePartner_Click"/>
+                                </WrapPanel>
+                                <DataGrid x:Name="PartnersGrid" Style="{StaticResource Plan4Grid}">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="الرقم" Binding="{Binding PartnerId}" Width="*"/>
+                                        <DataGridTextColumn Header="الشريك" Binding="{Binding Name}" Width="3*"/>
+                                        <DataGridTextColumn Header="رأس مال افتتاحي" Binding="{Binding OpeningCapital, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="جارٍ افتتاحي" Binding="{Binding OpeningCurrent, StringFormat=N2}" Width="*"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Plan4Section}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Plan4SectionTitle}"
+                                           Text="حركات رأس المال وقيود الحساب الجاري والأسهم"/>
+                                <TextBlock Style="{StaticResource Plan4Note}"
+                                           Text="المبلغ مقدار موجب والإشارة من نوع الحركة أو القيد، والتسوية وحدها موقّعة كما تدخلها. المسحوبات توزيع من الجاري لا مصروف، وردّ رأس المال لا يتجاوز رأس المال القائم."/>
+                                <WrapPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="رقم الشريك (رأس مال)"/>
+                                        <TextBox x:Name="MovementPartnerIdBox" Style="{StaticResource Plan4Input}" Width="130" Tag="numeric"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="التاريخ"/>
+                                        <DatePicker x:Name="MovementDatePicker" Style="{StaticResource Plan4Date}"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="نوع حركة رأس المال"/>
+                                        <ComboBox x:Name="MovementKindCombo" Style="{StaticResource Plan4Combo}"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="المبلغ"/>
+                                        <TextBox x:Name="MovementAmountBox" Style="{StaticResource Plan4Input}" Tag="amount"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="الوصف"/>
+                                        <TextBox x:Name="MovementDescriptionBox" Style="{StaticResource Plan4Input}" Width="220" Tag="text"/>
+                                    </StackPanel>
+                                </WrapPanel>
+                                <WrapPanel>
+                                    <Button Style="{StaticResource Plan4NeutralButton}" Content="إضافة حركة رأس مال"
+                                            Click="AddMovement_Click"/>
+                                    <Button Style="{StaticResource Plan4NeutralButton}" Content="حذف الحركة المحددة"
+                                            Click="RemoveMovement_Click"/>
+                                </WrapPanel>
+                                <DataGrid x:Name="MovementsGrid" Style="{StaticResource Plan4Grid}">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="الحركة" Binding="{Binding Id}" Width="*"/>
+                                        <DataGridTextColumn Header="الشريك" Binding="{Binding PartnerId}" Width="*"/>
+                                        <DataGridTextColumn Header="التاريخ" Binding="{Binding Date}" Width="*"/>
+                                        <DataGridTextColumn Header="النوع" Binding="{Binding Kind}" Width="2*"/>
+                                        <DataGridTextColumn Header="المبلغ الموقّع" Binding="{Binding SignedAmount, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="الوصف" Binding="{Binding Description}" Width="3*"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+
+                                <WrapPanel Margin="0,16,0,0">
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="رقم الشريك (جارٍ)"/>
+                                        <TextBox x:Name="CurrentPartnerIdBox" Style="{StaticResource Plan4Input}" Width="130" Tag="numeric"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="التاريخ"/>
+                                        <DatePicker x:Name="CurrentDatePicker" Style="{StaticResource Plan4Date}"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="نوع قيد الجاري"/>
+                                        <ComboBox x:Name="CurrentKindCombo" Style="{StaticResource Plan4Combo}" Width="240"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="المبلغ (التسوية موقّعة)"/>
+                                        <TextBox x:Name="CurrentAmountBox" Style="{StaticResource Plan4Input}" Width="170" Tag="amount"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="الوصف"/>
+                                        <TextBox x:Name="CurrentDescriptionBox" Style="{StaticResource Plan4Input}" Width="220" Tag="text"/>
+                                    </StackPanel>
+                                </WrapPanel>
+                                <WrapPanel>
+                                    <Button Style="{StaticResource Plan4NeutralButton}" Content="إضافة قيد جارٍ"
+                                            Click="AddCurrentEntry_Click"/>
+                                    <Button Style="{StaticResource Plan4NeutralButton}" Content="حذف القيد المحدد"
+                                            Click="RemoveCurrentEntry_Click"/>
+                                </WrapPanel>
+                                <DataGrid x:Name="CurrentEntriesGrid" Style="{StaticResource Plan4Grid}">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="القيد" Binding="{Binding Id}" Width="*"/>
+                                        <DataGridTextColumn Header="الشريك" Binding="{Binding PartnerId}" Width="*"/>
+                                        <DataGridTextColumn Header="التاريخ" Binding="{Binding Date}" Width="*"/>
+                                        <DataGridTextColumn Header="النوع" Binding="{Binding Kind}" Width="2*"/>
+                                        <DataGridTextColumn Header="المبلغ الموقّع" Binding="{Binding SignedAmount, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="الوصف" Binding="{Binding Description}" Width="3*"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+
+                                <WrapPanel Margin="0,16,0,0">
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="رقم الشريك (أسهم)"/>
+                                        <TextBox x:Name="SharePartnerIdBox" Style="{StaticResource Plan4Input}" Width="130" Tag="numeric"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="عدد الأسهم السارية"/>
+                                        <TextBox x:Name="ShareSharesBox" Style="{StaticResource Plan4Input}" Width="140" Tag="numeric"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="سارية من"/>
+                                        <DatePicker x:Name="ShareFromPicker" Style="{StaticResource Plan4Date}"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="إلى (غير شامل، فارغ = لنهاية الفترة)"/>
+                                        <DatePicker x:Name="ShareToPicker" Style="{StaticResource Plan4Date}" Width="190"/>
+                                    </StackPanel>
+                                </WrapPanel>
+                                <WrapPanel>
+                                    <Button Style="{StaticResource Plan4NeutralButton}" Content="إضافة شريحة أسهم"
+                                            Click="AddShareSlice_Click"/>
+                                    <Button Style="{StaticResource Plan4NeutralButton}" Content="حذف الشريحة المحددة"
+                                            Click="RemoveShareSlice_Click"/>
+                                </WrapPanel>
+                                <DataGrid x:Name="SharesGrid" Style="{StaticResource Plan4Grid}">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="الشريك" Binding="{Binding PartnerId}" Width="*"/>
+                                        <DataGridTextColumn Header="الأسهم" Binding="{Binding Shares, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="من" Binding="{Binding From}" Width="*"/>
+                                        <DataGridTextColumn Header="إلى (غير شامل)" Binding="{Binding ToExclusive}" Width="*"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Plan4Section}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Plan4SectionTitle}"
+                                           Text="كشوف الشركاء والتوزيع المرجح زمنيًا"/>
+                                <TextBlock Style="{StaticResource Plan4Note}"
+                                           Text="الفترة شاملة الطرفين وحركة رأس المال سارية من يومها. التوزيع بالقرش ومجموع الأنصبة يساوي المبلغ تمامًا متى وُجد وزن موجب؛ وإن كان الوزن كله صفرًا بقي المبلغ غير موزّع معلنًا ولا يُخترع له أساس. نسبة فائدة رأس المال السنوية مدخلة صراحة وفارغها يعني بلا فائدة."/>
+                                <WrapPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="الفترة من"/>
+                                        <DatePicker x:Name="PartnerPeriodFromPicker" Style="{StaticResource Plan4Date}"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="الفترة إلى (شاملًا)"/>
+                                        <DatePicker x:Name="PartnerPeriodToPicker" Style="{StaticResource Plan4Date}"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="صافي الربح (سالب = خسارة)"/>
+                                        <TextBox x:Name="NetProfitBox" Style="{StaticResource Plan4Input}" Width="180" Tag="amount"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="أساس الوزن الزمني"/>
+                                        <ComboBox x:Name="DistributionBasisCombo" Style="{StaticResource Plan4Combo}" Width="260"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="فائدة رأس مال سنوية ٪ (فارغ = بلا فائدة)"/>
+                                        <TextBox x:Name="InterestRateBox" Style="{StaticResource Plan4Input}" Width="200" Tag="numeric"/>
+                                    </StackPanel>
+                                </WrapPanel>
+                                <WrapPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="مقابل عمل: رقم الشريك"/>
+                                        <TextBox x:Name="WorkCompPartnerIdBox" Style="{StaticResource Plan4Input}" Width="150" Tag="numeric"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="مقابل عمل الفترة (اعتماد من الربح)"/>
+                                        <TextBox x:Name="WorkCompAmountBox" Style="{StaticResource Plan4Input}" Width="210" Tag="amount"/>
+                                    </StackPanel>
+                                </WrapPanel>
+                                <WrapPanel>
+                                    <Button Style="{StaticResource Plan4NeutralButton}" Content="إضافة مقابل عمل"
+                                            Click="AddWorkComp_Click"/>
+                                    <Button Style="{StaticResource Plan4NeutralButton}" Content="تفريغ مقابل العمل"
+                                            Click="ClearWorkComp_Click"/>
+                                </WrapPanel>
+                                <TextBlock x:Name="WorkCompText" Style="{StaticResource Plan4Summary}"
+                                           Text="مقابل العمل المدخل: لا شيء."/>
+                                <WrapPanel Margin="0,10,0,0">
+                                    <Button Style="{StaticResource Plan4PrimaryButton}" Content="بناء كشوف الشركاء"
+                                            Click="BuildStatements_Click"/>
+                                    <Button Style="{StaticResource Plan4PrimaryButton}" Content="توزيع الربح/الخسارة"
+                                            Click="Distribute_Click"/>
+                                    <Button Style="{StaticResource Plan4PrimaryButton}" Content="توزيع باعتمادات"
+                                            Click="DistributeAppropriations_Click"
+                                            ToolTip="مقابل العمل والفائدة المدخلان اعتماد من الربح أولًا ثم يوزّع الباقي مرجحًا زمنيًا"/>
+                                    <Button Style="{StaticResource Plan4NeutralButton}" Content="حساب فائدة رأس المال"
+                                            Click="CalculateInterest_Click"/>
+                                </WrapPanel>
+                                <DataGrid x:Name="StatementsGrid" Style="{StaticResource Plan4Grid}">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="الشريك" Binding="{Binding Name}" Width="2*"/>
+                                        <DataGridTextColumn Header="رأس مال افتتاحي" Binding="{Binding OpeningCapital, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="مساهمات" Binding="{Binding CapitalContributed, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="رد رأس مال" Binding="{Binding CapitalReturned, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="رأس مال إقفال" Binding="{Binding ClosingCapital, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="جارٍ افتتاحي" Binding="{Binding OpeningCurrent, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="ربح مقيد" Binding="{Binding ProfitCredited, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="خسارة مقيدة" Binding="{Binding LossDebited, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="مقابل عمل" Binding="{Binding WorkCompensationCredited, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="فائدة رأس مال" Binding="{Binding InterestOnCapitalCredited, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="مسحوبات نقدية" Binding="{Binding CashDrawings, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="مسحوبات عينية" Binding="{Binding GoodsDrawn, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="تسويات" Binding="{Binding AdjustmentsNet, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="جارٍ إقفال" Binding="{Binding ClosingCurrent, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="إجمالي الحقوق" Binding="{Binding TotalEquity, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="متاح للمسحوبات" Binding="{Binding AvailableForDrawings, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="تنبيه" Binding="{Binding Warning}" Width="*"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <DataGrid x:Name="StatementLinesGrid" Style="{StaticResource Plan4Grid}">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="الشريك" Binding="{Binding Name}" Width="2*"/>
+                                        <DataGridTextColumn Header="التاريخ" Binding="{Binding Date}" Width="*"/>
+                                        <DataGridTextColumn Header="الحساب" Binding="{Binding Account}" Width="*"/>
+                                        <DataGridTextColumn Header="النوع" Binding="{Binding Kind}" Width="2*"/>
+                                        <DataGridTextColumn Header="المبلغ الموقّع" Binding="{Binding SignedAmount, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="رأس المال بعدها" Binding="{Binding CapitalBalanceAfter, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="الجاري بعدها" Binding="{Binding CurrentBalanceAfter, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="الوصف" Binding="{Binding Description}" Width="3*"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <DataGrid x:Name="DistributionGrid" Style="{StaticResource Plan4Grid}">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="الشريك" Binding="{Binding Name}" Width="2*"/>
+                                        <DataGridTextColumn Header="الوزن الزمني" Binding="{Binding Weight, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="النسبة ٪" Binding="{Binding WeightPercent, StringFormat=N4}" Width="*"/>
+                                        <DataGridTextColumn Header="متوسط الأساس" Binding="{Binding AverageBasisAmount, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="النصيب الدقيق" Binding="{Binding ExactAmount, StringFormat=N4}" Width="*"/>
+                                        <DataGridTextColumn Header="النصيب بالقرش" Binding="{Binding AllocatedAmount, StringFormat=N2}" Width="*"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <DataGrid x:Name="AppropriationGrid" Style="{StaticResource Plan4Grid}">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="الشريك" Binding="{Binding Name}" Width="2*"/>
+                                        <DataGridTextColumn Header="مقابل عمل" Binding="{Binding WorkCompensation, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="فائدة رأس مال" Binding="{Binding InterestOnCapital, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="نصيب الربح المتبقي" Binding="{Binding ResidualProfitShare, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="المقيد في الجاري" Binding="{Binding TotalCreditedToCurrent, StringFormat=N2}" Width="*"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <DataGrid x:Name="InterestGrid" Style="{StaticResource Plan4Grid}">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="الشريك" Binding="{Binding Name}" Width="2*"/>
+                                        <DataGridTextColumn Header="جنيه-يوم" Binding="{Binding CapitalDays, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="متوسط رأس المال" Binding="{Binding AverageCapital, StringFormat=N2}" Width="*"/>
+                                        <DataGridTextColumn Header="الفائدة الدقيقة" Binding="{Binding ExactInterest, StringFormat=N4}" Width="*"/>
+                                        <DataGridTextColumn Header="الفائدة بالقرش" Binding="{Binding InterestAmount, StringFormat=N2}" Width="*"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <TextBlock x:Name="DistributionSummaryText" Style="{StaticResource Plan4Summary}"/>
+
+                                <TextBlock Style="{StaticResource Plan4SectionTitle}" FontSize="15" Margin="0,16,0,6"
+                                           Text="توليد قيود الجاري من آخر توزيع (في ذاكرة الصفحة فقط)"/>
+                                <WrapPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="تاريخ القيد"/>
+                                        <DatePicker x:Name="GeneratedEntryDatePicker" Style="{StaticResource Plan4Date}"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="بادئة معرفات القيود"/>
+                                        <TextBox x:Name="GeneratedEntryPrefixBox" Style="{StaticResource Plan4Input}" Width="180" Tag="text"/>
+                                    </StackPanel>
+                                </WrapPanel>
+                                <WrapPanel>
+                                    <Button Style="{StaticResource Plan4NeutralButton}" Content="توليد القيود وإضافتها أعلاه"
+                                            Click="GenerateCurrentEntries_Click"
+                                            ToolTip="لا يُولَّد قيد إن بقي مبلغ غير موزّع؛ والقيود المولدة معاينة داخل الصفحة لا حفظ"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Plan4Section}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Plan4SectionTitle}"
+                                           Text="فحص مسحوبات مقترحة قبل قيدها"/>
+                                <TextBlock Style="{StaticResource Plan4Note}"
+                                           Text="الفحص بلا أثر جانبي ولا يلمس رأس المال: الرصيد قبلها من الجاري حتى يومها، ومسحوبات شهرها نقدية وعينية معًا. الحد الشهري اختياري مدخل، والتجاوز المسموح بالسياسة يبقى تحذيرًا معلنًا."/>
+                                <WrapPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="رقم الشريك"/>
+                                        <TextBox x:Name="DrawingsPartnerIdBox" Style="{StaticResource Plan4Input}" Width="120" Tag="numeric"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="مبلغ المسحوبات المقترحة"/>
+                                        <TextBox x:Name="DrawingsAmountBox" Style="{StaticResource Plan4Input}" Width="180" Tag="amount"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="تاريخ المسحوبات"/>
+                                        <DatePicker x:Name="DrawingsDatePicker" Style="{StaticResource Plan4Date}"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="تاريخ الفحص"/>
+                                        <DatePicker x:Name="DrawingsAsOfPicker" Style="{StaticResource Plan4Date}"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,10">
+                                        <TextBlock Style="{StaticResource Plan4FieldLabel}" Text="حد شهري (فارغ = بلا حد)"/>
+                                        <TextBox x:Name="DrawingsMonthlyLimitBox" Style="{StaticResource Plan4Input}" Width="170" Tag="amount"/>
+                                    </StackPanel>
+                                    <CheckBox x:Name="DrawingsAllowOverdrawCheck" VerticalAlignment="Center"
+                                              Margin="0,18,10,10" FontSize="13"
+                                              Foreground="{DynamicResource UiTextBrush}"
+                                              Content="السماح بتجاوز الجاري الدائن"/>
+                                    <CheckBox x:Name="DrawingsAllowExceedCheck" VerticalAlignment="Center"
+                                              Margin="0,18,10,10" FontSize="13"
+                                              Foreground="{DynamicResource UiTextBrush}"
+                                              Content="السماح بتجاوز الحد الشهري"/>
+                                </WrapPanel>
+                                <WrapPanel>
+                                    <Button Style="{StaticResource Plan4PrimaryButton}" Content="فحص المسحوبات"
+                                            Click="EvaluateDrawings_Click"/>
+                                </WrapPanel>
+                                <TextBlock x:Name="DrawingsResultText" Style="{StaticResource Plan4Summary}"/>
+                            </StackPanel>
+                        </Border>
+
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+        </TabControl>
+    </Grid>
+</UserControl>

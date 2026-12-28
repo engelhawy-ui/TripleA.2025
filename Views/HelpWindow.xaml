@@ -4,5 +4,5 @@
         Title="مساعدة TRIPLE.A" Width="1120" Height="680"
         MinWidth="760" MinHeight="520"
         WindowStartupLocation="CenterOwner"
-        FlowDirection="RightToLeft" Background="#F6F8FB" FontFamily="Segoe UI">
+        FlowDirection="RightToLeft" Background="{DynamicResource UiContentBackgroundBrush}" FontFamily="Segoe UI">
 </Window>

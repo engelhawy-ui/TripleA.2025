@@ -1,9 +1,5 @@
-using System;
-using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
-using System.Linq;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -225,9 +221,7 @@ namespace SimpleAccountingAppNew.Services.Export
                 var overridePath = AppProfile.IsTrial ? null : Environment.GetEnvironmentVariable(PathEnvironmentVariable);
                 if (!string.IsNullOrWhiteSpace(overridePath))
                     return overridePath;
-                return Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    AppProfile.LocalRootName, "Audit", "export-audit.jsonl");
+                return AppProfile.LocalPath("Audit", "export-audit.jsonl");
             }
         }
 
@@ -299,29 +293,33 @@ namespace SimpleAccountingAppNew.Services.Export
             return GenesisHash;
         }
 
-        internal static string ComputeHash(ExportAuditEntry entry)
-        {
-            // حقول ثابتة الترتيب بفاصل لا يظهر في النصوص عادة؛ أي
-            // تغيير في أي حقل موقّع يغيّر البصمة.
-            var canonical = string.Join("\u001f",
+        private static string?[] HashFields(ExportAuditEntry entry)
+            => new[]
+            {
                 entry.PrevHash, entry.Id,
                 entry.Timestamp.ToString("o", CultureInfo.InvariantCulture),
-                entry.Username ?? string.Empty,
-                entry.UserRole ?? string.Empty,
+                entry.Username,
+                entry.UserRole,
                 entry.Action.ToString(), entry.Outcome.ToString(),
                 entry.DocumentType, entry.Title,
-                entry.EntityName ?? string.Empty,
-                entry.EntityCode ?? string.Empty,
-                entry.PeriodText ?? string.Empty,
-                entry.Reference ?? string.Empty,
-                entry.Format, entry.FileName ?? string.Empty,
+                entry.EntityName,
+                entry.EntityCode,
+                entry.PeriodText,
+                entry.Reference,
+                entry.Format, entry.FileName,
                 entry.Destination,
-                entry.Copies?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
-                entry.Error ?? string.Empty,
-                entry.MachineName);
-            var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(canonical));
-            return Convert.ToHexString(bytes).ToLowerInvariant();
-        }
+                entry.Copies?.ToString(CultureInfo.InvariantCulture),
+                entry.Error,
+                entry.MachineName,
+            };
+
+        internal static string ComputeHash(ExportAuditEntry entry) =>
+            AuditHashChain.Compute(
+                "TRIPLEA-EXPORT-AUDIT-V2", HashFields(entry));
+
+        internal static bool HashMatches(ExportAuditEntry entry) =>
+            AuditHashChain.Matches(entry.Hash,
+                "TRIPLEA-EXPORT-AUDIT-V2", HashFields(entry));
 
         // ---------- القراءة والاستعلام ----------
 
@@ -417,7 +415,7 @@ namespace SimpleAccountingAppNew.Services.Export
                     return (false, entries.Count,
                         $"انكسرت السلسلة عند سطر {entry.TimestampText} ({entry.Title}): " +
                         "بصمة السابق لا تطابق — حُذف أو عُدّل أو أُعيد ترتيب سطر قبله.");
-                if (!string.Equals(entry.Hash, ComputeHash(entry), StringComparison.Ordinal))
+                if (!HashMatches(entry))
                     return (false, entries.Count,
                         $"بصمة سطر {entry.TimestampText} ({entry.Title}) لا تطابق محتواه — عُدّل بعد تسجيله.");
                 expectedPrev = entry.Hash;

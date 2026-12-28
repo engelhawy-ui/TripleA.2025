@@ -114,6 +114,28 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Equal("{تالف", File.ReadAllText(canonical));
         }
 
+        [Fact]
+        public void SettingsLoadErrorMessage_NoRawExceptionDetail()
+        {
+            // بوابة بدء التشغيل: غير التلف رسالة عربية تسمي
+            // الملف المعتمد، بلا نص استثناء خام بلغة النظام
+            string message = UnifiedSettingsStore
+                .BuildLoadErrorMessage(new UnauthorizedAccessException(
+                    "Access to the path 'secret-detail' is denied."));
+            Assert.Contains(
+                UnifiedSettingsStore.CanonicalPath, message);
+            Assert.Contains("تعذر تحميل إعدادات البرنامج", message);
+            Assert.DoesNotContain("secret-detail", message);
+            Assert.DoesNotContain("Access to the path", message);
+
+            // التلف رسالته المصممة كما هي: تسمي ملفه وطريق
+            // إصلاحه
+            var corrupt = new CorruptSettingsException(
+                P("appsettings.json"), "تفصيل التلف");
+            Assert.Equal(corrupt.Message,
+                UnifiedSettingsStore.BuildLoadErrorMessage(corrupt));
+        }
+
         // ---------- 9) ترحيل مسار قديم بـWAL/SHM ----------
 
         [Fact]
@@ -307,7 +329,7 @@ namespace SimpleAccountingAppNew.Tests
             while (dir != null)
             {
                 var candidate = Path.Combine(dir.FullName, "Migrations",
-                    "20250813085150_InitialCreate.cs");
+                    "20261214190000_AddClientProjectReportFields.Designer.cs");
                 if (File.Exists(candidate))
                 {
                     var match = Regex.Match(File.ReadAllText(candidate),

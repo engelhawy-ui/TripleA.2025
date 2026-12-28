@@ -1,4 +1,9 @@
-﻿TRIPLE.A - Accounting System
+﻿DEPRECATED/ARCHIVED (2026-12-26) - historical only, do not follow.
+Current installer: triplea.vX.Y.Z.exe (custom WPF, per-user,
+%LocalAppData%\Programs\TRIPLE.A, no admin) from TripleA-Releases
+via release.ps1. See AGENTS.md.
+
+TRIPLE.A - Accounting System
 Installation Instructions
 ==========================
 

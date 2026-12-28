@@ -8,7 +8,7 @@
       xmlns:converters="clr-namespace:SimpleAccountingAppNew.Converters"
       mc:Ignorable="d"
       d:DesignHeight="720" d:DesignWidth="1450"
-      Background="#E8F0F3"
+      Background="{DynamicResource UiContentBackgroundBrush}"
       Title="الخزينة"
       FlowDirection="RightToLeft">
 
@@ -19,9 +19,9 @@
             </ResourceDictionary.MergedDictionaries>
             <converters:EnumDisplayConverter x:Key="EnumDisplayConverter"/>
         <Style TargetType="Button">
-            <Setter Property="Background" Value="#3498DB"/>
-            <Setter Property="Foreground" Value="White"/>
-            <Setter Property="BorderBrush" Value="#2980B9"/>
+            <Setter Property="Background" Value="{DynamicResource UiPrimaryBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiOnColorBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiPrimaryBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="10,5"/>
             <Setter Property="Margin" Value="0,5"/>
@@ -42,7 +42,7 @@
             </Setter>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#2980B9"/>
+                    <Setter Property="Background" Value="{DynamicResource UiPrimaryBrush}"/>
                 </Trigger>
             </Style.Triggers>
         </Style>
@@ -81,7 +81,7 @@
             </Grid.ColumnDefinitions>
 
             <!-- القسم العلوي: العنوان والتاريخ وأزرار التنقل -->
-            <Border Grid.Row="0" Grid.ColumnSpan="2" Background="#2C3E50" Height="60" CornerRadius="0,0,10,10" Margin="0,0,0,10">
+            <Border Grid.Row="0" Grid.ColumnSpan="2" Background="{DynamicResource UiHeaderBrush}" Height="60" CornerRadius="0,0,10,10" Margin="0,0,0,10">
                 <Grid Margin="20,0">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
@@ -97,15 +97,15 @@
                                 Style="{StaticResource UnifiedExitButtonStyle}"
                                 Click="Exit_Click"/>
                     </StackPanel>
-                    <TextBlock Grid.Column="1" Text="إدارة الخزينة" FontSize="24" FontWeight="Bold" Foreground="White" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                    <TextBlock Grid.Column="1" Text="إدارة الخزينة" FontSize="24" FontWeight="Bold" Foreground="{DynamicResource UiOnColorBrush}" VerticalAlignment="Center" HorizontalAlignment="Center"/>
                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock x:Name="DateTimeTextBlock" Foreground="White" FontSize="14" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="DateTimeTextBlock" Foreground="{DynamicResource UiOnColorBrush}" FontSize="14" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Grid>
             </Border>
 
             <!-- لوحة الأرصدة -->
-            <Border Grid.Row="1" Grid.ColumnSpan="2" Background="#FFFFFF" Padding="20" Margin="20,0,20,10" CornerRadius="10" BorderBrush="#E0E0E0" BorderThickness="1">
+            <Border Grid.Row="1" Grid.ColumnSpan="2" Background="{DynamicResource UiSurfaceBrush}" Padding="20" Margin="20,0,20,10" CornerRadius="10" BorderBrush="{DynamicResource UiBorderStrongBrush}" BorderThickness="1">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
@@ -115,27 +115,27 @@
                     </Grid.ColumnDefinitions>
 
                     <StackPanel Grid.Column="0" Orientation="Vertical" HorizontalAlignment="Center">
-                        <TextBlock Text="رصيد الكاش" FontWeight="SemiBold" FontSize="14" Foreground="#34495E"/>
-                        <TextBlock x:Name="CashBalanceTextBlock" Text="{Binding CashBalance, StringFormat={}{0:N2} ج.م}" FontWeight="Bold" FontSize="18" Foreground="#2C3E50"/>
+                        <TextBlock Text="رصيد الكاش" FontWeight="SemiBold" FontSize="14" Foreground="{DynamicResource UiTextBrush}"/>
+                        <TextBlock x:Name="CashBalanceTextBlock" Text="{Binding CashBalance, StringFormat={}{0:N2} ج.م}" FontWeight="Bold" FontSize="18" Foreground="{DynamicResource UiTextBrush}"/>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Vertical" HorizontalAlignment="Center">
-                        <TextBlock Text="رصيد البنك" FontWeight="SemiBold" FontSize="14" Foreground="#34495E"/>
-                        <TextBlock x:Name="BankBalanceTextBlock" Text="{Binding BankBalance, StringFormat={}{0:N2} ج.م}" FontWeight="Bold" FontSize="18" Foreground="#2C3E50"/>
+                        <TextBlock Text="رصيد البنك" FontWeight="SemiBold" FontSize="14" Foreground="{DynamicResource UiTextBrush}"/>
+                        <TextBlock x:Name="BankBalanceTextBlock" Text="{Binding BankBalance, StringFormat={}{0:N2} ج.م}" FontWeight="Bold" FontSize="18" Foreground="{DynamicResource UiTextBrush}"/>
                     </StackPanel>
                     <StackPanel Grid.Column="2" Orientation="Vertical" HorizontalAlignment="Center">
-                        <TextBlock Text="رصيد المحفظة" FontWeight="SemiBold" FontSize="14" Foreground="#34495E"/>
-                        <TextBlock x:Name="WalletBalanceTextBlock" Text="{Binding WalletBalance, StringFormat={}{0:N2} ج.م}" FontWeight="Bold" FontSize="18" Foreground="#2C3E50"/>
+                        <TextBlock Text="رصيد المحفظة" FontWeight="SemiBold" FontSize="14" Foreground="{DynamicResource UiTextBrush}"/>
+                        <TextBlock x:Name="WalletBalanceTextBlock" Text="{Binding WalletBalance, StringFormat={}{0:N2} ج.م}" FontWeight="Bold" FontSize="18" Foreground="{DynamicResource UiTextBrush}"/>
                     </StackPanel>
                     <StackPanel Grid.Column="3" Orientation="Vertical" HorizontalAlignment="Center">
-                        <TextBlock Text="رصيد العهد" FontWeight="SemiBold" FontSize="14" Foreground="#34495E"/>
-                        <TextBlock x:Name="EmployeeCommitmentsBalanceTextBlock" Text="{Binding EmployeeCommitmentsBalance, StringFormat={}{0:N2} ج.م}" FontWeight="Bold" FontSize="18" Foreground="#2C3E50"/>
+                        <TextBlock Text="رصيد العهد" FontWeight="SemiBold" FontSize="14" Foreground="{DynamicResource UiTextBrush}"/>
+                        <TextBlock x:Name="EmployeeCommitmentsBalanceTextBlock" Text="{Binding EmployeeCommitmentsBalance, StringFormat={}{0:N2} ج.م}" FontWeight="Bold" FontSize="18" Foreground="{DynamicResource UiTextBrush}"/>
                     </StackPanel>
                 </Grid>
             </Border>
 
             <!-- لوحة العمليات الرئيسية وسجل الحركات -->
             <ScrollViewer Grid.Row="2" Grid.Column="0" VerticalScrollBarVisibility="Auto">
-                <Border Background="White" Margin="20,0,10,20" CornerRadius="10" BorderBrush="#E0E0E0" BorderThickness="1">
+                <Border Background="{DynamicResource UiSurfaceBrush}" Margin="20,0,10,20" CornerRadius="10" BorderBrush="{DynamicResource UiBorderStrongBrush}" BorderThickness="1">
                     <StackPanel Margin="20,15">
                         <TextBlock Text="العمليات" Style="{StaticResource HeaderTextStyle}"/>
                         <Button x:Name="DepositButton" Content="إيداع في الخزنة" Click="DepositButton_Click"/>
@@ -148,7 +148,7 @@
                 </Border>
             </ScrollViewer>
 
-            <Border Grid.Row="2" Grid.Column="1" Background="White" Margin="10,0,20,20" CornerRadius="10" BorderBrush="#E0E0E0" BorderThickness="1">
+            <Border Grid.Row="2" Grid.Column="1" Background="{DynamicResource UiSurfaceBrush}" Margin="10,0,20,20" CornerRadius="10" BorderBrush="{DynamicResource UiBorderStrongBrush}" BorderThickness="1">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>

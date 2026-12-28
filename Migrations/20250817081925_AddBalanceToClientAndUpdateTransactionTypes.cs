@@ -59,26 +59,18 @@ namespace SimpleAccountingAppNew.Migrations
                 column: "Balance",
                 value: 0m);
 
-            migrationBuilder.UpdateData(
-                table: "Transactions",
-                keyColumn: "ID",
-                keyValue: 1,
-                columns: new[] { "PaymentStatus", "PurchaseInvoiceId", "Type" },
-                values: new object[] { null, null, 0 });
-
-            migrationBuilder.UpdateData(
-                table: "Transactions",
-                keyColumn: "ID",
-                keyValue: 2,
-                columns: new[] { "PaymentStatus", "PurchaseInvoiceId", "Type" },
-                values: new object[] { null, null, 1 });
-
-            migrationBuilder.UpdateData(
-                table: "Transactions",
-                keyColumn: "ID",
-                keyValue: 3,
-                columns: new[] { "PaymentStatus", "PurchaseInvoiceId", "Type" },
-                values: new object[] { null, null, 0 });
+            // نوع معاملات العينة وحدها يُضبط بمطابقتها حرفيًا؛
+            // معاملة حقيقية بنفس الرقم لا يُعكس اتجاهها. باقي
+            // المعاملات يحوّلها FixTransactionTypes لاحقًا من
+            // نصها العربي كما هو.
+            migrationBuilder.Sql(@"
+UPDATE Transactions SET Type = 0
+WHERE ID = 1 AND Item = 'دفعة أولى' AND Notes = 'دفعة مقدمة للعميل الأول';
+UPDATE Transactions SET Type = 1
+WHERE ID = 2 AND Item = 'مصروفات شراء' AND Notes = 'شراء مواد للعميل الأول';
+UPDATE Transactions SET Type = 0
+WHERE ID = 3 AND Item = 'دفعة ثانية' AND Notes = 'دفعة لخدمة العميل الثاني';
+");
 
             migrationBuilder.CreateIndex(
                 name: "IX_Transactions_PurchaseInvoiceId",

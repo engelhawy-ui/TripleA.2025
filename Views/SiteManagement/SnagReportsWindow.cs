@@ -1,13 +1,10 @@
-using System;
-using System.Collections.Generic;
-using System.IO;
-using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using Microsoft.Win32;
 using SimpleAccountingAppNew.Models.SiteManagement;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.SiteManagement;
+using SimpleAccountingAppNew.Views.Ui;
 
 namespace SimpleAccountingAppNew.Views.SiteManagement
 {
@@ -33,7 +30,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             Height = 520;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             FlowDirection = FlowDirection.RightToLeft;
-            Background = System.Windows.Media.Brushes.WhiteSmoke;
+            Background = SimpleAccountingAppNew.Services.ThemeService.Brush("UiSurfaceAltBrush");
 
             var panel = new StackPanel { Margin = new Thickness(16) };
             panel.Children.Add(new TextBlock
@@ -55,8 +52,8 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             var export = new Button
             {
                 Content = "تصدير PDF", Width = 130, Height = 38,
-                Background = System.Windows.Media.Brushes.SeaGreen,
-                Foreground = System.Windows.Media.Brushes.White,
+                Background = SimpleAccountingAppNew.Services.ThemeService.Brush("UiSuccessBrush"),
+                Foreground = SimpleAccountingAppNew.Services.ThemeService.Brush("UiOnColorBrush"),
                 FontWeight = FontWeights.Bold
             };
             export.Click += async (_, _) => await ExportAsync();
@@ -64,8 +61,8 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             {
                 Content = "حفظ مسح توقيع العميل", Width = 190, Height = 38,
                 Margin = new Thickness(8, 0, 0, 0),
-                Background = System.Windows.Media.Brushes.SteelBlue,
-                Foreground = System.Windows.Media.Brushes.White
+                Background = SimpleAccountingAppNew.Services.ThemeService.Brush("UiPrimaryBrush"),
+                Foreground = SimpleAccountingAppNew.Services.ThemeService.Brush("UiOnColorBrush")
             };
             scan.Click += async (_, _) => await AttachScanAsync();
             var close = new Button
@@ -120,7 +117,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             var report = Selected();
             if (report == null)
             {
-                MessageBox.Show(this, "اختر تقريرًا أولًا.", Title,
+                AppDialogs.Show(this, "اختر تقريرًا أولًا.", Title,
                     MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
@@ -136,7 +133,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             {
                 await _service.ExportReportToFileAsync(
                     report.Id, dialog.FileName, SnagActor.FromSession());
-                MessageBox.Show(this,
+                AppDialogs.Show(this,
                     "تم تصدير التقرير بعد التحقق من بصمته.", Title,
                     MessageBoxButton.OK, MessageBoxImage.Information);
             }
@@ -152,7 +149,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
             var report = Selected();
             if (report == null)
             {
-                MessageBox.Show(this, "اختر التقرير الموقّع أولًا.", Title,
+                AppDialogs.Show(this, "اختر التقرير الموقّع أولًا.", Title,
                     MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
@@ -168,7 +165,7 @@ namespace SimpleAccountingAppNew.Views.SiteManagement
                 await _service.AttachSignedScanAsync(
                     report.Id, dialog.FileName, SnagActor.FromSession(),
                     "مسح توقيع عميل على قائمة تسليم مطبوعة");
-                MessageBox.Show(this,
+                AppDialogs.Show(this,
                     "حُفظ مسح التوقيع داخل قاعدة البيانات مربوطًا " +
                     "بالتقرير، وسيسافر مع المزامنة.", Title,
                     MessageBoxButton.OK, MessageBoxImage.Information);

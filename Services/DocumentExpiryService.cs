@@ -1,8 +1,7 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
+using SimpleAccountingAppNew.Services.Navigation;
+using SimpleAccountingAppNew.Services.Plan4.Modules;
 
 namespace SimpleAccountingAppNew.Services
 {
@@ -43,18 +42,16 @@ namespace SimpleAccountingAppNew.Services
                     actor.Role, AppPermission.ViewEmployeeAttachments)
                 : PermissionService.Can(actor.Role, AppPermission.View);
 
-        public static bool CanManage(OfficeActor actor, string? kind,
-            int? employeeId) =>
-            DocumentExpiryKinds.IsEmployeeDocument(kind)
-            || employeeId.HasValue
-                ? PermissionService.Can(
-                    actor.Role, AppPermission.ManageEmployeeAttachments)
-                : PermissionService.Can(actor.Role, AppPermission.Edit);
-
         /// <summary>السجلات الظاهرة للدور مرتبة بالأقرب انتهاءً (بلا تاريخ أخيرًا).</summary>
         public List<DocumentExpiry> ListVisible(OfficeActor actor)
         {
             RequireSession(actor);
+            // خطة 4 مهمة 39: قراءة سجلات مديول الإدارة
+            // بسياسة السجل؛ ترشيح الظهور للدور باقٍ كما هو.
+            RecordAccessGate.RequireForActor(
+                ShellRoutes.DocumentExpiries, "document-expiry",
+                "all", AppPermission.View, actor.UserKey,
+                actor.Username, actor.Role);
             return _context.DocumentExpiries.AsNoTracking()
                 .ToList()
                 .Where(d => CanView(actor, d))
@@ -245,6 +242,12 @@ namespace SimpleAccountingAppNew.Services
             OfficeActor actor, int id)
         {
             RequireSession(actor);
+            RecordAccessGate.RequireForActor(
+                ShellRoutes.DocumentExpiries, "document-expiry",
+                id.ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                AppPermission.View, actor.UserKey,
+                actor.Username, actor.Role);
             var document = Load(id);
             if (!CanView(actor, document))
                 throw new PermissionDeniedException(
@@ -351,6 +354,12 @@ namespace SimpleAccountingAppNew.Services
                 throw new PermissionDeniedException(
                     needed,
                     PermissionService.DeniedMessage(actor.Role, needed));
+            // خطة 4 مهمة 39: سجل المستند مديول الإدارة
+            // بسياسة صلاحية السجل (تعطيل المديول يرفضه).
+            RecordAccessGate.RequireForActor(
+                ShellRoutes.DocumentExpiries, "document-expiry",
+                "record", needed, actor.UserKey,
+                actor.Username, actor.Role);
         }
 
         private static string? TrimOrNull(string? value) =>

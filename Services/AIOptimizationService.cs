@@ -1,12 +1,8 @@
-using System;
-using System.Collections.Generic;
 using System.Data;
 using System.IO;
-using System.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using System.Threading.Tasks;
 using SimpleAccountingAppNew.Models;
 
 namespace SimpleAccountingAppNew.Services
@@ -356,84 +352,13 @@ namespace SimpleAccountingAppNew.Services
         /// <summary>
         /// تحويل الصورة للرمادي لـ OCR (Text-only)
         /// </summary>
-        public byte[] ConvertToGrayscale(byte[] imageBytes)
-        {
-            try
-            {
-                var bitmap = new System.Windows.Media.Imaging.BitmapImage();
-                using (var stream = new System.IO.MemoryStream(imageBytes))
-                {
-                    bitmap.BeginInit();
-                    bitmap.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
-                    bitmap.StreamSource = stream;
-                    bitmap.EndInit();
-                }
-
-                // تحويل إلى رمادي
-                var grayscale = new System.Windows.Media.Imaging.FormatConvertedBitmap();
-                grayscale.BeginInit();
-                grayscale.Source = bitmap;
-                grayscale.DestinationFormat = System.Windows.Media.PixelFormats.Gray8;
-                grayscale.EndInit();
-
-                using (var outStream = new System.IO.MemoryStream())
-                {
-                    var encoder = new System.Windows.Media.Imaging.JpegBitmapEncoder();
-                    encoder.QualityLevel = 75;
-                    encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(grayscale));
-                    encoder.Save(outStream);
-                    return outStream.ToArray();
-                }
-            }
-            catch
-            {
-                return imageBytes;
-            }
-        }
-
-        /// <summary>
+         /// <summary>
         /// تقدير عدد التوكنز للنص
         /// </summary>
-        public int EstimateTokens(string text)
-        {
-            // تقدير تقريبي: 1 token ≈ 4 أحرف للعربية
-            return (int)Math.Ceiling(text.Length / 4.0);
-        }
-
-        /// <summary>
+         /// <summary>
         /// تقسيم النص إذا كان طويلاً جداً
         /// </summary>
-        public List<string> SplitTextIfTooLong(string text, int maxTokens = 8000)
-        {
-            if (EstimateTokens(text) <= maxTokens)
-                return new List<string> { text };
-
-            // تقسيم النص إلى أجزاء
-            var parts = new List<string>();
-            var words = text.Split(' ');
-            var currentPart = new StringBuilder();
-            var currentTokens = 0;
-
-            foreach (var word in words)
-            {
-                var wordTokens = EstimateTokens(word);
-                if (currentTokens + wordTokens > maxTokens && currentPart.Length > 0)
-                {
-                    parts.Add(currentPart.ToString());
-                    currentPart.Clear();
-                    currentTokens = 0;
-                }
-                currentPart.Append(word).Append(' ');
-                currentTokens += wordTokens;
-            }
-
-            if (currentPart.Length > 0)
-                parts.Add(currentPart.ToString());
-
-            return parts;
-        }
-
-        // اختيار النموذج لم يعد هنا: توجيه حسب التعقيد كان كودًا
+         // اختيار النموذج لم يعد هنا: توجيه حسب التعقيد كان كودًا
         // ميتًا بنماذج قديمة، والنماذج الآن مثبتة في AiSpeedPolicy
         // (Flash كامل للـSQL وFlash-Lite للصياغة) بلا اكتشاف.
 
@@ -566,13 +491,7 @@ namespace SimpleAccountingAppNew.Services
         /// <summary>
         /// مسح الـ Cache
         /// </summary>
-        public void ClearCache()
-        {
-            _memoryCache.Clear();
-            if (File.Exists(_cacheFilePath))
-                File.Delete(_cacheFilePath);
-        }
-    }
+     }
 
     /// <summary>
     /// تصنيف أنواع الأسئلة

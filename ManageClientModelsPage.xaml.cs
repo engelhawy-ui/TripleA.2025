@@ -1,20 +1,17 @@
 // ManageClientModelsPage.xaml.cs
 using Microsoft.EntityFrameworkCore;
-using System;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.Linq;
-using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Collections.Generic; // لـ List
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Views;
+using SimpleAccountingAppNew.Views.Ui;
 
 namespace SimpleAccountingAppNew
 {
-    public partial class ManageClientModelsPage : Page, INotifyPropertyChanged
+    public partial class ManageClientModelsPage : ShellHostedPage, INotifyPropertyChanged
     {
         private AppDbContext _context => DbContextManager.GetSharedContext();
         private ObservableCollection<ClientModelConfiguration> _clientModelConfigurations = new();
@@ -97,8 +94,6 @@ namespace SimpleAccountingAppNew
 
         public ManageClientModelsPage()
         {
-            _hosting = new ReportsAdminContentBehavior(
-                this, content => Content = content);
             InitializeComponent();
             // صفحة إعدادات فرعية: Admin/Manager فقط ولو فُتحت مباشرة
             GuardPagePermissionOnLoad(AppPermission.ManageSettings);
@@ -125,7 +120,7 @@ namespace SimpleAccountingAppNew
                 refreshOnActivate: RefreshOnActivate);
         }
 
-        public bool HasUnsavedChanges => IsAddingOrEditingDirty();
+        public override bool HasUnsavedChanges => IsAddingOrEditingDirty();
 
         public void RefreshOnActivate()
         {
@@ -197,7 +192,7 @@ namespace SimpleAccountingAppNew
             var source = SelectedClientModelConfiguration;
             if (source == null || source.Id == 0)
             {
-                MessageBox.Show("الرجاء تحديد نموذج قائم لنسخه.", "لا يوجد تحديد",
+                AppDialogs.Show("الرجاء تحديد نموذج قائم لنسخه.", "لا يوجد تحديد",
                     MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
@@ -235,7 +230,7 @@ namespace SimpleAccountingAppNew
             }
             else
             {
-                MessageBox.Show("الرجاء تحديد نموذج عميل لتعديله.", "لا يوجد تحديد", MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppDialogs.Show("الرجاء تحديد نموذج عميل لتعديله.", "لا يوجد تحديد", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
 
@@ -253,7 +248,7 @@ namespace SimpleAccountingAppNew
                         {
                             _context.ClientModelConfigurations.Remove(itemToDelete);
                             SaveFailureCleanup.SaveChangesOrClear(_context);
-                            MessageBox.Show("تم حذف النموذج بنجاح.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                            AppDialogs.Show("تم حذف النموذج بنجاح.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
                             LoadClientModelConfigurations();
                             ResetForm();
                         }
@@ -261,13 +256,13 @@ namespace SimpleAccountingAppNew
                     catch (Exception ex)
                     {
                         _context.ChangeTracker.Clear();
-                        MessageBox.Show(ArabicError.Format("حذف النموذج", ex.InnerException ?? ex), "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                        AppDialogs.Show(ArabicError.Format("حذف النموذج", ex.InnerException ?? ex), "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                     }
                 }
             }
             else
             {
-                MessageBox.Show("الرجاء تحديد نموذج عميل لحذفه.", "لا يوجد تحديد", MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppDialogs.Show("الرجاء تحديد نموذج عميل لحذفه.", "لا يوجد تحديد", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
 
@@ -288,7 +283,7 @@ namespace SimpleAccountingAppNew
                 string.IsNullOrWhiteSpace(WaterTankAreaTextBox.Text) ||
                 string.IsNullOrWhiteSpace(FenceLengthTextBox.Text))
             {
-                MessageBox.Show("الرجاء إدخال جميع البيانات المطلوبة.", "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppDialogs.Show("الرجاء إدخال جميع البيانات المطلوبة.", "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return false;
             }
 
@@ -300,14 +295,14 @@ namespace SimpleAccountingAppNew
                 !decimal.TryParse(WaterTankAreaTextBox.Text, out decimal waterTankArea) ||
                 !decimal.TryParse(FenceLengthTextBox.Text, out decimal fenceLength))
             {
-                MessageBox.Show("الرجاء إدخال قيم رقمية صحيحة للمساحات والأطوال.", "خطأ في الإدخال", MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppDialogs.Show("الرجاء إدخال قيم رقمية صحيحة للمساحات والأطوال.", "خطأ في الإدخال", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return false;
             }
 
             if (groundFloorArea <= 0 || repeatedFloorArea < 0 || mezzanineArea < 0 ||
                 basementArea < 0 || roofRoomsArea < 0 || waterTankArea < 0 || fenceLength < 0)
             {
-                MessageBox.Show("المساحات والأطوال لا يمكن أن تكون سالبة، ومساحة الأرضي يجب أن تكون أكبر من صفر.", "خطأ في الإدخال", MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppDialogs.Show("المساحات والأطوال لا يمكن أن تكون سالبة، ومساحة الأرضي يجب أن تكون أكبر من صفر.", "خطأ في الإدخال", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return false;
             }
 
@@ -315,7 +310,7 @@ namespace SimpleAccountingAppNew
 
             if (!_isAddingNewItem && (SelectedClientModelConfiguration == null || SelectedClientModelConfiguration.Id == 0))
             {
-                MessageBox.Show("الرجاء تحديد نموذج لتعديله أو الضغط على إضافة نموذج جديد.", "لا يوجد تحديد", MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppDialogs.Show("الرجاء تحديد نموذج لتعديله أو الضغط على إضافة نموذج جديد.", "لا يوجد تحديد", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return false;
             }
 
@@ -325,7 +320,7 @@ namespace SimpleAccountingAppNew
                 {
                     if (_context.ClientModelConfigurations.Any(item => item.ModelName == modelName))
                     {
-                        MessageBox.Show("اسم النموذج هذا موجود بالفعل.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                        AppDialogs.Show("اسم النموذج هذا موجود بالفعل.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                         return false;
                     }
 
@@ -352,7 +347,7 @@ namespace SimpleAccountingAppNew
                     {
                         if (itemToUpdate.ModelName != modelName && _context.ClientModelConfigurations.Any(item => item.ModelName == modelName && item.Id != itemToUpdate.Id))
                         {
-                            MessageBox.Show("اسم النموذج هذا موجود بالفعل لنموذج آخر.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                            AppDialogs.Show("اسم النموذج هذا موجود بالفعل لنموذج آخر.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                             return false;
                         }
 
@@ -372,7 +367,7 @@ namespace SimpleAccountingAppNew
                 }
 
                 SaveFailureCleanup.SaveChangesOrClear(_context);
-                MessageBox.Show("تم حفظ بيانات النموذج بنجاح.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                AppDialogs.Show("تم حفظ بيانات النموذج بنجاح.", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
                 LoadClientModelConfigurations();
                 ResetForm();
                 return true;
@@ -380,13 +375,13 @@ namespace SimpleAccountingAppNew
             catch (DbUpdateException ex)
             {
                 _context.ChangeTracker.Clear();
-                MessageBox.Show(ArabicError.Format("حفظ النموذج", ex.InnerException ?? ex), "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                AppDialogs.Show(ArabicError.Format("حفظ النموذج", ex.InnerException ?? ex), "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                 return false;
             }
             catch (Exception ex)
             {
                 _context.ChangeTracker.Clear();
-                MessageBox.Show(ArabicError.Format("حفظ النموذج", ex.InnerException ?? ex), "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                AppDialogs.Show(ArabicError.Format("حفظ النموذج", ex.InnerException ?? ex), "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                 return false;
             }
         }

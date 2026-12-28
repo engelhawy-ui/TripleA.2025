@@ -1,14 +1,11 @@
 ﻿using Microsoft.EntityFrameworkCore;
-using System;
 using System.Collections.ObjectModel;
-using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
-using System.Collections.Generic;
 using System.Windows.Threading; // إضافة هذه المكتبة لتحديث الوقت
 
 namespace SimpleAccountingAppNew.Views
@@ -188,8 +185,8 @@ namespace SimpleAccountingAppNew.Views
 
         private static System.Windows.Media.Brush BalanceBrush(decimal balance) =>
             balance < 0
-                ? System.Windows.Media.Brushes.Red
-                : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x2C, 0x3E, 0x50));
+                ? SimpleAccountingAppNew.Services.ThemeService.Brush("UiDangerTextBrush")
+                : SimpleAccountingAppNew.Services.ThemeService.Brush("UiTextBrush");
 
         /// <summary>
         /// تحديث الوقت والتاريخ في واجهة المستخدم.

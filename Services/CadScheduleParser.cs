@@ -1,7 +1,4 @@
-using System;
-using System.Collections.Generic;
 using System.Globalization;
-using System.Linq;
 using System.Text.RegularExpressions;
 
 namespace SimpleAccountingAppNew.Services
@@ -131,22 +128,6 @@ namespace SimpleAccountingAppNew.Services
         }
 
         // ---------- نقطة الدخول 2: صفوف TABLE جاهزة ----------
-
-        public static CadSchedule ParseRows(IReadOnlyList<string[]> rows, string title = "")
-        {
-            if (rows == null || rows.Count == 0) return null;
-            var clean = rows.Where(r => r != null && r.Any(c => !string.IsNullOrWhiteSpace(c)))
-                            .Select(r => r.Select(c => (c ?? "").Trim()).ToArray()).ToList();
-            if (clean.Count == 0) return null;
-            // عنوان محتمل في أول صف مفرد
-            if (string.IsNullOrWhiteSpace(title) && clean.Count > 1 &&
-                clean[0].Count(c => c.Length > 0) == 1 && IsTitleText(clean[0].First(c => c.Length > 0)))
-            {
-                title = clean[0].First(c => c.Length > 0);
-                clean.RemoveAt(0);
-            }
-            return BuildSchedule(clean, title, alignmentScore: 1.0);
-        }
 
         // ---------- بناء جدول من منطقة نصية ----------
 

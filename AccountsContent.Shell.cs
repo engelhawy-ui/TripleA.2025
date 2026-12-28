@@ -1,9 +1,4 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading.Tasks;
 using System.Windows;
-using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.Navigation;
 
@@ -25,27 +20,31 @@ namespace SimpleAccountingAppNew
     public partial class AccountsContent
         : IShellPageLifecycle, IShellDirtySource
     {
-        private bool _isHostedInShell;
-        private bool _cleanedUp;
+        // وجه الاستضافة المشترك؛ كسول لأن FindName
+        // يحتاج InitializeComponent منجزًا
+        private AccountsShellHostingBehavior? _hostingBacking;
+        private AccountsShellHostingBehavior _hosting =>
+            _hostingBacking ??= new AccountsShellHostingBehavior(
+                this, "HomeButton", "ExitButton");
+
+        private bool _cleanedUp => _hosting.IsCleanedUp;
 
         /// <summary>طلب انتقال لمسار Shell (routeKey + معاملات).</summary>
-        public event EventHandler<HomeRouteRequest>? RouteRequested;
+        public event EventHandler<HomeRouteRequest>? RouteRequested
+        {
+            add => _hosting.RouteRequested += value;
+            remove => _hosting.RouteRequested -= value;
+        }
 
         internal bool RequestRoute(
             string routeKey,
             IReadOnlyDictionary<string, string>? parameters = null) =>
-            AccountsShellHosting.TryRequestRoute(
-                RouteRequested, this, routeKey, parameters);
+            _hosting.RequestRoute(routeKey, parameters);
 
         public bool IsHostedInShell
         {
-            get => _isHostedInShell;
-            set
-            {
-                _isHostedInShell = value;
-                AccountsShellHosting.ApplyChrome(
-                    this, value, "HomeButton", "ExitButton");
-            }
+            get => _hosting.IsHostedInShell;
+            set => _hosting.IsHostedInShell = value;
         }
 
         /// <summary>بوابات أزرار التحرير بنفس دلالات معالجاتها القائمة.</summary>
@@ -149,8 +148,7 @@ namespace SimpleAccountingAppNew
         }
 
         public Task<bool> ConfirmLeaveAsync()
-            => AccountsShellHosting.ConfirmLeaveAsync(
-                this, IsHostedInShell, this);
+            => _hosting.ConfirmLeaveAsync(this);
 
         /// <summary>
         /// تنظيف عند الإزالة النهائية فقط (لا الإخفاء): فك
@@ -158,10 +156,8 @@ namespace SimpleAccountingAppNew
         /// </summary>
         public void Cleanup()
         {
-            if (_cleanedUp)
+            if (!_hosting.TryBeginCleanup())
                 return;
-            _cleanedUp = true;
-            RouteRequested = null;
             _context.Dispose();
         }
     }
