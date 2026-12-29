@@ -222,6 +222,20 @@ namespace SimpleAccountingAppNew
                 .HasDatabaseName(
                     "IX_SupplierPayments_Supplier_Invoice_Amount");
 
+            // إصلاح 3.5.3 (خطأ تجربة المكتب 2026-12-29):
+            // الفهرسان المغطيان أعلاه يبدآن بعمود المفتاح
+            // الأجنبي نفسه، فاتفاقية EF حذفت فهرس FK المفرد
+            // من نموذج التشغيل بينما بقيا في اللقطة والقواعد
+            // القائمة منذ الإنشاء الأول، فظهر
+            // PendingModelChangesWarning ورفض Migrate التحديث
+            // على قاعدة تجريبية فارغة. إعلانهما صراحة هنا
+            // يطابق اللقطة ويُبقي الفهرسين كما هما بلا ترحيل
+            // جديد ولا حذف من أي قاعدة قائمة.
+            modelBuilder.Entity<Transaction>()
+                .HasIndex(t => t.ClientId);
+            modelBuilder.Entity<SupplierPayment>()
+                .HasIndex(s => s.SupplierOrContractorId);
+
             // لا زرع لحسابات مستخدمين: المدير الأول يُنشأ من شاشة أول تشغيل
             // بالاسم وكلمة المرور اللذين يختارهما صاحب البرنامج، والحسابات
             // الافتراضية التاريخية تُبطَل عبر DefaultAccountGuard.

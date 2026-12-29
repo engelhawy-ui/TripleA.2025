@@ -1,5 +1,5 @@
 {
-  "Version": "v3.5.2",
+  "Version": "v3.5.3",
   "ReleaseDate": "2026-12-29",
-  "ReleaseNotes": "إصدار تجريبي v3.5.2 — شاشة فترات واعتمادات تجاوز وRLS wiring وRowVersion مرحلة 2 وطباعة اتحاد — انظر docs/changelogs/CHANGELOG-3.5.2.md"
+  "ReleaseNotes": "إصدار تجريبي v3.5.3 — إصلاح PendingModelChangesWarning الذي منع فتح 3.5.2 في تجربة المكتب — انظر docs/changelogs/CHANGELOG-3.5.3.md"
 }
