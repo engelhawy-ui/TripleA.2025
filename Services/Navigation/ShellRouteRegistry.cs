@@ -92,6 +92,9 @@ namespace SimpleAccountingAppNew.Services.Navigation
         public const string Plan4Finance = "plan4-finance-control";
         public const string Plan4Modules = "plan4-modules";
         public const string Plan4Postgres = "plan4-postgres";
+        // نقطتا Claude 1+8: فترات فعلية واعتمادات تجاوز
+        public const string AccountingPeriods = "accounting-periods";
+        public const string OverrunApprovals = "overrun-approvals";
     }
 
     /// <summary>مفاتيح مجموعات الشريط الجانبي كما في الصورة المعتمدة.</summary>
@@ -412,6 +415,18 @@ namespace SimpleAccountingAppNew.Services.Navigation
             Route(ShellRoutes.Plan4Postgres, "PostgreSQL والترحيل", ShellGroups.Plan4, "🗄",
                 AppPermission.ManageSettings, ShellRouteKind.Hosted,
                 "بوستجريس قاعدة بيانات ترحيل مطابقة", 8),
+            // إدارة الفترات الفعلية (نقطة Claude 1): إقفال
+            // مبدئي/نهائي وإعادة فتح بسبب ومعتمِد آخر،
+            // بصلاحية الإقفال نفسها (مسؤول/مدير).
+            Route(ShellRoutes.AccountingPeriods, "إدارة الفترات المحاسبية", ShellGroups.Plan4, "🗓",
+                AppPermission.CloseAccountingPeriod, ShellRouteKind.Hosted,
+                "فترات فترة محاسبية إقفال قفل شهر إعادة فتح مطابقة", 9),
+            // اعتمادات تجاوز الرصيد وحدودها (نقطة Claude 8):
+            // جدول الاعتمادات المستقل وضبط الحد السالب
+            // الصلب، بصلاحية اعتماد التجاوز نفسها.
+            Route(ShellRoutes.OverrunApprovals, "اعتمادات تجاوز الرصيد وحدودها", ShellGroups.Plan4, "⚖",
+                AppPermission.ApproveBalanceOverrun, ShellRouteKind.Hosted,
+                "تجاوز رصيد اعتماد حد سالب صلب عهدة خزينة", 10),
 
             // ---------- إجراءات القائمة العلوية ----------
             Route(ShellRoutes.About, "حول البرنامج", ShellGroups.Admin, "ℹ",

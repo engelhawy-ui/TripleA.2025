@@ -810,6 +810,28 @@ namespace SimpleAccountingAppNew.Services.OwnersUnion
         }
 
         /// <summary>
+        /// كشف وحدة واحدة مفصّل للطباعة/التصدير: مطالباتها
+        /// وسداداتها سطرًا سطرًا وموقفها الكلي، من جداول
+        /// الاتحاد القائمة وحدها وبنطاق مجلس الاتحاد نفسه
+        /// (عضو المجلس لا يرى كشف وحدة خارج اتحاده).
+        /// </summary>
+        public async Task<OwnersUnitStatement> UnitStatementAsync(
+            int associationId, int unitId, DateTime? today = null)
+        {
+            RequireBoardScope(associationId);
+            var association = await _context.OwnersAssociations
+                    .FindAsync(associationId)
+                ?? throw new OwnersUnionException("الاتحاد غير موجود.");
+            var unit = (await ListUnitsAsync(associationId))
+                    .FirstOrDefault(u => u.Id == unitId)
+                ?? throw new OwnersUnionException(
+                    "الوحدة غير موجودة في هذا الاتحاد.");
+            var charges = await ListChargesAsync(associationId);
+            return OwnersUnionLogic.BuildUnitStatement(
+                association, unit, charges, today ?? DateTime.Today);
+        }
+
+        /// <summary>
         /// تنبيهات استحقاق الاتحاد (متأخر وقريب) مشتقة حية —
         /// نفس أرقام مواقف الوحدات والبيان، بلا جدول موازٍ.
         /// </summary>

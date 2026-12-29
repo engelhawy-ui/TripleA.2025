@@ -68,6 +68,35 @@ namespace SimpleAccountingAppNew.Services.OwnersUnion
         decimal OverdueAmount, int OverdueCount,
         DateTime? NextDueDate, decimal NextDueAmount);
 
+    /// <summary>سطر مطالبة واحد في كشف وحدة مفصّل.</summary>
+    public sealed record OwnersUnitStatementLine(
+        int ChargeId, string ChargeTitle, string? PeriodLabel,
+        DateTime DueDate, decimal Amount, decimal Paid,
+        decimal Remaining, string Status, bool IsCancelled);
+
+    /// <summary>
+    /// سداد واحد في كشف وحدة مفصّل. المعكوس يبقى ظاهرًا
+    /// بسببه ولا يدخل أي مجموع (EffectiveAmount صفر).
+    /// </summary>
+    public sealed record OwnersUnitStatementPayment(
+        int PaymentId, string ChargeTitle, DateTime PaidAt,
+        decimal Amount, string? Method, string? Reference,
+        bool IsReversed, string? ReversalReason,
+        bool OnCancelledCharge = false);
+
+    /// <summary>
+    /// كشف وحدة واحدة مفصّل: موقفها الكلي (نفس أرقام
+    /// BuildUnitBalances حرفيًا) وسطور مطالباتها وسداداتها
+    /// سطرًا سطرًا من جداول الاتحاد القائمة — لا مصدر ثانٍ.
+    /// المطالبات الملغاة تظهر موسومة خارج المجاميع،
+    /// والسدادات المعكوسة تظهر موسومة خارج المسدد.
+    /// </summary>
+    public sealed record OwnersUnitStatement(
+        int AssociationId, string AssociationName,
+        OwnersUnitBalance Balance, DateTime AsOf,
+        IReadOnlyList<OwnersUnitStatementLine> Lines,
+        IReadOnlyList<OwnersUnitStatementPayment> Payments);
+
     /// <summary>
     /// ملخص اتحاد لإدارة مستمرة: مطالب/محصّل/متبقٍ/متأخر،
     /// مصروفات ورصيد صندوق، وعدد الوحدات المشاركة. كل رقم
@@ -544,6 +573,73 @@ namespace SimpleAccountingAppNew.Services.OwnersUnion
                     next.Charge == null ? 0m : next.Remaining));
             }
             return result;
+        }
+
+        /// <summary>
+        /// كشف وحدة مفصّل من مطالبات الاتحاد القائمة: موقف
+        /// كلي مطابق لجدول مواقف الوحدات، وسطر لكل مطالبة
+        /// عليها (الملغاة موسومة خارج المجاميع كما في
+        /// الموقف)، وكل سداداتها بترتيب التاريخ (المعكوس
+        /// موسوم بسببه وخارج المسدد). بلا إعادة حساب موازية:
+        /// المسدد والمتبقي والمتأخر من نفس دوال الموقف.
+        /// </summary>
+        public static OwnersUnitStatement BuildUnitStatement(
+            OwnersAssociation association, OwnersUnit unit,
+            IReadOnlyList<OwnersCharge> charges, DateTime today)
+        {
+            if (association == null)
+                throw new OwnersUnionException("اتحاد الكشف مطلوب.");
+            if (unit == null)
+                throw new OwnersUnionException("وحدة الكشف مطلوبة.");
+            if (unit.AssociationId != association.Id)
+                throw new OwnersUnionException(
+                    "الوحدة لا تتبع هذا الاتحاد — اختر وحدة منه.");
+
+            var balance = BuildUnitBalances(
+                new[] { unit }, charges, today)[0];
+            var mine = (charges ?? Array.Empty<OwnersCharge>())
+                .SelectMany(c => c.Lines
+                    .Where(l => l.UnitId == unit.Id)
+                    .Select(l => (Charge: c, Line: l)))
+                .OrderBy(x => x.Charge.DueDate)
+                .ThenBy(x => x.Charge.Id)
+                .ToList();
+
+            var lines = mine.Select(x =>
+            {
+                bool cancelled = x.Charge.Status
+                    == OwnersUnionConstants.ChargeCancelled;
+                decimal paid = RoundMoney(x.Line.Payments
+                    .Sum(p => p.EffectiveAmount));
+                return new OwnersUnitStatementLine(
+                    x.Charge.Id, x.Charge.Title,
+                    x.Charge.PeriodLabel, x.Charge.DueDate.Date,
+                    RoundMoney(x.Line.Amount), paid,
+                    Remaining(x.Line.Amount,
+                        x.Line.Payments.Select(p => p.EffectiveAmount)),
+                    cancelled ? "ملغاة" : LineStatus(
+                        x.Line.Amount, paid, x.Charge.DueDate, today),
+                    cancelled);
+            }).ToList();
+
+            var payments = mine
+                .SelectMany(x => x.Line.Payments.Select(p =>
+                    (Charge: x.Charge, Payment: p)))
+                .OrderBy(x => x.Payment.PaidAt)
+                .ThenBy(x => x.Payment.Id)
+                .Select(x => new OwnersUnitStatementPayment(
+                    x.Payment.Id, x.Charge.Title,
+                    x.Payment.PaidAt.Date,
+                    RoundMoney(x.Payment.Amount),
+                    x.Payment.Method, x.Payment.Reference,
+                    x.Payment.IsReversed, x.Payment.ReversalReason,
+                    x.Charge.Status
+                        == OwnersUnionConstants.ChargeCancelled))
+                .ToList();
+
+            return new OwnersUnitStatement(
+                association.Id, association.Name, balance,
+                today.Date, lines, payments);
         }
 
         /// <summary>ملخص اتحاد كلي من وحداته ومطالباته ومصروفاته.</summary>

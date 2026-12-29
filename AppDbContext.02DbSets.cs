@@ -271,6 +271,9 @@ namespace SimpleAccountingAppNew
         // نقطتا Claude 1+2: فترات محاسبية فعلية وأحداثها الإلحاقية.
         public DbSet<AccountingPeriod> AccountingPeriods { get; set; }
         public DbSet<AccountingPeriodEvent> AccountingPeriodEvents { get; set; }
+        // نقطة Claude 8: جدول اعتمادات تجاوز الرصيد المستقل
+        // الإلحاقي (شاشة الاعتمادات وحدّا التجاوز).
+        public DbSet<BalanceOverrunApproval> BalanceOverrunApprovals { get; set; }
 
         protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
         {
@@ -304,8 +307,15 @@ namespace SimpleAccountingAppNew
                 {
                     var (settings, secret) = PostgresRuntimeProvider
                         .RequireEffectiveConfiguration();
+                    // نقطة 5: سياق جلسة RLS من المستخدم
+                    // المسجل لحظة فتح كل اتصال (app.* +
+                    // تدقيق). قبل الدخول لا هوية وقيم فارغة
+                    // صراحة؛ آمن ما لم يُطبّق سكربت RLS،
+                    // وتطبيقه بوابته حلّ ما قبل الدخول أولًا
+                    // (docs/CLAUDE-FIX-5-SERVER-SECURITY.md).
                     PostgresRuntimeProvider.Configure(
-                        optionsBuilder, settings, secret);
+                        optionsBuilder, settings, secret,
+                        CurrentUserSessionIdentity.Current);
                 }
             }
         }
@@ -360,6 +370,9 @@ namespace SimpleAccountingAppNew
                 .Configure(modelBuilder);
             // نقطتا Claude 1+2: قفل فترات فعلي وعكس بدل حذف.
             AccountingPeriodAndReversalConfiguration
+                .Configure(modelBuilder);
+            // نقطة Claude 8: فهارس جدول اعتمادات التجاوز.
+            BalanceOverrunApprovalConfiguration
                 .Configure(modelBuilder);
 
             // PostgreSQL: تواريخ البرنامج ساعة حائط محلية كما

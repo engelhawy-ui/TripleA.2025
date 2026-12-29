@@ -84,7 +84,8 @@ namespace SimpleAccountingAppNew
                         or EntityState.Modified or EntityState.Deleted)
                 .Where(e => PeriodGuardRegistry.IsGuarded(e.Entity)
                     || e.Entity is AccountingPeriod
-                    || e.Entity is AccountingPeriodEvent)
+                    || e.Entity is AccountingPeriodEvent
+                    || e.Entity is BalanceOverrunApproval)
                 .ToList();
 
         private static DateTime? OriginalGuardedDate(
@@ -186,6 +187,30 @@ namespace SimpleAccountingAppNew
                             "حدث فترة محاسبية سجل إلحاقي لا يُعدَّل " +
                             "ولا يُحذف؛ سجّل انتقالًا جديدًا بدل " +
                             "تعديل التاريخ. لم يُحفظ أي تغيير.");
+                    continue;
+                }
+
+                // اعتماد تجاوز الرصيد (نقطة 8) إلحاقي كحدث
+                // الفترة: لا تعديل ولا حذف، وإدراجه بجلسة
+                // موجودة بصلاحية الاعتماد وحدها.
+                if (entry.Entity is BalanceOverrunApproval)
+                {
+                    if (entry.State is EntityState.Modified
+                        or EntityState.Deleted)
+                        throw new InvalidOperationException(
+                            "اعتماد تجاوز رصيد سجل إلحاقي لا يُعدَّل " +
+                            "ولا يُحذف؛ التصحيح حركة واعتماد جديدان. " +
+                            "لم يُحفظ أي تغيير.");
+                    if (role.HasValue
+                        && entry.State == EntityState.Added
+                        && !PermissionService.Can(
+                            role,
+                            AppPermission.ApproveBalanceOverrun))
+                        throw new PermissionDeniedException(
+                            AppPermission.ApproveBalanceOverrun,
+                            PermissionService.DeniedMessage(
+                                role,
+                                AppPermission.ApproveBalanceOverrun));
                     continue;
                 }
 

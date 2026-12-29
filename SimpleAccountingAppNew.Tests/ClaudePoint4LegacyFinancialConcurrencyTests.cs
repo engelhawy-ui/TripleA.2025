@@ -69,12 +69,12 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         [Fact]
-        public void Model_FiveTablesHaveToken_RegistryMatches()
+        public void Model_TwelveTablesHaveToken_RegistryMatches()
         {
             using var context = NewContext();
             var protectedTables = ModelHygieneRegistries
                 .LegacyFinancialVersionProtectedTables;
-            Assert.Equal(5, protectedTables.Length);
+            Assert.Equal(12, protectedTables.Length);
             foreach (string table in protectedTables)
             {
                 var entity = context.Model.GetEntityTypes()
@@ -84,7 +84,7 @@ namespace SimpleAccountingAppNew.Tests
                 Assert.True(token.IsConcurrencyToken, table);
                 Assert.Equal(typeof(long), token.ClrType);
             }
-            // لا ادعاء حماية لغير الخمسة: أي جدول قديم آخر
+            // لا ادعاء حماية لغير الاثني عشر: أي جدول قديم آخر
             // بلا توكن يبقى ظاهرًا كما هو حتى مرحلته.
             var legacyWithoutToken = context.Model
                 .GetEntityTypes()

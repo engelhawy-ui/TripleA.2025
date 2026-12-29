@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models.Plan4;
 using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Services.Export;
 using SimpleAccountingAppNew.Services.Plan4.Persistence;
 using SimpleAccountingAppNew.Services.OwnersUnion;
 using SimpleAccountingAppNew.Services.Plan4.OwnersGovernance;
@@ -761,6 +762,84 @@ namespace SimpleAccountingAppNew.Views.Plan4
                 receipt,
                 _snapshot?.AssociationName ?? DemoAssociationName,
                 UnitLabel(receipt.UnitId));
+
+        // طباعة/تصدير إيصال مفرد مرقّم من لقطته نفسها عبر
+        // محرك الطباعة الموحد (صلاحية وتدقيق مركزيان).
+        // التجريبي وسداد PAY القائم يخرجان بختمهما الصريح
+        // حتى لا يُقرأ أيٌّ منهما إيصالًا رسميًا محفوظًا.
+        private ReportDocument? SelectedReceiptDocument()
+        {
+            if (ReceiptsGrid.SelectedItem is not ReceiptRow row)
+            {
+                ActionStatusText.Text =
+                    "اختر إيصالًا من الجدول لطباعته أو تصديره.";
+                return null;
+            }
+            string? stamp = _demo
+                ? "بيانات تجريبية موسومة — في الذاكرة فقط، " +
+                  "لا يُحفظ ولا يُعتمد."
+                : _snapshot != null
+                    && !_receiptIdByNumber.ContainsKey(row.Receipt.Number)
+                    ? "سداد فعلي — PAY-… معرّف مصدري لا رقم " +
+                      "إيصال مرقّم محفوظ."
+                    : null;
+            return OwnersSingleReportOutput.ReceiptDocument(
+                row.Receipt,
+                _snapshot?.AssociationName ?? DemoAssociationName,
+                UnitLabel(row.Receipt.UnitId), stamp);
+        }
+
+        private void PrintReceiptButton_Click(
+            object sender, RoutedEventArgs e) =>
+            SafeWindowOps.Observe(
+                PrintReceiptButton_ClickAsync(),
+                nameof(PrintReceiptButton_Click));
+
+        private async Task PrintReceiptButton_ClickAsync()
+        {
+            try
+            {
+                if (SelectedReceiptDocument() is not ReportDocument doc)
+                    return;
+                var result = await OwnersSingleReportOutput.PrintAsync(
+                    doc, "إيصال تحصيل اتحاد ملاك",
+                    doc.Header.EntityCode);
+                ActionStatusText.Text = result.Success
+                    ? $"أُرسل الإيصال {doc.Header.EntityCode} للطباعة."
+                    : result.ErrorMessage ?? "تعذرت طباعة الإيصال.";
+            }
+            catch (Exception ex)
+            {
+                ActionStatusText.Text =
+                    "تعذرت طباعة الإيصال: " + ex.Message;
+            }
+        }
+
+        private void ExportReceiptButton_Click(
+            object sender, RoutedEventArgs e) =>
+            SafeWindowOps.Observe(
+                ExportReceiptButton_ClickAsync(),
+                nameof(ExportReceiptButton_Click));
+
+        private async Task ExportReceiptButton_ClickAsync()
+        {
+            try
+            {
+                if (SelectedReceiptDocument() is not ReportDocument doc)
+                    return;
+                var result = await OwnersSingleReportOutput.ExportAsync(
+                    doc, "إيصال تحصيل اتحاد ملاك",
+                    Window.GetWindow(this), doc.Header.EntityCode);
+                if (!result.Success)
+                    ActionStatusText.Text =
+                        result.ErrorMessage ?? "تعذر تصدير الإيصال.";
+            }
+            catch (Exception ex)
+            {
+                ActionStatusText.Text =
+                    "تعذر تصدير الإيصال: " + ex.Message;
+            }
+        }
 
         // مدخلات الإجراءات تعمل في الفعلي المحفوظ
         // والتجريبي الموسوم؛ الفارغ بلا بيانات يحرّكها.

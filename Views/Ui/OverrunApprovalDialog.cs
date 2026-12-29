@@ -13,12 +13,16 @@ namespace SimpleAccountingAppNew.Views.Ui
     /// ويكتب نصه، وزر الاعتماد معطّل حتى يكتمل السبب؛
     /// الإلغاء/Escape/X هو الافتراضي الآمن كـSafeConfirm.
     /// النتيجة عند الاعتماد تحمل نص سبب التدقيق ليضعه مسار
-    /// الحفظ حول SaveChanges في معاملته نفسها.
+    /// الحفظ حول SaveChanges في معاملته نفسها، وبيانات
+    /// الاعتماد نفسها (OverrunApprovalData) ليسجّلها مسار
+    /// الحفظ في جدول الاعتمادات المستقل داخل المعاملة
+    /// ذاتها عبر OverrunApprovalService.AddToContext.
     /// </summary>
     public static class OverrunApprovalDialog
     {
         public sealed record Result(
-            bool CanProceed, string? AuditReason);
+            bool CanProceed, string? AuditReason,
+            OverrunApprovalData? Approval = null);
 
         public static Result TryApprove(
             Window? owner,
@@ -194,7 +198,15 @@ namespace SimpleAccountingAppNew.Views.Ui
                     MessageBoxButton.OK, MessageBoxImage.Warning);
                 return new Result(false, null);
             }
-            return new Result(true, decision.AuditReason);
+            return new Result(true, decision.AuditReason,
+                new OverrunApprovalData(
+                    movementLabel,
+                    decision.Checks
+                        .Where(c => c.IsOverrun).ToList(),
+                    categoryBox.SelectedItem as string ?? string.Empty,
+                    reasonBox.Text,
+                    approverName ?? string.Empty,
+                    role));
         }
     }
 }

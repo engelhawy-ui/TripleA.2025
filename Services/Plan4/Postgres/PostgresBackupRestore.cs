@@ -58,18 +58,6 @@ namespace SimpleAccountingAppNew.Services.Plan4.Postgres
         TimeSpan Duration,
         int ArchiveEntries);
 
-    /// <summary>قياس RPO/RTO من بروفة استعادة فعلية لا تقدير.</summary>
-    public sealed record PgRecoveryMeasurement(
-        TimeSpan Rpo,
-        TimeSpan Rto,
-        DateTimeOffset BackupPointUtc,
-        DateTimeOffset RecoveredToUtc,
-        DateTimeOffset RestoreFinishedUtc)
-    {
-        public bool MeetsTargets(TimeSpan maxRpo, TimeSpan maxRto) =>
-            Rpo <= maxRpo && Rto <= maxRto;
-    }
-
     public static class PostgresBackupRestore
     {
         private const string Magic = "T3APGBK1";

@@ -247,6 +247,12 @@ namespace SimpleAccountingAppNew.Models.SiteManagement
         public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
         public string SyncId { get; set; } = Guid.NewGuid().ToString();
 
+        // خطة 4 مهمة 46 مرحلة ثانية: توكن تزامن متفائل
+        // (RowVersionBump مركزيًا؛ شرطه في WHERE يرفض
+        // حفظًا متزامنًا فوق حفظ سابق بدل مسحه صامتًا).
+        // الصفوف القائمة تبدأ 0 من الترحيل الإضافي.
+        public long RowVersion { get; set; }
+
         public virtual SiteProject Project { get; set; } = null!;
         public virtual SiteProjectStage? Stage { get; set; }
         public virtual ICollection<ChangeOrderLine> Lines { get; set; } =

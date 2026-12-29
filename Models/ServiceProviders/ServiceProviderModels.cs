@@ -189,6 +189,12 @@ namespace SimpleAccountingAppNew.Models.ServiceProviders
         public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
         public DateTime? UpdatedAtUtc { get; set; }
 
+        // خطة 4 مهمة 46 مرحلة ثانية: توكن تزامن متفائل
+        // (RowVersionBump مركزيًا؛ شرطه في WHERE يرفض
+        // حفظًا متزامنًا فوق حفظ سابق بدل مسحه صامتًا).
+        // الصفوف القائمة تبدأ 0 من الترحيل الإضافي.
+        public long RowVersion { get; set; }
+
         public virtual ServiceProviderAssignment Assignment { get; set; }
             = null!;
     }

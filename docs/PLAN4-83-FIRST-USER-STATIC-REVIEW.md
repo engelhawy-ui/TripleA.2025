@@ -326,3 +326,213 @@
 - لم يُبنَ المشروع ولم تُلمس بيانات ولم يُنشر شيء. الشجرة كانت
   متسخة قبل المهمة (موجات Plan4) فلا يُنسب كل diff فيها لهذه
   المهمة؛ الإصلاحات أعلاه هي وحدها منها.
+
+
+---
+
+# ملحق ٢٠٢٦-١٢-٢٩ — إعادة مراجعة ساكنة على الحالة الحالية (مهمة ٨٣ لا تُغلق)
+
+الشجرة وقت المراجعة متسخة بشغل مسارات متوازية (وجهتا فترات
+محاسبية واعتمادات تجاوز جديدتان ضمنها)؛ المراجعة على الحالة
+كما وُجدت، وكل عيب منسوب لملفه/سطره. لا بناء ولا تشغيل ولا
+لقطات في هذه المراجعة — بوابة ويندوز آخر الملحق شرط إغلاق.
+
+## أ) ما تغيّر منذ مراجعة ٢٨ ديسمبر (بنود متجاوزة)
+
+- **طباعة/تصدير Plan4 لم تعد غائبة** (§٤-ب-١ سابقًا): أقسام
+  خطة ٤ التسعة بشريط طباعة/تصدير موحد ٩/٩ يلتقط جداول
+  الشاشة (`Views/Ui/SectionReportToolbar.cs`،
+  `Services/Export/SectionReportService.cs`)، واتحاد الملاك
+  بتبويبيه وشريطيه، وفوقها تقارير مفردة: إيصال مرقّم
+  وكشف وحدة (`Services/Export/OwnersSingleReportService.cs`).
+- **ازدواجية اتحاد الملاك حُلّت مدخلًا** (§٤-ج-٥ سابقًا):
+  مدخل مرئي واحد «اتحاد الملاك» بمنتقي مشترك وتبويبين
+  (`Views/OwnersUnion/OwnersUnionUnifiedContent.xaml`)،
+  والمسار القديم `plan4-owners-union` رابط عميق مخفي
+  يفتح تبويب الحوكمة (`ShellRouteRegistry.cs:391`).
+- الوجهات صارت **٦٩** (٥٩ مستضافة، ٥ حوارات، ٥ إجراءات؛
+  ٤١ في الشريط و٢٨ بلا ظهور) بإضافة
+  `accounting-periods` و`overrun-approvals`
+  (`ShellRouteRegistry.cs:421,427`)، وكلتاهما RTL وجداولها
+  بلا تظليل متناوب وبعقد ReportsAdmin (اتساخ/تحديث).
+
+## ب) فحص ساكن آلي ٢٩ ديسمبر (نتائج مقاسة)
+
+- ١١٩ ملف XAML (خارج Installer/obj): **١٠٣٧ زرًا/بند
+  قائمة/رابطًا، بلا معالج: صفر، معالج مسمى مفقود: صفر**
+  (١٥ معالجًا بلا لاحقة `_Click` تحققت موجودة في
+  `ExcelFilesPage.01PreparePreviewPrint.cs:320,323`)،
+  ٨١ تبويبًا.
+- **ألوان حرفية `#` في XAML: صفر**؛ ألوان مسماة
+  (White/Black/…): صفر؛ `Brushes.*` غير الشفاف/الأبيض
+  في الواجهة: صفر. رموز النص أبيض نقي `#FFFFFF` داكنًا
+  وأسود نقي `#000000` فاتحًا (`Views/Ui/ThemeService.cs:501-507,615-621`).
+- **تظليل متناوب**: كل `AlternatingRowBackground` في
+  XAML على `UiSurfaceBrush` — صفر استثناء، جداول كتابة
+  بلا تظليل.
+- **RTL**: كل جذر UserControl/Window/Page باتجاه
+  `RightToLeft` صريح — صفر جذر بلا اتجاه.
+- نصوص «قريبًا/تحت الإنشاء» كوعد ميزة: صفر (الوارد
+  «تنتهي قريبًا» حالة بيانات حقيقية).
+
+## ج) عيوب مكتشفة في هذه الجولة
+
+### أُصلحت (صغيرة آمنة، داخل ملفات الاتحاد فقط)
+
+1. **تحميل مزدوج متزامن لطبقة التشغيل عند فتح الشاشة
+   الموحدة**: `Loaded` الطبقة و`Loaded` الموحدة يطلبان
+   `RefreshAsync` معًا على نفس السياق والجداول بلا حارس
+   إعادة دخول. أُضيف حارس + طلب معلّق يُعاد باختياره
+   (`Views/OwnersUnion/OwnersUnionContent.xaml.cs` —
+   `RefreshAsync`)، فلا يضيع تغيير اتحاد أثناء التحميل.
+2. **زر «إنشاء/تعديل اتحاد» يبدّل التبويب فقط** فيبحث
+   أول مستخدم عن حقل الاسم بنفسه. صار يركّز حقل اسم
+   الاتحاد ويجلبه للعرض
+   (`OwnersUnionUnifiedContent.xaml.cs` —
+   `CreateEditAssociation_Click` +
+   `OwnersUnionContent.FocusAssociationForm`).
+
+### باقية — موثقة لبوابة ويندوز/قرار (لم تُصلح هنا)
+
+1. **(P1) خروج مباشر بلا حارس مغادرة صريح** باقٍ في
+   صفحات مستضافة: `Views/BackupRestoreWindow.02CloudSync.cs:307`،
+   `ManageTemplatePlaceholdersPage.xaml.cs:751`،
+   `SuppliersContent.xaml.cs:395`، `TreasuryPage.xaml.cs:277`،
+   `UserManagementPage.xaml.cs:586`،
+   `AccountsContent.04SearchBalances.cs:160`،
+   `PurchaseInvoicesContent.06PriceBookExport.cs:362`،
+   `ExcelFilesPage.01PreparePreviewPrint.cs:342`،
+   `OfficeAccountsContent.03ClearLoadTotals.cs:128`،
+   `SupplierPaymentsContent.03PrintExportNavigation.cs:387`،
+   `EmployeesPage.02SaveDeleteService.cs:372` و
+   `EmployeesPage.03PhotoFiles.cs:343` — تأكيد ثم
+   `App.ShutdownApplication()`؛ يلزم إثبات ويندوز أن
+   حارس الإغلاق يُحترم ثم توحيد على إجراء الخروج
+   المركزي (خارج نطاق ملفات الاتحاد/التنقل الآمن هنا).
+2. **(P1) وجهات بلا عقد اتساخ**: Plan4 التسع عبر
+   `Plan4Section`/`Wrap` (`ShellRouteFactory.cs:373,660`)
+   و`Wrap` وحده لاستيراد AutoCAD والشركات، واتحاد
+   الملاك الموحد بتحديث/تنظيف بلا `dirtySource`
+   (`ShellRouteFactory.cs:619-660`) — إدخال نموذج غير
+   محفوظ يضيع صامتًا عند التنقل. تصميم تتبع اتساخ لكل
+   صفحة، لا إصلاح أعمى.
+3. **(P2) المساعدة بلا أقسام جديدة**: `Services/HelpCatalog.cs`
+   (١٦٨ سطرًا) بلا موضوع لاتحاد الملاك أو أي وجهة Plan4
+   أو الفترات/اعتمادات التجاوز أو الظلي/الأسس — أول
+   مستخدم يبحث في المساعدة عن قسم جديد لا يجد شيئًا.
+4. **(P2) حوارات حفظ ملف خارج تدقيق التصدير** باقية:
+   `Views/SiteManagement/ChangeOrderWindow.xaml.cs:521,537`،
+   `Views/SiteManagement/ImportScheduleWindow.xaml.cs:186`،
+   `Views/SiteManagement/SnagReportsWindow.cs:124`،
+   `AIChatPage.05History.cs:289`،
+   `AccountsContent.08EInvoiceDraftDialog.cs:254`،
+   `EmployeesPage.03PhotoFiles.cs:282` — الحل مساعد
+   تسجيل واحد لكل SaveFileDialog (قرار أوسع).
+5. **(P2) طباعة بيان فترة الاتحاد وكشف مقدم خدمة نص
+   صافي** بلا معاينة/ترويسة (مسجلة تدقيقًا منذ إصلاح
+   ٢٨ ديسمبر §٣-٤) — توحيدهما على المستند الموحد كما
+   جرى للإيصال/الكشف المفردين قرار شكل متبقٍ.
+6. **(P3) وجهات لا تُوجد إلا بالبحث**: الأسس المهنية
+   والظلي والشركات بلا شريط ولا مدخل وارد ظاهر
+   (جدول §د)؛ إظهارها يمس الصورة المعتمدة — قرار مالك.
+7. **(P3) عناوين مكررة وقيم افتراضية مملوءة** كما في
+   §٤-ج-٢/٣ سابقًا (إعدادات/AutoCAD) — باقية بلا تغيير.
+
+## د) قائمة فحص الوجهات الـ٦٩ (سجل/مصنع/لقطة ويندوز)
+
+عمود «سجل» سطر الوجهة في `Services/Navigation/ShellRouteRegistry.cs`،
+والمحتوى ذراعها في `ShellRouteFactory.cs`. خانة اللقطة
+تُعلَّم على ويندوز فقط (فاتح/داكن) — فارغة هنا بصدق.
+
+| الوجهة | المفتاح | النوع | شريط | المحتوى (المصنع) | سجل | لقطة ويندوز |
+|---|---|---|---|---|---:|---|
+| الرئيسية | `home` | Hosted | نعم | `Home(new HomeContentControl())` | 148 | ☐ |
+| الإشعارات | `notifications` | Hosted | — | `Notifications(new NotificationsPage())` | 152 | ☐ |
+| بحث شامل | `global-search` | Dialog | — | `GlobalSearch(owner, onRouteRequested)` | 156 | ☐ |
+| المساعدة | `help` | Dialog | — | `new HelpWindow(openHelpScreen) { Owner = owner }` | 159 | ☐ |
+| حسابات العملاء | `client-accounts` | Hosted | نعم | `ClientAccounts(parameters)` | 164 | ☐ |
+| إدارة العملاء | `clients` | Hosted | نعم | `Clients(parameters)` | 169 | ☐ |
+| ملخص أرصدة العملاء | `client-balances` | Hosted | نعم | `ClientBalances(parameters)` | 174 | ☐ |
+| العقود المهنية | `contracts` | Hosted | نعم | `Contracts( new ProfessionalContractsPage( parameters.GetInt(ShellParam` | 178 | ☐ |
+| متابعة المعاملات | `workflow` | Hosted | نعم | `Workflow()` | 182 | ☐ |
+| ملفات Excel للعميل | `client-excel-files` | Hosted | — | `ReportsAdmin( new ExcelFilesPageContent( parameters.GetInt(ShellParame` | 186 | ☐ |
+| متابعة المواقع | `sites` | Hosted | نعم | `Sites()` | 191 | ☐ |
+| قائمة المهام | `todo` | Hosted | نعم | `Todo()` | 196 | ☐ |
+| استيراد AutoCAD | `autocad-import` | Hosted | نعم | `Wrap(new AutoCADImportPage()), // W4 — المواقع والمعاملات` | 200 | ☐ |
+| تفاصيل مشروع الموقع | `site-project` | Hosted | — | `SiteProject(parameters)` | 208 | ☐ |
+| قوالب مراحل المواقع | `site-templates` | Hosted | — | `SiteTemplates()` | 211 | ☐ |
+| تفاصيل المعاملة | `workflow-details` | Hosted | — | `WorkflowDetails(parameters), // W5 — الحسابات` | 214 | ☐ |
+| الخزينة | `treasury` | Hosted | نعم | `Treasury()` | 222 | ☐ |
+| الموردون والمقاولون | `suppliers` | Hosted | نعم | `Suppliers(parameters)` | 226 | ☐ |
+| مقدم خدمة | `service-provider` | Hosted | نعم | `ServiceProvider(), // W6 — التقارير والإدارة والإعدادات` | 235 | ☐ |
+| فواتير الشراء | `purchase-invoices` | Hosted | نعم | `PurchaseInvoices(parameters)` | 238 | ☐ |
+| مدفوعات الموردين | `supplier-payments` | Hosted | نعم | `SupplierPayments(parameters)` | 243 | ☐ |
+| كشف حساب المورد | `supplier-statement` | Hosted | — | `SupplierStatement()` | 247 | ☐ |
+| مصروفات المكتب | `office-expenses` | Hosted | نعم | `OfficeExpenses(parameters)` | 251 | ☐ |
+| اتحاد الملاك | `owners-union` | Hosted | نعم | `OwnersUnion(parameters)` | 257 | ☐ |
+| عروض الموردين | `supplier-quotes` | Hosted | — | `ReportsAdmin( new SupplierQuotesContent( parameters.GetInt(ShellParame` | 263 | ☐ |
+| مركز التقارير | `reports-center` | Hosted | نعم | `ReportsAdmin(new ReportsCenterWindowContent())` | 269 | ☐ |
+| لوحة المعلومات | `dashboard` | Hosted | نعم | `ReportsAdmin(new DashboardPageContent())` | 273 | ☐ |
+| التقارير المتقدمة | `advanced-reports` | Hosted | — | `ReportsAdmin(new AdvancedReportsWindowContent())` | 277 | ☐ |
+| تقرير مخصص | `custom-report` | Hosted | — | `ReportsAdmin(new CustomReportWindowContent())` | 280 | ☐ |
+| تقارير الخزينة | `treasury-reports` | Hosted | — | `ReportsAdmin(new TreasuryReportsPageContent())` | 283 | ☐ |
+| سجل حركات الخزينة | `treasury-history` | Hosted | — | `TreasuryHistory()` | 286 | ☐ |
+| التدفق النقدي المتوقع | `cashflow-forecast` | Hosted | — | `ReportsAdmin(new CashFlowForecastWindowContent())` | 290 | ☐ |
+| تقارير المواقع | `site-reports` | Hosted | — | `SiteReports(parameters)` | 294 | ☐ |
+| سجل تدقيق التصدير والطباعة | `export-audit` | Hosted | — | `ReportsAdmin(new ExportAuditWindowContent())` | 297 | ☐ |
+| سجل التدقيق | `audit-trail` | Hosted | — | `ReportsAdmin(new AuditTrailWindowContent())` | 300 | ☐ |
+| الدفتر الظلّي والإقفال | `shadow-ledger` | Hosted | — | `ReportsAdmin(new ShadowLedgerContent())` | 306 | ☐ |
+| الأسس المهنية — قراءة ومسودات | `professional-drafts` | Hosted | — | `ReportsAdmin(new ProfessionalDraftsContent())` | 312 | ☐ |
+| إدارة الموظفين | `employees` | Hosted | نعم | `Employees(parameters)` | 318 | ☐ |
+| الشركاء وتوزيع الأرباح | `partners` | Hosted | نعم | `Partners(parameters)` | 322 | ☐ |
+| إدارة المستخدمين | `users` | Hosted | نعم | `ReportsAdmin(new UserManagementPageContent())` | 326 | ☐ |
+| النسخ الاحتياطي | `backup` | Hosted | نعم | `ReportsAdmin(new BackupRestoreWindowContent( scrollToCloudSync: parame` | 330 | ☐ |
+| المساعد الذكي | `ai-chat` | Hosted | نعم | `ReportsAdminPage( new AIChatPage(), page => page.IsShellHosted = true)` | 334 | ☐ |
+| المستندات والانتهاءات | `document-expiries` | Hosted | نعم | `ReportsAdmin( new DocumentExpiriesContent( parameters.GetInt(ShellPara` | 340 | ☐ |
+| الإعدادات | `settings` | Hosted | نعم | `Settings(parameters)` | 345 | ☐ |
+| أسعار الخامات والتسعير | `material-prices` | Hosted | نعم | `ReportsAdminPage( new MaterialPricesPage(), page => page.IsShellHosted` | 349 | ☐ |
+| إدارة المهندسين | `manage-engineers` | Hosted | نعم | `ReportsAdminPage( new ManageEngineersPage(), page => page.IsShellHoste` | 353 | ☐ |
+| تكاليف التراخيص | `manage-license-costs` | Hosted | نعم | `ReportsAdminPage( new ManageLicenseCostsPage(), page => page.IsShellHo` | 356 | ☐ |
+| نماذج العملاء | `manage-client-models` | Hosted | نعم | `ReportsAdminPage( new ManageClientModelsPage(), page => page.IsShellHo` | 359 | ☐ |
+| عناصر القوالب | `manage-template-placeholders` | Hosted | نعم | `ReportsAdminPage( new ManageTemplatePlaceholdersPage(), page => page.I` | 362 | ☐ |
+| إعدادات المساعد الذكي | `ai-settings` | Dialog | نعم | `new AISettingsWindow { Owner = owner }` | 365 | ☐ |
+| تعارضات المزامنة | `merge-conflicts` | Dialog | — | `AppProfile.IsTrial ? new MergeConflictsWindow( GoogleDriveSyncService.` | 368 | ☐ |
+| الشركات والمكاتب | `companies` | Hosted | — | `Wrap(new CompaniesPage())` | 375 | ☐ |
+| المحاسبة العامة GL | `plan4-gl` | Hosted | نعم | `Plan4Section( new GlContent(), ShellRoutes.Plan4Gl)` | 381 | ☐ |
+| اتحاد الملاك — الصناديق والحوكمة | `plan4-owners-union` | Hosted | — | `OwnersUnionUnified( parameters, openGovernanceTab: true)` | 391 | ☐ |
+| CRM وعميل 360 | `plan4-crm` | Hosted | نعم | `Plan4Section( new CrmContent(), ShellRoutes.Plan4Crm)` | 395 | ☐ |
+| الامتثال ETA والضرائب | `plan4-compliance` | Hosted | نعم | `Plan4Section( new ComplianceContent()` | 398 | ☐ |
+| الموارد البشرية والشركاء | `plan4-hr-partners` | Hosted | نعم | `Plan4Section( new HrPartnersContent(), ShellRoutes.Plan4Hr)` | 402 | ☐ |
+| ضبط الموقع والرسومات | `plan4-site-control` | Hosted | نعم | `Plan4Section( new SiteControlContent(), ShellRoutes.Plan4Site)` | 405 | ☐ |
+| الرقابة المالية والتسوية | `plan4-finance-control` | Hosted | نعم | `Plan4Section( new FinanceControlContent()` | 408 | ☐ |
+| المديولات والطرف الموحد | `plan4-modules` | Hosted | نعم | `Plan4Section( new ModulesContent(), ShellRoutes.Plan4Modules)` | 412 | ☐ |
+| PostgreSQL والترحيل | `plan4-postgres` | Hosted | نعم | `Plan4Section( new PostgresContent(), ShellRoutes.Plan4Postgres), // نق` | 415 | ☐ |
+| إدارة الفترات المحاسبية | `accounting-periods` | Hosted | نعم | `ReportsAdmin(new AccountingPeriodsContent())` | 421 | ☐ |
+| اعتمادات تجاوز الرصيد وحدودها | `overrun-approvals` | Hosted | نعم | `ReportsAdmin(new OverrunApprovalsContent())` | 427 | ☐ |
+| حول البرنامج | `about` | Dialog | — | `new AboutWindow { Owner = owner }` | 432 | ☐ |
+| فحص التحديثات | `update-check` | Action | — | `حوار/إجراء قائمة` | 435 | ☐ |
+| النسخة التجريبية | `trial-copy` | Action | — | `حوار/إجراء قائمة` | 438 | ☐ |
+| التواصل والإبلاغ | `contact` | Action | — | `حوار/إجراء قائمة` | 441 | ☐ |
+| تسجيل الخروج | `logout` | Action | — | `حوار/إجراء قائمة` | 444 | ☐ |
+| إغلاق البرنامج | `exit` | Action | — | `حوار/إجراء قائمة` | 447 | ☐ |
+
+## هـ) بوابة ويندوز — مهمة ٨٣ لا تُغلق بلا لقطات حقيقية
+
+1. بناء win-x64 نظيف وتشغيل على قاعدة تجريبية معزولة
+   (لا بيانات حقيقية)، ولقطات فاتح/داكن لكل وجهة في
+   جدول §د (٦٩؛ على الأقل كل وجهة مرة، وPlan4 التسع
+   واتحاد الملاك بتبويبيه والفترات/التجاوز فاتحًا وداكنًا):
+   أبيض/أسود نقي فعليًا، لا قصّ عربي، جداول بلا تظليل،
+   أزرار الطباعة/التصدير الجديدة (إيصال/كشف وحدة) ظاهرة
+   ومفعّلة/معطلة بحسب الصلاحية.
+2. إثبات إصلاحي §ج بصريًا: فتح اتحاد الملاك بلا وميض
+   تحميل مزدوج/أخطاء، وزر إنشاء/تعديل يركّز حقل الاسم.
+3. طباعة إيصال مرقّم وكشف وحدة وتقرير قسم Plan4 على
+   طابعة/PDF فعليًا + تصدير Excel/PDF/CSV، ووصول سطورها
+   لسجل تدقيق التصدير والطباعة بأرقامها.
+4. خروج من صفحة خروج مباشر (§ج-١) وتنقل بعيدًا عن
+   صفحة Plan4/اتحاد بنموذج مملوء غير محفوظ (§ج-٢) مع
+   تغييرات غير محفوظة: هل يظهر الحارس ويُحترم «البقاء»؟
+5. أول مستخدم حقيقي على التجريبية: إيجاد الأسس/الظلي،
+   فهم تبويبي الاتحاد والمنتقي المشترك، وتمييز
+   التجريبي/PAY من الإيصال المرقّم قبل أي إدخال.

@@ -155,6 +155,11 @@ namespace SimpleAccountingAppNew.Services.Navigation
                     new ModulesContent(), ShellRoutes.Plan4Modules),
                 ShellRoutes.Plan4Postgres => Plan4Section(
                     new PostgresContent(), ShellRoutes.Plan4Postgres),
+                // نقطتا Claude 1+8: فترات فعلية واعتمادات تجاوز
+                ShellRoutes.AccountingPeriods =>
+                    ReportsAdmin(new AccountingPeriodsContent()),
+                ShellRoutes.OverrunApprovals =>
+                    ReportsAdmin(new OverrunApprovalsContent()),
                 _ => throw new InvalidOperationException(
                     $"المسار {route.Key} ليس محتوى مستضافًا.")
             };
@@ -219,6 +224,10 @@ namespace SimpleAccountingAppNew.Services.Navigation
                 ReportsAdmin(auditTrail),
             ShadowLedgerContent shadowLedger =>
                 ReportsAdmin(shadowLedger),
+            AccountingPeriodsContent periods =>
+                ReportsAdmin(periods),
+            OverrunApprovalsContent overrunApprovals =>
+                ReportsAdmin(overrunApprovals),
             ProfessionalDraftsContent professionalDrafts =>
                 ReportsAdmin(professionalDrafts),
             HelpWindowContent help => ReportsAdmin(help),
@@ -288,6 +297,10 @@ namespace SimpleAccountingAppNew.Services.Navigation
                 ExportAuditWindowContent => ShellRoutes.ExportAudit,
                 AuditTrailWindowContent => ShellRoutes.AuditTrail,
                 ShadowLedgerContent => ShellRoutes.ShadowLedger,
+                AccountingPeriodsContent =>
+                    ShellRoutes.AccountingPeriods,
+                OverrunApprovalsContent =>
+                    ShellRoutes.OverrunApprovals,
                 ProfessionalDraftsContent => ShellRoutes.ProfessionalDrafts,
                 HelpWindowContent => ShellRoutes.Help,
                 AboutWindowContent => ShellRoutes.About,

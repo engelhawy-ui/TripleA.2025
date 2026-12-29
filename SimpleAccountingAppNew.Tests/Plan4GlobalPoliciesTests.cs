@@ -36,6 +36,27 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         [Fact]
+        public void DefaultPack_CountsArePinned()
+        {
+            // عدّ فعلي في الكود (تصحيح 2026-12-29: وثائق
+            // سابقة قالت 31/اتحاد 9). أي إضافة/حذف سياسة
+            // قرار واعٍ يحدّث هذا الاختبار والمستندات معًا.
+            var pack = GlobalPolicyDefaults.CreateCatalog(Start).Resolve(Start)!;
+            Assert.Equal(32, pack.Decisions.Count);
+            Assert.Equal(15, pack.Decisions.Count(
+                d => d.Area == GlobalPolicyArea.Accounting));
+            Assert.Equal(7, pack.Decisions.Count(
+                d => d.Area == GlobalPolicyArea.Tax));
+            Assert.Equal(10, pack.Decisions.Count(
+                d => d.Area == GlobalPolicyArea.OwnersUnion));
+            Assert.Equal(11, pack.RequiredInputs.Count);
+            Assert.Equal(pack.Decisions.Count,
+                pack.Decisions.Select(d => d.Key).Distinct().Count());
+            Assert.Equal(pack.RequiredInputs.Count,
+                pack.RequiredInputs.Select(i => i.Key).Distinct().Count());
+        }
+
+        [Fact]
         public void AccountingDefaults_FollowGlobalPractice()
         {
             var pack = GlobalPolicyDefaults.CreateCatalog(Start).Resolve(Start)!;

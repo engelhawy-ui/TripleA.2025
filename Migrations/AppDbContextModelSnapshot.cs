@@ -628,6 +628,84 @@ namespace SimpleAccountingAppNew.Migrations
                     b.ToTable("AuditEntries", (string)null);
                 });
 
+            modelBuilder.Entity("SimpleAccountingAppNew.Models.BalanceOverrunApproval", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ApproverRole")
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ApproverUsername")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ChecksSummary")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CorrelationId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal>("MaxOverrunAmount")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal>("MovementAmount")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("MovementLabel")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("OccurredAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ReasonCategory")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ReasonText")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("RelatedEntityId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("RelatedEntityType")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SyncId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApproverUsername")
+                        .HasDatabaseName("IX_BalanceOverrunApprovals_Approver");
+
+                    b.HasIndex("OccurredAtUtc")
+                        .HasDatabaseName("IX_BalanceOverrunApprovals_OccurredAtUtc");
+
+                    b.HasIndex("RelatedEntityType", "RelatedEntityId")
+                        .HasDatabaseName("IX_BalanceOverrunApprovals_Related");
+
+                    b.HasIndex("SyncId")
+                        .HasDatabaseName("IX_BalanceOverrunApprovals_SyncId");
+
+                    b.ToTable("BalanceOverrunApprovals", (string)null);
+                });
+
             modelBuilder.Entity("SimpleAccountingAppNew.Models.CashFlowPlanItem", b =>
                 {
                     b.Property<string>("Id")
@@ -744,6 +822,10 @@ namespace SimpleAccountingAppNew.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<int>("RecipientType")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("RowVersion")
+                        .IsConcurrencyToken()
                         .HasColumnType("INTEGER");
 
                     b.Property<int?>("SupervisionItemId")
@@ -976,6 +1058,10 @@ namespace SimpleAccountingAppNew.Migrations
                     b.Property<string>("PhotoPath")
                         .HasMaxLength(500)
                         .HasColumnType("TEXT");
+
+                    b.Property<long>("RowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER");
 
                     b.Property<int>("Status")
                         .HasColumnType("INTEGER");
@@ -7993,6 +8079,10 @@ namespace SimpleAccountingAppNew.Migrations
                         .HasMaxLength(150)
                         .HasColumnType("TEXT");
 
+                    b.Property<long>("RowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(30)
@@ -8394,6 +8484,10 @@ namespace SimpleAccountingAppNew.Migrations
                     b.Property<int?>("ReplacesChangeOrderId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<long>("RowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER");
+
                     b.Property<bool>("ShowInClientReport")
                         .HasColumnType("INTEGER");
 
@@ -8625,6 +8719,10 @@ namespace SimpleAccountingAppNew.Migrations
 
                     b.Property<decimal>("RetentionPercentage")
                         .HasColumnType("decimal(18, 4)");
+
+                    b.Property<long>("RowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER");
 
                     b.Property<int?>("StageId")
                         .HasColumnType("INTEGER");
@@ -8886,6 +8984,10 @@ namespace SimpleAccountingAppNew.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("TEXT");
 
+                    b.Property<long>("RowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("SyncId")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -8990,6 +9092,10 @@ namespace SimpleAccountingAppNew.Migrations
                     b.Property<string>("ReversedByUsername")
                         .HasMaxLength(100)
                         .HasColumnType("TEXT");
+
+                    b.Property<long>("RowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("SelfApprovalReason")
                         .HasMaxLength(2000)

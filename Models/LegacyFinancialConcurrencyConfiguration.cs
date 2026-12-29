@@ -1,13 +1,18 @@
 using Microsoft.EntityFrameworkCore;
+using SimpleAccountingAppNew.Models.ServiceProviders;
+using SimpleAccountingAppNew.Models.SiteManagement;
 
 namespace SimpleAccountingAppNew.Models
 {
     /// <summary>
-    /// نقطة Claude 4 — مرحلة أولى: توكن تزامن متفائل
-    /// (RowVersion long) على الجداول المالية القديمة الخمسة
-    /// الأهم فقط: حركات العملاء، الخزينة، دفعات الموردين،
-    /// مصروفات المكتب، فواتير المشتريات. بقية الجداول
-    /// القديمة (99 من 104) بلا توكن بعد، وحمايتها ما زالت
+    /// نقطة Claude 4 مرحلة أولى + خطة 4 مهمة 46 مرحلة
+    /// ثانية: توكن تزامن متفائل (RowVersion long) على
+    /// الجداول المالية القديمة الاثني عشر: حركات العملاء،
+    /// الخزينة، دفعات الموردين، مصروفات المكتب، فواتير
+    /// المشتريات، ثم دفعات العقود، المستخلصات واتفاقات
+    /// المقاولين، أوامر التغيير، دفعات مقدمي الخدمة،
+    /// دفعات حجز الخامة، والموظفون (رواتب). بقية الجداول
+    /// القديمة (92 من 104) بلا توكن بعد، وحمايتها ما زالت
     /// دمج المزامنة الثلاثي — التوسيع مراحل لاحقة بتصنيف
     /// صريح في ModelHygieneRegistries، لا دفعة واحدة حتى
     /// لا تصنع كائنات طويلة العمر تعارضات وهمية تعطّل
@@ -38,6 +43,30 @@ namespace SimpleAccountingAppNew.Models
                 .Property(x => x.RowVersion)
                 .IsConcurrencyToken();
             modelBuilder.Entity<PurchaseInvoice>()
+                .Property(x => x.RowVersion)
+                .IsConcurrencyToken();
+            // مرحلة ثانية (مهمة 46): جداول مالية تالية
+            // قابلة للتعديل في مكانها؛ سطور الأبناء
+            // والإلحاقيات خارجها بتصنيفها في السجل.
+            modelBuilder.Entity<ContractPayment>()
+                .Property(x => x.RowVersion)
+                .IsConcurrencyToken();
+            modelBuilder.Entity<ProgressCertificate>()
+                .Property(x => x.RowVersion)
+                .IsConcurrencyToken();
+            modelBuilder.Entity<ContractorAgreement>()
+                .Property(x => x.RowVersion)
+                .IsConcurrencyToken();
+            modelBuilder.Entity<ChangeOrder>()
+                .Property(x => x.RowVersion)
+                .IsConcurrencyToken();
+            modelBuilder.Entity<ServiceProviderPayment>()
+                .Property(x => x.RowVersion)
+                .IsConcurrencyToken();
+            modelBuilder.Entity<MaterialReservationPayment>()
+                .Property(x => x.RowVersion)
+                .IsConcurrencyToken();
+            modelBuilder.Entity<Employee>()
                 .Property(x => x.RowVersion)
                 .IsConcurrencyToken();
         }

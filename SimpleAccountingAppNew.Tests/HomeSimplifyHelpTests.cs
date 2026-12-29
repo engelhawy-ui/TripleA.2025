@@ -125,7 +125,9 @@ namespace SimpleAccountingAppNew.Tests
         {
             Assert.True(ShellRouteRegistry.CanAccess(
                 UserRole.Viewer, ShellRoutes.Help));
-            Assert.Equal(31, ShellRouteRegistry.All.Count(
+            // 31 + شاشتا نقطتي Claude 1+8 في مجموعة خطة 4
+            // (إدارة الفترات واعتمادات تجاوز الرصيد)
+            Assert.Equal(33, ShellRouteRegistry.All.Count(
                 r => r.ShowInSidebar));
         }
 

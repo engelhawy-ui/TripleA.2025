@@ -96,6 +96,10 @@ namespace SimpleAccountingAppNew.Services.Plan4.Postgres
         bool BackupRestoreProven = false,
         bool ReverseSourceProven = false)
     {
+        /// <summary>أرضية فترة التثبيت: لا تُختصر بتمرير
+        /// قيمة أصغر (مهمة 67: أسبوعان كاملان).</summary>
+        public const int MinimumStabilizationDays = 14;
+
         public IReadOnlyList<string> Blockers(
             DateTimeOffset nowUtc)
         {
@@ -103,11 +107,23 @@ namespace SimpleAccountingAppNew.Services.Plan4.Postgres
             if (string.IsNullOrWhiteSpace(NoReturnPointName))
                 blockers.Add(
                     "نقطة اللاعودة غير مسماة باسم صريح.");
+            if (RequiredStabilizationDays
+                < MinimumStabilizationDays)
+                blockers.Add(
+                    $"فترة التثبيت المطلوبة "
+                    + $"({RequiredStabilizationDays} يومًا) دون "
+                    + $"الأرضية {MinimumStabilizationDays} يومًا؛ "
+                    + "لا تُختصر فترة التثبيت.");
             if (StabilizationStartedUtc is null)
                 blockers.Add("فترة التثبيت لم تبدأ بعد.");
+            else if (StabilizationStartedUtc.Value > nowUtc)
+                blockers.Add(
+                    "بداية فترة التثبيت في المستقبل؛ "
+                    + "تاريخها غير موثوق.");
             else if (nowUtc - StabilizationStartedUtc.Value
-                     < TimeSpan.FromDays(
-                         RequiredStabilizationDays))
+                     < TimeSpan.FromDays(Math.Max(
+                         RequiredStabilizationDays,
+                         MinimumStabilizationDays)))
                 blockers.Add(
                     $"فترة التثبيت لم تكتمل "
                     + $"({RequiredStabilizationDays} يومًا مطلوبة).");
@@ -490,12 +506,17 @@ namespace SimpleAccountingAppNew.Services.Plan4.Postgres
         /// <summary>
         /// تحقق ختم لقطة أوفلاين قبل أي قراءة عمل منها: ختم
         /// HMAC ثم إعادة حساب عدّ/بصمة/مجاميع كل جدول من ملف
-        /// SQLite نفسه (قراءة فقط). أي عبث = رفض عربي صريح.
+        /// SQLite نفسه (قراءة فقط)، وتاريخ إنشاء داخل البيان
+        /// المختوم لا مستقبلي ولا أقدم من maxAge إن مُرّر،
+        /// ولا جدول في الملف خارج البيان ولا جدول مكرر فيه.
+        /// أي عبث/تلف = قائمة أخطاء عربية لا استثناء منهار.
         /// </summary>
         public static async Task<IReadOnlyList<string>>
             VerifySealedSnapshotAsync(
                 string sqlitePath, byte[] sealKey,
-                CancellationToken cancellationToken = default)
+                CancellationToken cancellationToken = default,
+                DateTimeOffset? nowUtc = null,
+                TimeSpan? maxAge = null)
         {
             var errors = new List<string>();
             var manifestPath = sqlitePath + ".seal.json";
@@ -511,17 +532,77 @@ namespace SimpleAccountingAppNew.Services.Plan4.Postgres
                     "مفتاح ختم اللقطة قصير؛ 32 بايت على الأقل "
                     + "من مخزن الجهاز المحمي."
                 };
-            using var doc = JsonDocument.Parse(
-                File.ReadAllText(manifestPath, Encoding.UTF8));
-            var root = doc.RootElement;
-            if (!root.TryGetProperty("bodyJson", out var bodyJson)
-                || !root.TryGetProperty(
-                    "sealHmacSha256", out var sealElement))
-                return new[] { "بيان ختم اللقطة ناقص البنية." };
-            var bodyText = bodyJson.GetString() ?? "";
-            var expectedSeal = Seal(bodyText, sealKey);
-            using var bodyDoc = JsonDocument.Parse(bodyText);
+            JsonDocument doc;
+            JsonDocument bodyDoc;
+            string bodyText;
+            JsonElement sealElement;
+            try
+            {
+                doc = JsonDocument.Parse(File.ReadAllText(
+                    manifestPath, Encoding.UTF8));
+                var root = doc.RootElement;
+                if (!root.TryGetProperty(
+                        "bodyJson", out var bodyJson)
+                    || !root.TryGetProperty(
+                        "sealHmacSha256", out sealElement)
+                    || bodyJson.ValueKind != JsonValueKind.String
+                    || sealElement.ValueKind
+                        != JsonValueKind.String)
+                {
+                    doc.Dispose();
+                    return new[]
+                    {
+                        "بيان ختم اللقطة ناقص البنية."
+                    };
+                }
+                bodyText = bodyJson.GetString() ?? "";
+                bodyDoc = JsonDocument.Parse(bodyText);
+            }
+            catch (Exception ex) when (
+                ex is JsonException or IOException
+                    or UnauthorizedAccessException)
+            {
+                return new[]
+                {
+                    "بيان ختم اللقطة تالف أو غير مقروء: "
+                    + ex.Message
+                };
+            }
+            using var docOwned = doc;
+            using var bodyDocOwned = bodyDoc;
             var body = bodyDoc.RootElement;
+            var expectedSeal = Seal(bodyText, sealKey);
+            // تاريخ اللقطة جزء من البيان المختوم: مستقبلي
+            // (بهامش انحراف ساعة 5 دقائق) أو أقدم من الحد
+            // الممرر = لقطة لا تُقرأ كأنها حالية.
+            var now = nowUtc ?? DateTimeOffset.UtcNow;
+            if (!body.TryGetProperty(
+                    "createdUtc", out var createdElement)
+                || !DateTimeOffset.TryParse(
+                    createdElement.GetString(),
+                    CultureInfo.InvariantCulture,
+                    DateTimeStyles.RoundtripKind,
+                    out var createdUtc))
+                errors.Add(
+                    "تاريخ إنشاء اللقطة غائب أو غير مقروء "
+                    + "في بيان الختم.");
+            else if (createdUtc > now.AddMinutes(5))
+                errors.Add(
+                    "تاريخ إنشاء اللقطة في المستقبل؛ "
+                    + "لا يُوثق بها.");
+            else if (maxAge is not null
+                     && now - createdUtc > maxAge.Value)
+                errors.Add(
+                    "اللقطة أقدم من الحد المسموح "
+                    + $"({maxAge.Value.TotalHours:0.#} ساعة)؛ "
+                    + "حدّثها من الخادم قبل القراءة منها.");
+            if (!body.TryGetProperty("tables", out var tablesElement)
+                || tablesElement.ValueKind
+                    != JsonValueKind.Array)
+                return new[]
+                {
+                    "بيان ختم اللقطة بلا قائمة جداول."
+                };
             var actualSeal = sealElement.GetString() ?? "";
             if (!CryptographicOperations.FixedTimeEquals(
                     Encoding.ASCII.GetBytes(expectedSeal),
@@ -541,11 +622,34 @@ namespace SimpleAccountingAppNew.Services.Plan4.Postgres
                 builder.ConnectionString);
             await sqlite.OpenAsync(cancellationToken)
                 .ConfigureAwait(false);
-            foreach (var tableElement in body
-                         .GetProperty("tables").EnumerateArray())
+            var manifestTables = new HashSet<string>(
+                StringComparer.OrdinalIgnoreCase);
+            foreach (var tableElement in tablesElement
+                         .EnumerateArray())
             {
-                var descriptor = DescriptorFromManifest(
-                    tableElement);
+                PgTableDescriptor descriptor;
+                try
+                {
+                    descriptor = DescriptorFromManifest(
+                        tableElement);
+                }
+                catch (Exception ex) when (
+                    ex is JsonException or KeyNotFoundException
+                        or InvalidOperationException
+                        or FormatException)
+                {
+                    errors.Add(
+                        "وصف جدول في بيان الختم تالف: "
+                        + ex.Message);
+                    continue;
+                }
+                if (!manifestTables.Add(descriptor.Name))
+                {
+                    errors.Add(
+                        $"جدول {descriptor.Name} مكرر في "
+                        + "بيان الختم.");
+                    continue;
+                }
                 IReadOnlyList<PgCopyRow> rows;
                 try
                 {
@@ -588,6 +692,27 @@ namespace SimpleAccountingAppNew.Services.Plan4.Postgres
                             $"مجموع فلوس {descriptor.Name}."
                             + $"{sum.Name} في اللقطة لا يطابق "
                             + "بيان الختم.");
+                }
+            }
+            // جدول في الملف خارج البيان = بيانات غير مختومة
+            // لا يجوز أن تُقرأ ضمن لقطة موثقة.
+            await using (var listCommand = sqlite.CreateCommand())
+            {
+                listCommand.CommandText =
+                    "SELECT name FROM sqlite_master "
+                    + "WHERE type = 'table' "
+                    + "AND name NOT LIKE 'sqlite_%'";
+                await using var reader = await listCommand
+                    .ExecuteReaderAsync(cancellationToken)
+                    .ConfigureAwait(false);
+                while (await reader.ReadAsync(cancellationToken)
+                           .ConfigureAwait(false))
+                {
+                    var name = reader.GetString(0);
+                    if (!manifestTables.Contains(name))
+                        errors.Add(
+                            $"جدول {name} في ملف اللقطة خارج "
+                            + "بيان الختم؛ بيانات غير مختومة.");
                 }
             }
             return errors;

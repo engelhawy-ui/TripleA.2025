@@ -211,7 +211,13 @@ namespace SimpleAccountingAppNew.Views.OwnersUnion
         }
 
         private void CreateEditAssociation_Click(
-            object sender, RoutedEventArgs e) =>
+            object sender, RoutedEventArgs e)
+        {
             ShowOperationsTab();
+            // تبديل التبويب وحده لا يري أول مستخدم أين
+            // يُنشأ الاتحاد؛ التركيز على حقل الاسم نفسه.
+            Dispatcher.BeginInvoke(
+                new Action(_operations.FocusAssociationForm));
+        }
     }
 }

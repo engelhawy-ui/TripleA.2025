@@ -202,6 +202,12 @@ namespace SimpleAccountingAppNew.Views
 
             try
             {
+                // اعتماد التجاوز يُسجَّل في جدوله المستقل داخل
+                // حفظ الحركة نفسه (نقطة 8): لا اعتماد يتيم
+                // ولا تجاوز محفوظ بلا سجل اعتماد.
+                OverrunApprovalService.AddToContext(
+                    _dbContext, overrunApproval.Approval,
+                    nameof(TreasuryTransaction));
                 // سبب اعتماد التجاوز يدخل التدقيق في حفظ الحركة
                 // نفسه؛ فشل التدقيق يفشل الحفظ كله.
                 using var overrunAuditScope =

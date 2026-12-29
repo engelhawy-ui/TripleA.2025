@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -498,16 +499,38 @@ namespace SimpleAccountingAppNew.Services.Plan4.Postgres
                 });
             // نقطة 5: هوية الجلسة (app.user_id/الدور/الاتحاد)
             // تُكتب في كل اتصال فتقرأها سياسات RLS والتدقيق.
-            // اختيارية هنا حتى لا تنكسر نداءات قائمة، لكن
-            // تطبيق RLS على السيرفر قبل تمريرها يغلق العمل
-            // (فشل مغلق مقصود): التوصيل في AppDbContext من
-            // CurrentUser خطوة لازمة قبل أي سكربت RLS — انظر
+            // موصّلة في مسار الإنتاج (AppDbContext من
+            // CurrentUserSessionIdentity) وفي مضيف الوسيط
+            // (PostgresSessionAmbient)؛ تبقى اختيارية هنا
+            // لنداءات التصميم/الترحيل وحدها. تطبيق سكربت
+            // RLS على سيرفر قبل بوابات ما قبل الدخول يغلق
+            // العمل (فشل مغلق مقصود) — ترتيب التطبيق في
             // docs/CLAUDE-FIX-5-SERVER-SECURITY.md.
             if (sessionIdentity != null)
                 builder.AddInterceptors(
-                    new PostgresSessionContextInterceptor(
-                        sessionIdentity));
+                    InterceptorFor(sessionIdentity));
         }
+
+        // معترض واحد لكل مزوّد هوية ثابت: OnConfiguring
+        // يعمل مع كل DbContext، ومعترض جديد كل مرة يجعل
+        // خيارات EF مختلفة فيتكاثر مزوّد الخدمة الداخلي
+        // (تحذير ManyServiceProvidersCreatedWarning وتسرب
+        // ذاكرة). مرّر دالة ثابتة (طريقة static أو
+        // PostgresSessionAmbient.Provider) لا lambda جديدة
+        // كل نداء، وإلا تراكمت مداخل بلا فائدة.
+        private static readonly ConcurrentDictionary<
+            Func<PostgresSessionIdentity?>,
+            PostgresSessionContextInterceptor> Interceptors =
+            new();
+
+        private static PostgresSessionContextInterceptor
+            InterceptorFor(
+                Func<PostgresSessionIdentity?> sessionIdentity) =>
+            Interceptors.GetOrAdd(
+                sessionIdentity,
+                static identity =>
+                    new PostgresSessionContextInterceptor(
+                        identity));
 
         /// <summary>
         /// فحص حالة فعلي بمؤشر: اتصال وSELECT بمهلة الإعداد.

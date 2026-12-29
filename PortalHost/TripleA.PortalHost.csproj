@@ -44,6 +44,7 @@
     <Compile Include="..\Services\Plan4\Persistence\Plan4OwnersModelConfiguration.cs" Link="Portal\Plan4OwnersModelConfiguration.cs" />
     <Compile Include="..\Models\User.cs" Link="Models\User.cs" />
     <Compile Include="..\Models\UserRole.cs" Link="Models\UserRole.cs" />
+    <Compile Include="..\Models\IReversibleFinancialEntry.cs" Link="Models\IReversibleFinancialEntry.cs" />
     <Compile Include="..\Models\LicensePricing.cs" Link="Models\LicensePricing.cs" />
     <Compile Include="..\Models\OwnersUnion\OwnersUnionModels.cs" Link="Models\OwnersUnionModels.cs" />
     <Compile Include="..\client.cs" Link="Models\Client.cs" />
@@ -72,6 +73,16 @@
     <Compile Include="..\Services\ClientPieceLogic.cs" Link="Services\ClientPieceLogic.cs" />
     <Compile Include="..\Services\ArabicTextNormalizer.cs" Link="Services\ArabicTextNormalizer.cs" />
     <Compile Include="..\Services\RawSqlGateway.cs" Link="Services\RawSqlGateway.cs" />
+    <!-- سياق جلسة RLS للوسيط (نقطة 5): المعترض ومصنع
+         الهوية والـambient من مواضعها الأصلية؛ الوسيط وحده
+         عميل PostgreSQL في الشكل الهدف فيضبط app.* من رمز
+         المصادقة لا من ادعاء الجهاز. جسر سطح المكتب
+         (CurrentUserSessionIdentity) لا يدخل هنا عمدًا. -->
+    <Compile Include="..\Services\Plan4\Postgres\PostgresModelAudit.cs" Link="Postgres\PostgresModelAudit.cs" />
+    <Compile Include="..\Services\Plan4\Postgres\PostgresServerHardening.cs" Link="Postgres\PostgresServerHardening.cs" />
+    <Compile Include="..\Services\Plan4\Postgres\PostgresRlsHardening.cs" Link="Postgres\PostgresRlsHardening.cs" />
+    <Compile Include="..\Services\Plan4\Postgres\PostgresSessionContextInterceptor.cs" Link="Postgres\PostgresSessionContextInterceptor.cs" />
+    <Compile Include="..\Services\Plan4\Postgres\PostgresSessionIdentityFactory.cs" Link="Postgres\PostgresSessionIdentityFactory.cs" />
     <Compile Include="..\ImagePreviewSupport.cs" Link="Services\ImagePreviewSupport.cs" />
   </ItemGroup>
 

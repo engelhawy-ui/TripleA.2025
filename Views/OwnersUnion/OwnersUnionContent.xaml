@@ -78,6 +78,16 @@
                             <DataGridTextColumn Header="مبلغه المتبقي" Binding="{Binding NextDueAmount, StringFormat=N2}" Width="120"/>
                         </DataGrid.Columns>
                     </DataGrid>
+                    <WrapPanel Margin="0,12,0,0">
+                        <Button x:Name="PrintUnitStatementButton" Content="طباعة كشف الوحدة المحددة" Height="34" Width="210" Margin="0,0,10,8"
+                                Background="{DynamicResource UiPrimaryHoverBrush}" Foreground="{DynamicResource UiOnColorBrush}" FontWeight="Bold"
+                                Click="PrintUnitStatement_Click"/>
+                        <Button x:Name="ExportUnitStatementButton" Content="تصدير كشف الوحدة المحددة (Excel/PDF/CSV)" Height="34" Width="290" Margin="0,0,0,8"
+                                Background="{DynamicResource UiNeutralButtonBrush}" Foreground="{DynamicResource UiOnColorBrush}" FontWeight="Bold"
+                                Click="ExportUnitStatement_Click"/>
+                    </WrapPanel>
+                    <TextBlock Text="الكشف المفصّل للوحدة المحددة في الجدول: مطالباتها وسداداتها سطرًا سطرًا وموقفها الكلي، من جداول الاتحاد القائمة."
+                               FontSize="12" Foreground="{DynamicResource UiTextSecondaryBrush}" TextWrapping="Wrap"/>
                 </StackPanel>
             </Border>
 

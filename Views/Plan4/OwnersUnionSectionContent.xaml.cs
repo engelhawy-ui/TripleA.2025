@@ -160,6 +160,12 @@ namespace SimpleAccountingAppNew.Views.Plan4
         public OwnersUnionSectionContent()
         {
             InitializeComponent();
+            // طباعة/تصدير الإيصال المفرد: معطلة من أول عرض
+            // لمن لا يملك صلاحيتها، لا زر يظهر ثم يُرفض.
+            PrintReceiptButton.IsEnabled =
+                PermissionService.CanCurrentUser(AppPermission.Print);
+            ExportReceiptButton.IsEnabled =
+                PermissionService.CanCurrentUser(AppPermission.Export);
             var funds = new[]
             {
                 OwnersFundKind.Operating,

@@ -64,6 +64,12 @@ namespace SimpleAccountingAppNew.Models
 
         public DateTime CreatedDate { get; set; } = DateTime.Now;
         public DateTime LastModifiedDate { get; set; } = DateTime.Now;
+
+        // خطة 4 مهمة 46 مرحلة ثانية: توكن تزامن متفائل
+        // (RowVersionBump مركزيًا؛ شرطه في WHERE يرفض
+        // حفظًا متزامنًا فوق حفظ سابق بدل مسحه صامتًا).
+        // الصفوف القائمة تبدأ 0 من الترحيل الإضافي.
+        public long RowVersion { get; set; }
     }
 
     public enum PaymentRecipientType

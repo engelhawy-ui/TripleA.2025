@@ -86,5 +86,11 @@ namespace SimpleAccountingAppNew.Models
         public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
 
         public string SyncId { get; set; } = Guid.NewGuid().ToString();
+
+        // خطة 4 مهمة 46 مرحلة ثانية: توكن تزامن متفائل
+        // (RowVersionBump مركزيًا؛ شرطه في WHERE يرفض
+        // حفظًا متزامنًا فوق حفظ سابق بدل مسحه صامتًا).
+        // الصفوف القائمة تبدأ 0 من الترحيل الإضافي.
+        public long RowVersion { get; set; }
     }
 }

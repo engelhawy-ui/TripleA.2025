@@ -5,6 +5,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading.Tasks;
+using Microsoft.Data.Sqlite;
 using SimpleAccountingAppNew.Services.Plan4.Postgres;
 using Xunit;
 
@@ -380,9 +381,182 @@ namespace SimpleAccountingAppNew.Tests
                 });
             var sql = PostgresOfflineReverse
                 .BuildCreateSqliteTable(table);
-            Assert.Contains("\"Id\" INTEGER PRIMARY KEY", sql);
+            Assert.Contains("\"Id\" INTEGER NOT NULL PRIMARY KEY", sql);
             Assert.Contains("\"Balance\" TEXT NOT NULL", sql);
             Assert.Contains("\"IsActive\" INTEGER NOT NULL", sql);
+        }
+
+        // ---------- 67 موجة 2026-12-29: سد ثغرات ----------
+
+        [Fact]
+        public void CutoverGate_StabilizationFloorNotShortenable()
+        {
+            var now = new DateTimeOffset(
+                2027, 1, 20, 0, 0, 0, TimeSpan.Zero);
+            // تمرير 1 بدل 14 كان يفتح البوابة بعد يوم واحد.
+            var shortcut = new PgCutoverGate(
+                "لاعودة-مختصرة", now.AddDays(-2),
+                RequiredStabilizationDays: 1,
+                BackupRestoreProven: true,
+                ReverseSourceProven: true);
+            Assert.False(shortcut.CanDeclareNoReturn(now));
+            Assert.Contains(shortcut.Blockers(now),
+                b => b.Contains("الأرضية"));
+            // بداية تثبيت مستقبلية تاريخ غير موثوق.
+            var future = shortcut with
+            {
+                RequiredStabilizationDays = 14,
+                StabilizationStartedUtc = now.AddDays(1)
+            };
+            Assert.False(future.CanDeclareNoReturn(now));
+            Assert.Contains(future.Blockers(now),
+                b => b.Contains("المستقبل"));
+        }
+
+        private static (string Dir, string Db, byte[] Key)
+            MakeSealedSnapshot(
+                DateTimeOffset createdUtc, bool extraTable)
+        {
+            var dir = Directory.CreateDirectory(Path.Combine(
+                Path.GetTempPath(),
+                "triplea-snap-" + Guid.NewGuid().ToString("N")));
+            var db = Path.Combine(dir.FullName, "snap.db");
+            using (var sqlite = new SqliteConnection(
+                       $"Data Source={db};Pooling=False"))
+            {
+                sqlite.Open();
+                using var cmd = sqlite.CreateCommand();
+                cmd.CommandText =
+                    "CREATE TABLE \"Clients\" "
+                    + "(\"Id\" INTEGER NOT NULL PRIMARY KEY);"
+                    + (extraTable
+                        ? "CREATE TABLE \"Smuggled\" "
+                          + "(\"Id\" INTEGER);"
+                        : "");
+                cmd.ExecuteNonQuery();
+            }
+            var table = new PgTableDescriptor(
+                "Clients",
+                new[]
+                {
+                    new PgColumnDescriptor(
+                        "Id", PgClrKind.Int64, "INTEGER",
+                        IsPrimaryKey: true)
+                });
+            var checksum =
+                new PgCopyChecksumBuilder(table).Digest();
+            var body = "{"
+                + "\"sourceDatabase\":\"dummy\","
+                + "\"createdUtc\":\""
+                + createdUtc.ToString("o") + "\","
+                + "\"mode\":\"offline-read-only\","
+                + "\"tables\":[{"
+                + "\"name\":\"Clients\",\"rows\":0,"
+                + "\"checksum\":\"" + checksum + "\","
+                + "\"minKey\":null,\"maxKey\":null,"
+                + "\"minKeyText\":null,\"maxKeyText\":null,"
+                + "\"moneySums\":{},"
+                + "\"columns\":[{\"name\":\"Id\","
+                + "\"kind\":\"Int64\",\"isPrimaryKey\":true,"
+                + "\"primaryKeyOrdinal\":0,\"isMoney\":false,"
+                + "\"isNullable\":false,"
+                + "\"dateSemantics\":\"None\"}],"
+                + "\"dependsOn\":[]}]}";
+            var key = SHA256.HashData(
+                Encoding.UTF8.GetBytes("dummy-device-key"));
+            var seal = PostgresOfflineReverse.Seal(body, key);
+            File.WriteAllText(db + ".seal.json",
+                "{\"format\":\"triplea-offline-snapshot-v1\","
+                + "\"bodyJson\":"
+                + System.Text.Json.JsonSerializer
+                    .Serialize(body)
+                + ",\"sealHmacSha256\":\"" + seal + "\"}",
+                Encoding.UTF8);
+            return (dir.FullName, db, key);
+        }
+
+        [Fact]
+        public async Task SealedSnapshot_FreshValid_Verifies()
+        {
+            var now = DateTimeOffset.UtcNow;
+            var (dir, db, key) = MakeSealedSnapshot(
+                now.AddHours(-1), extraTable: false);
+            try
+            {
+                var errors = await PostgresOfflineReverse
+                    .VerifySealedSnapshotAsync(
+                        db, key, default, now,
+                        TimeSpan.FromHours(24));
+                Assert.Empty(errors);
+            }
+            finally { Directory.Delete(dir, true); }
+        }
+
+        [Fact]
+        public async Task SealedSnapshot_ExtraTableOutsideManifest_Refused()
+        {
+            var now = DateTimeOffset.UtcNow;
+            var (dir, db, key) = MakeSealedSnapshot(
+                now.AddHours(-1), extraTable: true);
+            try
+            {
+                var errors = await PostgresOfflineReverse
+                    .VerifySealedSnapshotAsync(
+                        db, key, default, now,
+                        TimeSpan.FromHours(24));
+                Assert.Contains(errors,
+                    e => e.Contains("خارج بيان الختم"));
+            }
+            finally { Directory.Delete(dir, true); }
+        }
+
+        [Fact]
+        public async Task SealedSnapshot_FutureOrStale_Refused()
+        {
+            var now = DateTimeOffset.UtcNow;
+            var (dirF, dbF, keyF) = MakeSealedSnapshot(
+                now.AddDays(1), extraTable: false);
+            var (dirS, dbS, keyS) = MakeSealedSnapshot(
+                now.AddDays(-3), extraTable: false);
+            try
+            {
+                var future = await PostgresOfflineReverse
+                    .VerifySealedSnapshotAsync(
+                        dbF, keyF, default, now,
+                        TimeSpan.FromHours(24));
+                Assert.Contains(future,
+                    e => e.Contains("المستقبل"));
+                var stale = await PostgresOfflineReverse
+                    .VerifySealedSnapshotAsync(
+                        dbS, keyS, default, now,
+                        TimeSpan.FromHours(24));
+                Assert.Contains(stale,
+                    e => e.Contains("أقدم من الحد"));
+            }
+            finally
+            {
+                Directory.Delete(dirF, true);
+                Directory.Delete(dirS, true);
+            }
+        }
+
+        [Fact]
+        public async Task SealedSnapshot_MalformedManifest_ErrorsNotThrow()
+        {
+            var now = DateTimeOffset.UtcNow;
+            var (dir, db, key) = MakeSealedSnapshot(
+                now, extraTable: false);
+            try
+            {
+                File.WriteAllText(
+                    db + ".seal.json", "{not json",
+                    Encoding.UTF8);
+                var errors = await PostgresOfflineReverse
+                    .VerifySealedSnapshotAsync(db, key);
+                Assert.Contains(errors,
+                    e => e.Contains("تالف"));
+            }
+            finally { Directory.Delete(dir, true); }
         }
     }
 }

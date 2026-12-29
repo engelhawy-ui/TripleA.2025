@@ -138,6 +138,8 @@ namespace SimpleAccountingAppNew
         // تُسحب فوق رصيدها. غيابهما من ملف قديم = الافتراضي
         // المعلن في وثيقة السيناريو، والقيم الموجبة تُحصَر عند
         // صفر في OverrunPolicyService فلا تتحول لسماح بالخطأ.
+        // تُضبط من شاشة «اعتمادات تجاوز الرصيد وحدودها»
+        // بصلاحية ApproveBalanceOverrun وتُتحقق قبل الحفظ.
         public decimal OverrunTreasuryHardFloor { get; set; } = -10000m;
         public decimal OverrunCustodyHardFloor { get; set; } = 0m;
 

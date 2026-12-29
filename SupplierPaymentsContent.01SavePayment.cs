@@ -439,6 +439,18 @@ namespace SimpleAccountingAppNew
                         : DataAuditService.BeginReasonScope(
                             overrunApproval.AuditReason);
 
+                // اعتماد التجاوز يُسجَّل في جدوله المستقل داخل
+                // معاملة الدفعة نفسها (نقطة 8): لا اعتماد
+                // يتيم ولا تجاوز محفوظ بلا سجل اعتماد. معرّف
+                // الدفعة الجديدة يولد داخل الحفظ فيبقى الربط
+                // بالحركة والوقت والأرقام، والقائمة بمعرّفها.
+                OverrunApprovalService.AddToContext(
+                    _dbContext, overrunApproval.Approval,
+                    nameof(SupplierPayment),
+                    _isNewEntry
+                        ? null
+                        : SelectedSupplierPayment.ID);
+
                 int? oldInvoiceId = null;
                 if (!_isNewEntry)
                 {

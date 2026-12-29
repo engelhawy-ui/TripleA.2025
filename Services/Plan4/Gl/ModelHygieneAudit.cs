@@ -107,7 +107,8 @@ namespace SimpleAccountingAppNew.Services.Plan4.Gl
             var registered = DateColumnClassification.Find(
                 property?.Table, name);
             if (registered != null
-                && (clr == "datetime" || clr == "string"))
+                && (clr == "datetime" || clr == "string"
+                    || clr == "timespan"))
                 return Finding(property, registered.Kind,
                     registered.BasisArabic);
             if (clr == "datetime")

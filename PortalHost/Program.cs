@@ -24,6 +24,7 @@ using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Models.Plan4;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.Plan4.Portal;
+using SimpleAccountingAppNew.Services.Plan4.Postgres;
 using TripleA.PortalHost.Blazor;
 
 namespace TripleA.PortalHost
@@ -336,6 +337,18 @@ namespace TripleA.PortalHost
                         + "على السيرفر المُدار. لن تُفتح قاعدة "
                         + "SQLite بديلة.");
                 optionsBuilder.UseNpgsql(connectionString);
+                // نقطة 5 — هيكل الوسيط: سياق جلسة RLS
+                // (app.* + تدقيق) يُكتب عند كل فتح اتصال
+                // من هوية الطلب المحيطة. ضبط النطاق لكل
+                // طلب بعد المصادقة خطوة تالية موثقة (فاعلو
+                // البوابة ليسوا أدوارًا مكتبية بعد)؛ حتى
+                // حينها قيم فارغة صراحة، بلا أثر ما لم
+                // يُطبّق سكربت RLS وبواباته. لا يدخل وضع
+                // --demo: set_config لغة PostgreSQL وحدها.
+                // انظر docs/CLAUDE-FIX-5-SERVER-SECURITY.md.
+                optionsBuilder.AddInterceptors(
+                    new PostgresSessionContextInterceptor(
+                        PostgresSessionAmbient.Provider));
             }
             var dbOptions = optionsBuilder.Options;
             PortalHostDbContext NewContext() =>

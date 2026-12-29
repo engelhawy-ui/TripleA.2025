@@ -68,11 +68,14 @@ namespace SimpleAccountingAppNew.Tests
                 Descriptors(context));
             Assert.DoesNotContain(summary.Findings, f =>
                 f.Kind == DatePropertyKind.AmbiguousDateTime);
-            // أعداد النموذج عند إغلاق التصنيف (187 جدولًا):
-            // أي عمود تاريخ جديد يغيّرها قصدًا لا صامتًا.
-            Assert.Equal(442, summary.Findings.Count);
+            // أعداد النموذج الحالي (190 جدولًا، منها
+            // ReminderTime وقت يوم مصنّف): أي عمود تاريخ
+            // جديد يغيّرها قصدًا لا صامتًا. التقرير المولّد
+            // docs/PLAN4-46-DATE-CLASSIFICATION-REPORT.md
+            // يطابق هذه الأعداد من اللقطة نفسها.
+            Assert.Equal(452, summary.Findings.Count);
             Assert.Equal(139, summary.CalendarDates);
-            Assert.Equal(242, summary.InstantsUtc);
+            Assert.Equal(251, summary.InstantsUtc);
             Assert.Equal(1, summary.TextDates);
             Assert.Equal(26, summary.Findings.Count(f =>
                 f.Kind == DatePropertyKind.InstantLocal));

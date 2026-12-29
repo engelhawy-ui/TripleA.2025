@@ -8,9 +8,10 @@ namespace SimpleAccountingAppNew.Services.Plan4.Gl
     /// Plan4 جديد بلا توكن ولا إعفاء مصنّف، أو فجوة ترقيم
     /// جديدة بلا قرار مسجل، يكسر الاختبار بدل أن يتسلل.
     /// الجداول القديمة كانت 104 بلا توكن؛ نقطة Claude 4
-    /// مرحلة أولى (2026-12-28) أضافت RowVersion للجداول
-    /// المالية الخمسة في LegacyFinancialVersionProtectedTables
-    /// فبقي 99 بلا توكن حمايتها دمج المزامنة الثلاثي.
+    /// مرحلة أولى (2026-12-28) أضافت RowVersion لخمسة
+    /// جداول مالية، ومهمة 46 مرحلة ثانية (2026-12-29)
+    /// لسبعة تالية في LegacyFinancialVersionProtectedTables
+    /// فبقي 92 بلا توكن حمايتها دمج المزامنة الثلاثي.
     /// التوسيع مراحل بتصنيف صريح لكل جدول (توكن / إلحاقي
     /// معفى / ابن أب حامل توكن) واختبار يطابق النموذج،
     /// فلا ادعاء حماية لجدول لم يدخل بعد.
@@ -19,8 +20,8 @@ namespace SimpleAccountingAppNew.Services.Plan4.Gl
     {
         /// <summary>
         /// الجداول المالية القديمة حاملة توكن التزامن حتى
-        /// الآن (نقطة 4 مرحلة أولى). اختبار نقطة 4 يطابقها
-        /// بالنموذج حرفيًا.
+        /// الآن (نقطة 4 مرحلة أولى + مهمة 46 مرحلة ثانية).
+        /// اختبارا نقطة 4 ومهمة 46 يطابقانها بالنموذج حرفيًا.
         /// </summary>
         public static readonly string[]
             LegacyFinancialVersionProtectedTables =
@@ -30,6 +31,14 @@ namespace SimpleAccountingAppNew.Services.Plan4.Gl
             "SupplierPayments",
             "OfficeExpenses",
             "PurchaseInvoices",
+            // مرحلة ثانية 2026-12-29:
+            "ContractPayments",
+            "ProgressCertificates",
+            "ContractorAgreements",
+            "ChangeOrders",
+            "ServiceProviderPayments",
+            "MaterialReservationPayments",
+            "Employees",
         };
 
         public enum VersionExemptionKind

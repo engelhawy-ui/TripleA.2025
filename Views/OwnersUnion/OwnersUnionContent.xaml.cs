@@ -29,6 +29,9 @@ namespace SimpleAccountingAppNew.Views.OwnersUnion
         private int? _editingUnitId;
         private int? _editingPlanId;
         private bool _loading;
+        private bool _refreshing;
+        private int? _pendingPreselectId;
+        private bool _hasPendingRefresh;
         // هل لمس المستخدم اختيار المشاركة بنفسه في نموذج
         // الوحدة الحالي؟ إن لمسه فهو اختيار صريح لا يغيّره
         // تبديل الحالة؛ وإن لم يلمسه فالافتراضي بحسب الحالة
@@ -38,6 +41,12 @@ namespace SimpleAccountingAppNew.Views.OwnersUnion
         public OwnersUnionContent()
         {
             InitializeComponent();
+            // كشف الوحدة المفصّل: معطّل من أول عرض لمن لا
+            // يملك صلاحيته (وعضو المجلس يعطّله ApplyBoardReadOnly).
+            PrintUnitStatementButton.IsEnabled =
+                PermissionService.CanCurrentUser(AppPermission.Print);
+            ExportUnitStatementButton.IsEnabled =
+                PermissionService.CanCurrentUser(AppPermission.Export);
             AssociationBasisCombo.ItemsSource = OwnersUnionConstants.Bases;
             AssociationBasisCombo.SelectedIndex = 0;
             ChargeBasisCombo.ItemsSource = OwnersUnionConstants.Bases;
@@ -171,6 +180,18 @@ namespace SimpleAccountingAppNew.Views.OwnersUnion
         /// </summary>
          public async Task RefreshAsync(int? preselectAssociationId = null)
         {
+            // مراجعة أول مستخدم 2026-12-29: الشاشة الموحدة
+            // وLoaded هذه الطبقة يطلبان التحميل معًا عند
+            // الفتح؛ بلا حارس يجري تحميلان متزامنان على
+            // نفس السياق والجداول. الثاني ينتظر ويُعاد
+            // باختياره، فلا يضيع تغيير اتحاد أثناء التحميل.
+            if (_refreshing)
+            {
+                _pendingPreselectId = preselectAssociationId;
+                _hasPendingRefresh = true;
+                return;
+            }
+            _refreshing = true;
             try
             {
                 _loading = true;
@@ -189,6 +210,27 @@ namespace SimpleAccountingAppNew.Views.OwnersUnion
                 _loading = false;
                 ShowError("تحميل اتحاد الملاك", ex);
             }
+            finally
+            {
+                _refreshing = false;
+                if (_hasPendingRefresh)
+                {
+                    _hasPendingRefresh = false;
+                    await RefreshAsync(_pendingPreselectId);
+                }
+            }
+        }
+
+        /// <summary>
+        /// إيصال المستخدم لنموذج إنشاء/تعديل الاتحاد نفسه
+        /// (زر الشاشة الموحدة كان يبدّل التبويب فقط فيبحث
+        /// أول مستخدم عن الحقل بنفسه).
+        /// </summary>
+        public void FocusAssociationForm()
+        {
+            AssociationNameBox.BringIntoView();
+            AssociationNameBox.Focus();
+            AssociationNameBox.SelectAll();
         }
 
         private async Task LoadAssociationDataAsync()
@@ -682,6 +724,60 @@ namespace SimpleAccountingAppNew.Views.OwnersUnion
                 await LoadAssociationDataAsync();
             }
             catch (Exception ex) { ShowError("إلغاء مصروف الاتحاد", ex); }
+        }
+
+        // كشف وحدة مفصّل للوحدة المحددة في جدول المواقف،
+        // من جداول الاتحاد القائمة عبر محرك الطباعة الموحد.
+        private async Task<ReportDocument?> SelectedUnitStatementDocumentAsync()
+        {
+            if (AssociationId is not int associationId)
+                throw new OwnersUnionException("اختر اتحادًا أولًا.");
+            if (UnitBalancesGrid.SelectedItem is not OwnersUnitBalance balance)
+                throw new OwnersUnionException(
+                    "اختر وحدة من جدول «موقف كل وحدة» لكشفها.");
+            var statement = await Service.UnitStatementAsync(
+                associationId, balance.UnitId);
+            return OwnersSingleReportOutput.UnitStatementDocument(statement);
+        }
+
+        private void PrintUnitStatement_Click(object sender, RoutedEventArgs e) =>
+            SafeWindowOps.Observe(PrintUnitStatement_ClickAsync(), nameof(PrintUnitStatement_Click));
+
+        private async Task PrintUnitStatement_ClickAsync()
+        {
+            try
+            {
+                if (await SelectedUnitStatementDocumentAsync()
+                        is not ReportDocument document)
+                    return;
+                var result = await OwnersSingleReportOutput.PrintAsync(
+                    document, "كشف وحدة اتحاد ملاك",
+                    document.Header.EntityCode);
+                if (!result.Success)
+                    throw new OwnersUnionException(
+                        result.ErrorMessage ?? "تعذرت طباعة الكشف.");
+            }
+            catch (Exception ex) { ShowError("طباعة كشف الوحدة", ex); }
+        }
+
+        private void ExportUnitStatement_Click(object sender, RoutedEventArgs e) =>
+            SafeWindowOps.Observe(ExportUnitStatement_ClickAsync(), nameof(ExportUnitStatement_Click));
+
+        private async Task ExportUnitStatement_ClickAsync()
+        {
+            try
+            {
+                if (await SelectedUnitStatementDocumentAsync()
+                        is not ReportDocument document)
+                    return;
+                var result = await OwnersSingleReportOutput.ExportAsync(
+                    document, "كشف وحدة اتحاد ملاك",
+                    Window.GetWindow(this), document.Header.EntityCode);
+                if (!result.Success)
+                    throw new OwnersUnionException(
+                        result.ErrorMessage ?? "تعذر تصدير الكشف.");
+            }
+            catch (Exception ex) { ShowError("تصدير كشف الوحدة", ex); }
         }
 
         private void BuildStatement_Click(object sender, RoutedEventArgs e) => SafeWindowOps.Observe(BuildStatement_ClickAsync(sender, e), nameof(BuildStatement_Click));

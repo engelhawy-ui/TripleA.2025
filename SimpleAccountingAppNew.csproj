@@ -12,7 +12,7 @@
     <!-- مصدر رقم الإصدار الواحد: عدّل هنا فقط، ويولّد SDK
          سمات التجميع (Assembly/File/Informational) منه،
          والشاشات تقرأ Services/AppVersion. -->
-    <Version>3.5.1</Version>
+    <Version>3.5.2</Version>
     <AssemblyVersion>$(Version).0</AssemblyVersion>
     <FileVersion>$(Version).0</FileVersion>
     <InformationalVersion>v$(Version)</InformationalVersion>
