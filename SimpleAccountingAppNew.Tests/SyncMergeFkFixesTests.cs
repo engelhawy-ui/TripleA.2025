@@ -379,6 +379,40 @@ namespace SimpleAccountingAppNew.Tests
                 "CREATE TABLE T(V TEXT); INSERT INTO T VALUES('restored');");
             var service = new BackupService(null, P("backups"), live);
 
+            // الحماية المقصودة أولًا: تشفير مفعَّل بلا كلمة سر
+            // يرفض الاستعادة قبل مساس بالحية (نسخة الأمان لا
+            // تُكتب صريحة بديلة)؛ انشغال لحظي من اختبار موازٍ
+            // يُعاد حتى يظهر الرفض نفسه.
+            using (BackupEncryptionPolicy.UseEncryptionForTests(true, null))
+            {
+                bool refused = false;
+                for (int i = 0; i < 50 && !refused; i++)
+                {
+                    try
+                    {
+                        await service.RestoreBackupAsync(backup);
+                    }
+                    catch (BackupPasswordMissingException)
+                    {
+                        refused = true;
+                    }
+                    catch (InvalidOperationException ex) when (
+                        ex.Message ==
+                            GoogleDriveSyncService.SyncBusyMessage)
+                    {
+                        await Task.Delay(100);
+                    }
+                }
+                Assert.True(refused);
+                Assert.Equal("live", Query(live, "SELECT V FROM T")[0]);
+            }
+
+            // بقية الاختبار بلا تشفير معزولًا عن إعدادات الجهاز
+            // (تثبيت جديد: مفعَّل بلا كلمة سر) حتى يثبت موضوعه:
+            // بوابة المزامنة وحدها.
+            using var plainBackup =
+                BackupEncryptionPolicy.UseEncryptionForTests(false, null);
+
             // احتجاز بوابة المزامنة كما تفعل مزامنة جارية؛ انتظار قصير
             // إن كانت استعادة اختبار موازٍ تحتجزها لحظتها
             IDisposable? gate = null;

@@ -217,10 +217,33 @@ namespace SimpleAccountingAppNew.Tests
             };
             var service = new BackupService(null, P("backups"), db, roots);
             bool saved = false;
+            var now = new DateTime(2026, 12, 15, 12, 0, 0, DateTimeKind.Utc);
 
-            var result = await service.EnsureScheduledFullBackupAsync(
-                settings, () => saved = true,
-                new DateTime(2026, 12, 15, 12, 0, 0, DateTimeKind.Utc));
+            // الحماية المقصودة أولًا: تشفير مفعَّل بلا كلمة سر
+            // = Failed برسالة كلمة السر، لا أرشيف صريح بديل،
+            // ولا تسجيل نجاح.
+            using (BackupEncryptionPolicy.UseEncryptionForTests(true, null))
+            {
+                var refused = await service.EnsureScheduledFullBackupAsync(
+                    settings, () => saved = true, now);
+                Assert.Equal(
+                    BackupService.ScheduledFullBackupOutcome.Failed,
+                    refused.Outcome);
+                Assert.Contains("كلمة سر", refused.Message);
+                Assert.Null(refused.ArchivePath);
+                Assert.Null(settings.LastFullBackupUtc);
+                Assert.False(saved);
+                Assert.False(Directory.Exists(destination) &&
+                    Directory.GetFiles(destination).Length > 0);
+            }
+
+            // بلا تشفير: الأرشيف الناقص نفسه Failed ولا يُسجَّل.
+            BackupService.ScheduledFullBackupResult result;
+            using (BackupEncryptionPolicy.UseEncryptionForTests(false, null))
+            {
+                result = await service.EnsureScheduledFullBackupAsync(
+                    settings, () => saved = true, now);
+            }
 
             Assert.Equal(BackupService.ScheduledFullBackupOutcome.Failed, result.Outcome);
             Assert.Contains("ناقص", result.Message);
@@ -242,7 +265,14 @@ namespace SimpleAccountingAppNew.Tests
             File.WriteAllText(dailyPath, "not a database at all, truncated");
 
             var service = new BackupService(null, backupDir, db);
-            Assert.True(await service.EnsureDailyBackupAsync());
+            // عزل عن إعدادات الجهاز: تثبيت جديد يفعّل التشفير
+            // افتراضيًا بلا كلمة سر فيفشل مغلقًا (سلوك مقصود
+            // مثبت في BackupEncryptionAndLoginLimitTests)؛ موضوع
+            // هذا الاختبار إعادة إنشاء اليومية التالفة صريحة.
+            using (BackupEncryptionPolicy.UseEncryptionForTests(false, null))
+            {
+                Assert.True(await service.EnsureDailyBackupAsync());
+            }
             Assert.True(BackupFileStore.ValidateSqliteFile(dailyPath, out _));
         }
 

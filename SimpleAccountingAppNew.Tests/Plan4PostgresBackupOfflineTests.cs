@@ -127,7 +127,10 @@ namespace SimpleAccountingAppNew.Tests
                 using (var sqlite =
                        new Microsoft.Data.Sqlite
                            .SqliteConnection(
-                               $"Data Source={path}"))
+                               // بلا تجميع: الاتصال المجمّع يبقي
+                               // الملف مقفولًا بعد Dispose على
+                               // ويندوز فيفشل حذف finally.
+                               $"Data Source={path};Pooling=False"))
                 {
                     sqlite.Open();
                     using var cmd = sqlite.CreateCommand();

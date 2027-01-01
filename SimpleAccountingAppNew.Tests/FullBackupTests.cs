@@ -358,13 +358,26 @@ namespace SimpleAccountingAppNew.Tests
             var service = new BackupService(null, svcBackup, srcDb, srcRoots);
             string svcArchive = Path.Combine(svcBackup, "FullBackup_svc.zip");
 
-            BackupFileStore.FullBackupInfo info =
-                await service.CreateFullBackupAsync(svcArchive);
-            Assert.Equal(4, info.AttachmentFileCount);
+            // الحماية المقصودة: تشفير مفعَّل بلا كلمة سر يرفض
+            // إنشاء نسخة صريحة بديلة (فشل مغلق) ولا يكتب شيئًا.
+            using (BackupEncryptionPolicy.UseEncryptionForTests(true, null))
+            {
+                await Assert.ThrowsAsync<BackupPasswordMissingException>(
+                    () => service.CreateFullBackupAsync(svcArchive));
+                Assert.False(File.Exists(svcArchive));
+                Assert.False(File.Exists(svcArchive + ".enc"));
+            }
 
+            BackupFileStore.FullBackupInfo info;
+            bool ok;
             var (dstDb, dstRoots) = CreateCurrentTarget();
             var restoreService = new BackupService(null, svcBackup, dstDb, dstRoots);
-            bool ok = await restoreService.RestoreBackupAsync(svcArchive);
+            using (BackupEncryptionPolicy.UseEncryptionForTests(false, null))
+            {
+                info = await service.CreateFullBackupAsync(svcArchive);
+                ok = await restoreService.RestoreBackupAsync(svcArchive);
+            }
+            Assert.Equal(4, info.AttachmentFileCount);
             Assert.True(ok);
             Assert.Equal("SOURCE", ReadMarker(dstDb));
             Assert.Contains(restoreService.GetBackupEntries(),
@@ -536,6 +549,11 @@ namespace SimpleAccountingAppNew.Tests
                 LastFullBackupUtc = null
             };
             DateTime now = DateTime.UtcNow;
+            // عزل التشفير عن إعدادات الجهاز: تثبيت جديد مفعَّل
+            // بلا كلمة سر فيفشل مغلقًا قصدًا؛ الموضوع هنا
+            // الإنشاء والتدوير والاستحقاق.
+            using var plainBackup =
+                BackupEncryptionPolicy.UseEncryptionForTests(false, null);
             var result = await service.EnsureScheduledFullBackupAsync(settings, null, now);
 
             Assert.Equal(BackupService.ScheduledFullBackupOutcome.Created, result.Outcome);

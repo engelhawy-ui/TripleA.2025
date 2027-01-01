@@ -104,14 +104,19 @@ namespace SimpleAccountingAppNew.Tests
         [Theory]
         [InlineData("Views/SiteManagement/SiteProjectDetailsContent.xaml.cs", 23)]
         [InlineData("Views/Workflow/WorkflowDetailsContent.xaml.cs", 20)]
-        [InlineData("Views/BackupRestoreWindow.xaml.cs", 18)]
+        [InlineData("Views/BackupRestoreWindow.xaml.cs", 24)]
         [InlineData("Views/Workflow/CreateWorkflowWindow.xaml.cs", 3)]
         [InlineData("Views/ExportAuditWindow.xaml.cs", 2)]
         public void DenseFiles_NoRawExceptionMessage(
             string relativePath, int expectedArabicErrors)
         {
             string code = Source(relativePath.Split('/'));
-            Assert.DoesNotContain(".Message", code);
+            // المحظور رسالة الاستثناء الخام، لا خاصية Message
+            // في كائنات نتيجة عربية مقصودة (CloudSyncResult.
+            // Message رسالة مستخدم عربية بالتصميم وتظهر كما هي).
+            Assert.DoesNotContain("ex.Message", code);
+            Assert.DoesNotContain("exception.Message", code);
+            Assert.DoesNotContain("InnerException.Message", code);
             Assert.Equal(expectedArabicErrors,
                 Regex.Matches(code, @"ex\.InnerException \?\? ex").Count);
             Assert.True(

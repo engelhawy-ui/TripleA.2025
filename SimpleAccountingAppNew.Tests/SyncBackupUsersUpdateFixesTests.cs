@@ -311,9 +311,16 @@ namespace SimpleAccountingAppNew.Tests
             var service = new BackupService(null, P("backups"), live);
             string destination = P("backups", "Backup_20261220_120000.db");
 
-            bool[] results = await Task.WhenAll(
-                Enumerable.Range(0, 6).Select(_ =>
-                    service.CreateDirectBackupAsync(destination)));
+            // عزل التشفير عن إعدادات الجهاز (تثبيت جديد:
+            // مفعَّل بلا كلمة سر فيفشل مغلقًا قصدًا)؛ الموضوع
+            // هنا تسلسل البوابة وسلامة الناتج.
+            bool[] results;
+            using (BackupEncryptionPolicy.UseEncryptionForTests(false, null))
+            {
+                results = await Task.WhenAll(
+                    Enumerable.Range(0, 6).Select(_ =>
+                        service.CreateDirectBackupAsync(destination)));
+            }
 
             Assert.All(results, Assert.True);
             Assert.True(BackupFileStore.ValidateSqliteFile(
@@ -489,11 +496,33 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void BackupSettings_ValidatedAndRolledBack_UnifiedClosePath()
         {
-            string settings = Read("SettingsPage.xaml.cs");
-            Assert.Contains("ValidateBackupSettingsBeforeSave", settings);
-            Assert.Contains("backupSettingsSnapshot", settings);
-
+            // إعدادات النسخ انتقلت كلها لصفحة النسخ الاحتياطي
+            // (توحيد 2026-12-26): التحقق قبل أي تعديل في
+            // الذاكرة، ولقطة تراجع عند فشل كلمة السر أو الحفظ،
+            // هناك لا في صفحة الإعدادات.
             string window = Read("Views", "BackupRestoreWindow.xaml.cs");
+            Assert.Contains(
+                "ValidateFullBackupDestinationBeforeSave", window);
+            Assert.Contains("ValidateEncryptionBeforeSave", window);
+            int saveAt = window.IndexOf(
+                "private bool SaveBackupSettings()",
+                StringComparison.Ordinal);
+            Assert.True(saveAt >= 0);
+            string saveBody = window.Substring(saveAt);
+            int validateAt = saveBody.IndexOf(
+                "ValidateFullBackupDestinationBeforeSave(",
+                StringComparison.Ordinal);
+            int snapshotAt = saveBody.IndexOf(
+                "var snapshot = (", StringComparison.Ordinal);
+            int mutateAt = saveBody.IndexOf(
+                "CurrentSettings.FullBackupDestinationPath =",
+                StringComparison.Ordinal);
+            Assert.True(validateAt >= 0 && snapshotAt > validateAt
+                && mutateAt > snapshotAt,
+                "التحقق ثم اللقطة ثم التعديل، بهذا الترتيب");
+            Assert.Contains("snapshot.FullDestination", saveBody);
+            Assert.Contains("snapshot.EncryptionEnabled", saveBody);
+
             int closing = window.IndexOf(
                 "public override void OnHostClosing()", StringComparison.Ordinal);
             string closingBody = window.Substring(closing, 900);

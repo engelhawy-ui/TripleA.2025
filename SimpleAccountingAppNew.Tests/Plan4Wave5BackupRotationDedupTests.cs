@@ -64,16 +64,19 @@ namespace SimpleAccountingAppNew.Tests
         {
             Touch("ExitBackup_20261210_120000.db");
             Touch("ExitBackup_20261212_120000.db");
-            // الصيغة القديمة: "backup_..." أكبر أبجديًا من
-            // "ExitBackup_..." فتبقى عند تساوي الوقت (سلوك حالي).
+            // الصيغة القديمة بحروف صغيرة: كسر التعادل بالاسم
+            // الأكبر OrdinalIgnoreCase كما في رأس الملف وكود
+            // DeleteBeyondKeep، فـ"ExitBackup_..." أكبر من
+            // "backup_..." (e أكبر من b أبجديًا) وتبقى الأحدث اسمًا
+            // منها، لا القديمة لمجرد حرف صغير.
             Touch("backup_20261201_120000.db");
 
             int deleted = BackupFileStore.CleanupExitBackups(_dir, keep: 1);
 
             Assert.Equal(2, deleted);
-            Assert.True(Exists("backup_20261201_120000.db"));
-            Assert.False(Exists("ExitBackup_20261212_120000.db"));
+            Assert.True(Exists("ExitBackup_20261212_120000.db"));
             Assert.False(Exists("ExitBackup_20261210_120000.db"));
+            Assert.False(Exists("backup_20261201_120000.db"));
         }
 
         [Fact]

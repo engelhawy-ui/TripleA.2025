@@ -173,11 +173,11 @@ namespace SimpleAccountingAppNew.Tests
         {
             string xaml = Read("SettingsPage.xaml");
             string code = Read("SettingsPage.xaml.cs");
+            // قسم الإدارة المكرر القديم وأسماؤه غائبة نهائيًا.
             foreach (string name in new[]
                      {
                          "ManageEngineersButton",
                          "ManageLicenseCostsButton",
-                         "MaterialPricesButton",
                          "ManageClientModelsButton",
                          "ManageTemplatePlaceholdersButton",
                          "إدارة البيانات الأساسية"
@@ -185,6 +185,21 @@ namespace SimpleAccountingAppNew.Tests
             {
                 Assert.DoesNotContain(name, xaml);
                 Assert.DoesNotContain(name, code);
+            }
+            // مهمة 40 (تفكيك المديولات) وضعت مداخل «إعدادات
+            // المديولات» قصدًا: كل مديول مرة واحدة فقط بوسمه،
+            // لا زر إدارة مكرر ولا قسم ثانٍ.
+            Assert.Contains("إعدادات المديولات", xaml);
+            foreach (string tag in new[]
+                     {
+                         "material-prices", "manage-license-costs",
+                         "manage-client-models", "manage-engineers"
+                     })
+            {
+                int occurrences = xaml.Split(
+                    new[] { "Tag=\"" + tag + "\"" },
+                    StringSplitOptions.None).Length - 1;
+                Assert.Equal(1, occurrences);
             }
             // الوجهات نفسها باقية في سجل القائمة الجانبية
             string registry = Read("Services", "Navigation",
