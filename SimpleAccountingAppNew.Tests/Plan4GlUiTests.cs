@@ -102,8 +102,8 @@ namespace SimpleAccountingAppNew.Tests
                 @"RowBackground""?\s*(?:Value=)?""\{DynamicResource\s+"
                 + @"([A-Za-z0-9_.]+)\}""");
             var alternating = Regex.Match(xaml,
-                @"AlternatingRowBackground""?\s*(?:Value=)?"""
-                + @"""\{DynamicResource\s+([A-Za-z0-9_.]+)\}""");
+                @"AlternatingRowBackground""?\s*(?:Value=)?""\{DynamicResource\s+"
+                + @"([A-Za-z0-9_.]+)\}""");
             Assert.True(row.Success, "RowBackground برمز ثيم مطلوب");
             Assert.True(alternating.Success,
                 "AlternatingRowBackground برمز ثيم مطلوب");
