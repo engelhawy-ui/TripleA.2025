@@ -495,6 +495,7 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Equal(
                 new[] { 100m, 200m, 300m },
                 ctx2.Plan4OwnersFundExpenses.Select(e => e.Amount)
+                    .AsEnumerable()
                     .OrderBy(a => a).ToArray());
             Assert.Equal(3, ctx2.Plan4CrmOpportunities.Count());
             Assert.All(ctx2.Plan4CrmOpportunities,
@@ -1045,13 +1046,15 @@ namespace SimpleAccountingAppNew.Tests
             CopyDb(ancestor, local);
             SetDevice("22222222-2222-2222-2222-222222222222");
             using (var ctx = Context(local))
-                AddOwnersChain(ctx, associationId, "محلي", 2026);
+                AddOwnersChain(ctx, associationId, "محلي", 2026,
+                    Plan4OwnersFundKind.Operating);
 
             string cloud = P("union-cloud.db");
             CopyDb(ancestor, cloud);
             SetDevice("33333333-3333-3333-3333-333333333333");
             using (var ctx = Context(cloud))
-                AddOwnersChain(ctx, associationId, "سحابي", 2027);
+                AddOwnersChain(ctx, associationId, "سحابي", 2027,
+                    Plan4OwnersFundKind.Reserve);
 
             string merged = P("union-merged.db");
             MergeResult result = new ThreeWayMergeService()
@@ -1176,10 +1179,15 @@ namespace SimpleAccountingAppNew.Tests
         /// سلسلة اتحاد كاملة من جداول 54–60 بلا FK:
         /// مفاتيح طبيعية مميزة باللاحقة حتى لا تتصادم
         /// فريدًا، والمعرفات العددية تتصادم عمدًا.
+        /// صندوق سجل الافتتاح يختلف بين الجهازين لأن
+        /// سلسلة الاستبدال لها جذر واحد لكل صندوق
+        /// (UX_..._Root): جذران لنفس الصندوق تعارض
+        /// طبيعي حقيقي لا سيناريو إعادة ترقيم.
         /// </summary>
         private static void AddOwnersChain(
             AppDbContext ctx, long associationId,
-            string suffix, int year)
+            string suffix, int year,
+            Plan4OwnersFundKind openingFund)
         {
             var day = new DateOnly(year, 1, 15);
             Plan4OwnersEntity StampRow<T>(T row)
@@ -1299,7 +1307,7 @@ namespace SimpleAccountingAppNew.Tests
             var opening = new Plan4OwnersFundOpeningRecord
             {
                 AssociationId = associationId,
-                FundKind = Plan4OwnersFundKind.Operating,
+                FundKind = openingFund,
                 Amount = 500m,
                 OpeningDate = day,
                 MinutesReference = "محضر " + suffix,
@@ -1441,8 +1449,7 @@ namespace SimpleAccountingAppNew.Tests
                     new Plan4OwnersFundOpeningRecord
                     {
                         AssociationId = associationId,
-                        FundKind =
-                            Plan4OwnersFundKind.Operating,
+                        FundKind = openingFund,
                         Amount = 550m,
                         OpeningDate = day,
                         MinutesReference = "محضر2 " + suffix,
