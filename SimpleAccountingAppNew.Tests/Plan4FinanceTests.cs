@@ -323,7 +323,8 @@ namespace SimpleAccountingAppNew.Tests
                 Plan4AgingReport.Build(
                     Array.Empty<Plan4OpenItemInput>(), AsOf,
                     bucketUpperBounds: new[] { 30, 30 }));
-            Assert.Throws<ArgumentException>(() =>
+            // حد صفر/سالب: ArgumentOutOfRange لا Argument عام
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
                 Plan4AgingReport.Build(
                     Array.Empty<Plan4OpenItemInput>(), AsOf,
                     bucketUpperBounds: new[] { 0 }));

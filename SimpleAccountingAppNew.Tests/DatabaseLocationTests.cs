@@ -246,7 +246,9 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void ApplyChoice_DefaultFolder_IsNotCustom()
         {
-            string defaultPath = Root("LocalAppData", "TripleA_UserData", "database.db");
+            // الافتراضي الحقيقي لبيئة التشغيل: EffectivePath
+            // يقارن به هو لا بمسار افتراضي مفترض في الاختبار
+            string defaultPath = DataMigration.DefaultDatabasePath;
             var settings = new AppSettings
             {
                 DatabasePath = Root("Elsewhere", "database.db"),

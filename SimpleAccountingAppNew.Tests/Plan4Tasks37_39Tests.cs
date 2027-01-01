@@ -385,12 +385,12 @@ namespace SimpleAccountingAppNew.Tests
                 // إدارة وخطة 4: رفض خدمي قبل الكتابة
                 // (صلاحية القسم/الشركاء القائمة تسبق البوابة)
                 await Assert.ThrowsAsync<
-                    UnauthorizedAccessException>(() =>
+                    PermissionDeniedException>(() =>
                     new PartnerProfitService(context).AddPartnerAsync(
                         "شريك تجريبي", PartnerKind.Working, 1m,
                         Today, 0m, 0m));
                 await Assert.ThrowsAsync<
-                    UnauthorizedAccessException>(() =>
+                    PermissionDeniedException>(() =>
                     new OwnersSectionMoneyService(context)
                         .ReverseReceiptAsync(
                             1, DateOnly.FromDateTime(Today),

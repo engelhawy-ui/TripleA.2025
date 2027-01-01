@@ -73,11 +73,12 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void Sidebar_EveryDestinationHasCentralPermission()
         {
-            // 31 وجهة ظاهرة: لا وجهة بلا صلاحية مركزية، ولا
-            // وجهة مجهولة تمر، وبلا دور فشل مغلق
+            // 41 وجهة ظاهرة (منها 10 خطة 4): لا وجهة بلا
+            // صلاحية مركزية، ولا وجهة مجهولة تمر، وبلا دور
+            // فشل مغلق
             var sidebar = ShellRouteRegistry.All
                 .Where(r => r.ShowInSidebar).ToList();
-            Assert.Equal(31, sidebar.Count);
+            Assert.Equal(41, sidebar.Count);
             foreach (ShellRoute route in sidebar)
             {
                 Assert.True(ShellRouteRegistry.CanAccess(

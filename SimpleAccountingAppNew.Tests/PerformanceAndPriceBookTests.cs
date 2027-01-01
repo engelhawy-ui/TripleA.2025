@@ -9,6 +9,7 @@ using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Models.SiteManagement;
 using SimpleAccountingAppNew.Services;
+using SimpleAccountingAppNew.Services.Plan4.Modules;
 using SimpleAccountingAppNew.Services.SiteManagement;
 using Xunit;
 
@@ -460,7 +461,7 @@ namespace SimpleAccountingAppNew.Tests
             var ok = new CustomReportTemplateService(okPath);
             using (AsUser(UserRole.Viewer))
             {
-                Assert.Throws<PermissionDeniedException>(() => ok.Save(
+                Assert.Throws<RecordAccessDeniedException>(() => ok.Save(
                     new CustomReportTemplate
                     {
                         Name = "قالب",
@@ -470,7 +471,7 @@ namespace SimpleAccountingAppNew.Tests
                         Account = "جميع الحسابات",
                         Category = "جميع التصنيفات"
                     }));
-                Assert.Throws<PermissionDeniedException>(() => ok.Delete("قالب"));
+                Assert.Throws<RecordAccessDeniedException>(() => ok.Delete("قالب"));
             }
         }
 

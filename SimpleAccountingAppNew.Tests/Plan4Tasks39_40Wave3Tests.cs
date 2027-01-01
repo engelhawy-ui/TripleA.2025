@@ -80,28 +80,28 @@ namespace SimpleAccountingAppNew.Tests
 
             // مواقع: فاعل صريح (أمر تغيير/مستخلص/تسليم)
             // وخدمات جلسة (مصروف/مرفق/أتعاب)
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(
+            await Assert.ThrowsAsync<PermissionDeniedException>(
                 () => new ChangeOrderService(context)
                     .CreateDraftAsync(new ChangeOrderInput(),
                         new ChangeOrderActor(
                             99, "مشاهد", UserRole.Viewer)));
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(
+            await Assert.ThrowsAsync<PermissionDeniedException>(
                 () => new ContractorBoqService(context)
                     .CreateAgreementAsync(
                         new ContractorAgreementInput(),
                         new BoqActor(99, "مشاهد", UserRole.Viewer)));
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(
+            await Assert.ThrowsAsync<PermissionDeniedException>(
                 () => new SnagService(context).CreateAsync(
                     new SnagInput(),
                     new SnagActor(99, "مشاهد", UserRole.Viewer)));
 
             // حسابات: عروض موردين بفاعل صريح
-            Assert.Throws<UnauthorizedAccessException>(() =>
+            Assert.Throws<PermissionDeniedException>(() =>
                 new SupplierQuoteService(context).ListRequests(
                     viewerActor));
 
             // إدارة: مستندات انتهاء بفاعل صريح
-            Assert.Throws<UnauthorizedAccessException>(() =>
+            Assert.Throws<PermissionDeniedException>(() =>
                 new DocumentExpiryService(context).Create(
                     viewerActor,
                     new DocumentExpiryInput(
@@ -139,19 +139,19 @@ namespace SimpleAccountingAppNew.Tests
                     AuditTrailQueryService.Query(context));
 
                 // إدارة: مرفقات موظفين بلا صلاحيتها
-                Assert.Throws<UnauthorizedAccessException>(() =>
+                Assert.Throws<PermissionDeniedException>(() =>
                     EmployeeAttachmentService.ListForEmployee(
                         context, 1));
 
                 // حسابات: إدخال مسودة شهرية بلا Create
-                Assert.Throws<UnauthorizedAccessException>(() =>
+                Assert.Throws<PermissionDeniedException>(() =>
                     MonthlyDraftService.ApplyDraft(
                         context, Array.Empty<MonthlyDraftRow>(),
                         MonthlyDraftKind.ExpenseRepeat,
                         null, 99, "مشاهد تجريبي"));
 
                 // اتحاد خطة 4: نقطة القسم الموحدة
-                Assert.Throws<UnauthorizedAccessException>(() =>
+                Assert.Throws<PermissionDeniedException>(() =>
                     OwnersSectionAccess.Require(
                         OwnersSectionAction.Edit));
 

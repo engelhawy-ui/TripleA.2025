@@ -175,14 +175,14 @@ namespace SimpleAccountingAppNew.Tests
                 "UX_Plan4OwnersReceipts_Number");
             var receiptKey = UniqueIndex("Plan4OwnersReceipts",
                 "UX_Plan4OwnersReceipts_Idempotency");
-            Assert.Equal("IdempotencyKey IS NOT NULL", receiptKey.Filter);
+            Assert.Equal("\"IdempotencyKey\" IS NOT NULL", receiptKey.Filter);
             UniqueIndex("Plan4OwnersReceipts",
                 "UX_Plan4OwnersReceipts_Association_Year_Sequence");
 
             // ETA: الرقم الداخلي لكل شركة، ومعرّف المنظومة فريد مفلتر.
             UniqueIndex("Plan4EtaDocuments",
                 "UX_Plan4EtaDocuments_Company_InternalId");
-            Assert.Equal("EtaUuid IS NOT NULL",
+            Assert.Equal("\"EtaUuid\" IS NOT NULL",
                 UniqueIndex("Plan4EtaDocuments",
                     "UX_Plan4EtaDocuments_EtaUuid").Filter);
             UniqueIndex("Plan4EtaSubmissionReceipts",
@@ -295,32 +295,33 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Contains("Debit > 0",
                 Check("Plan4GlJournalLines",
                     "CK_Plan4GlJournalLines_OneSide"));
-            Assert.Contains("IsControl = 1",
+            // معرفات مقتبسة وبوليان بلا = 1 في تعبير الخطة
+            Assert.Contains("(NOT \"IsControl\"",
                 Check("Plan4GlAccounts",
                     "CK_Plan4GlAccounts_ControlModule"));
             // الوديعة لا تُصرف ولا تُحوَّل.
-            Assert.Equal("FundKind <> 3",
+            Assert.Equal("\"FundKind\" <> 3",
                 Check("Plan4OwnersFundExpenses",
                     "CK_Plan4OwnersFundExpenses_NotDeposit"));
-            Assert.Equal("FromFundKind <> 3",
+            Assert.Equal("\"FromFundKind\" <> 3",
                 Check("Plan4OwnersFundTransfers",
                     "CK_Plan4OwnersFundTransfers_NotFromDeposit"));
             // احتمال CRM وقيمه الاختيارية.
-            Assert.Contains("ProbabilityPercent <= 100",
+            Assert.Contains("\"ProbabilityPercent\" <= 100",
                 Check("Plan4CrmOpportunities",
                     "CK_Plan4CrmOpportunities_Probability"));
             // ETA: مقبول بمعرّف، وإشعار دائن بأصل.
-            Assert.Contains("EtaUuid IS NOT NULL",
+            Assert.Contains("\"EtaUuid\" IS NOT NULL",
                 Check("Plan4EtaDocuments",
                     "CK_Plan4EtaDocuments_AcceptedUuid"));
-            Assert.Contains("OriginalDocumentId IS NOT NULL",
+            Assert.Contains("\"OriginalDocumentId\" IS NOT NULL",
                 Check("Plan4EtaDocuments",
                     "CK_Plan4EtaDocuments_CreditNoteOriginal"));
             // HR: بند ثابت أو نسبة، وساعات مفوترة بمشروع.
-            Assert.Contains("FixedAmount IS NOT NULL",
+            Assert.Contains("\"FixedAmount\" IS NOT NULL",
                 Check("Plan4HrPayslipLines",
                     "CK_Plan4HrPayslipLines_FixedXorPercent"));
-            Assert.Contains("ProjectRef IS NOT NULL",
+            Assert.Contains("\"ProjectRef\" IS NOT NULL",
                 Check("Plan4HrTimesheetEntries",
                     "CK_Plan4HrTimesheetEntries_BillableProject"));
             // موقع: المحقق غير المسؤول.
@@ -328,10 +329,10 @@ namespace SimpleAccountingAppNew.Tests
                 Check("Plan4SiteControlItems",
                     "CK_Plan4SiteControlItems_VerifierNotResponsible"));
             // مالية: لا مبالغ سالبة في الالتزامات والاحتجاز.
-            Assert.Contains("CommittedAmount >= 0",
+            Assert.Contains("\"CommittedAmount\" >= 0",
                 Check("Plan4FinanceCommitments",
                     "CK_Plan4FinanceCommitments_Amounts"));
-            Assert.Contains("WithheldAmount >= 0",
+            Assert.Contains("\"WithheldAmount\" >= 0",
                 Check("Plan4FinanceRetentions",
                     "CK_Plan4FinanceRetentions_Amounts"));
         }

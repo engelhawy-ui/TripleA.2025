@@ -340,7 +340,7 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Contains("التعديل", edit.ArabicReason);
         }
 
-        // ---------- مهمة 28: مسارات خطة 4 التسعة ----------
+        // ---------- مهمة 28: مسارات خطة 4 (11 بعد نقطتي 1+8) ----------
 
         public static IEnumerable<object[]> Plan4Routes() => new[]
         {
@@ -362,24 +362,28 @@ namespace SimpleAccountingAppNew.Tests
                 UserRole.Manager, UserRole.Accountant },
             new object[] { ShellRoutes.Plan4Postgres,
                 UserRole.Manager, UserRole.Accountant },
+            new object[] { ShellRoutes.AccountingPeriods,
+                UserRole.Manager, UserRole.Accountant },
+            new object[] { ShellRoutes.OverrunApprovals,
+                UserRole.Manager, UserRole.Accountant },
         };
 
         [Fact]
         public void Plan4Group_HasExactlyNineHostedSidebarRoutes()
         {
             var routes = ShellRouteRegistry.InGroup(ShellGroups.Plan4);
-            Assert.Equal(9, routes.Count);
+            Assert.Equal(11, routes.Count);
             Assert.Equal(
                 Plan4Routes().Select(r => (string)r[0]).OrderBy(k => k),
                 routes.Select(r => r.Key).OrderBy(k => k));
-            Assert.Equal(Enumerable.Range(0, 9),
+            Assert.Equal(Enumerable.Range(0, 11),
                 routes.Select(r => r.Order));
             Assert.All(routes, r =>
             {
                 Assert.Equal(ShellRouteKind.Hosted, r.Kind);
                 // نقطة 11: اتحاد الملاك مدخل مرئي واحد في
                 // الحسابات؛ مسار Plan4 رابط عميق مخفي
-                // للشاشة الموحدة، والثمانية الباقية ظاهرة.
+                // للشاشة الموحدة، والعشرة الباقية ظاهرة.
                 Assert.Equal(
                     r.Key != ShellRoutes.Plan4Owners,
                     r.ShowInSidebar);

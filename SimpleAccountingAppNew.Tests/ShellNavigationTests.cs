@@ -47,7 +47,7 @@ namespace SimpleAccountingAppNew.Tests
                 new[]
                 {
                     "الرئيسية", "العملاء", "المواقع", "الحسابات",
-                    "التقارير", "الإدارة", "الإعدادات"
+                    "التقارير", "الإدارة", "الإعدادات", "خطة 4"
                 },
                 ShellRouteRegistry.Groups.OrderBy(g => g.Order)
                     .Select(g => g.Title).ToArray());
@@ -98,11 +98,11 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void Registry_SidebarPermissionsAreCentral()
         {
-            // 31 وجهة ظاهرة في شريط Shell، صلاحياتها من السجل
-            // وحده وفشلها مغلق بلا دور
+            // 41 وجهة ظاهرة في شريط Shell (منها 10 خطة 4)،
+            // صلاحياتها من السجل وحده وفشلها مغلق بلا دور
             var sidebar = ShellRouteRegistry.All
                 .Where(r => r.ShowInSidebar).ToList();
-            Assert.Equal(31, sidebar.Count);
+            Assert.Equal(41, sidebar.Count);
             Assert.All(sidebar, route =>
                 Assert.False(ShellRouteRegistry.CanAccess(null, route)));
             Assert.All(sidebar, route =>

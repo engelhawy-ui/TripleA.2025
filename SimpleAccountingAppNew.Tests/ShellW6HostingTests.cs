@@ -215,7 +215,7 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         [Theory]
-        [InlineData("SettingsPage", "public SettingsPage(bool scrollToCloudSync = false)")]
+        [InlineData("SettingsPage", "public SettingsPage()")]
         [InlineData("AIChatPage", "public AIChatPage()")]
         [InlineData("ManageTemplatePlaceholdersPage",
             "public ManageTemplatePlaceholdersPage()")]

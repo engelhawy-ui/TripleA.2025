@@ -255,8 +255,17 @@ namespace SimpleAccountingAppNew.Tests
         [InlineData("EmployeeCommitmentWindow")]
         public void FocusedDialogs_RemainWindows(string dialog)
         {
-            Assert.Contains($"class {dialog} : Window",
-                Read(dialog + ".xaml.cs"));
+            // نوافذ المال المباشرة الثلاث ترث قاعدة مشتركة
+            // هي نفسها Window؛ الباقي Window مباشرة
+            string code = Read(dialog + ".xaml.cs");
+            Assert.True(
+                code.Contains($"class {dialog} : Window")
+                || code.Contains(
+                    $"class {dialog} : DirectMoneyWindowBase"),
+                dialog);
+            Assert.Contains(
+                "class DirectMoneyWindowBase\n        : Window",
+                Read("Views/DirectMoneyWindowBase.cs"));
         }
 
         [Fact]
@@ -339,9 +348,14 @@ namespace SimpleAccountingAppNew.Tests
                 Read("AccountsContent.xaml.cs"));
             Assert.Contains("ClientDirectStatusText(invoice.Payer)",
                 Read("SupplierAccountStatementContent.xaml.cs"));
+            // الثابت معرّف في المحتوى ويُستعمل داخله بلا
+            // تأهيل، ومؤهلًا من الخدمة الشقيقة
+            Assert.Contains(
+                "const string DefaultExpenseTypeFilter",
+                Read("OfficeAccountsContent.xaml.cs"));
             Assert.Contains(
                 "OfficeAccountsContent.DefaultExpenseTypeFilter",
-                Read("OfficeAccountsContent.xaml.cs"));
+                Read("Services/OfficeExpensesFilterSnapshot.cs"));
             Assert.Contains(
                 "TreasuryHistoryContent.TypeDisplayName(type)",
                 Read("TreasuryHistoryContent.xaml.cs"));

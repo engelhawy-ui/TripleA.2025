@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using SimpleAccountingAppNew.Models;
@@ -87,19 +88,27 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Equal(48500.00m, payment.AmountEgp);
         }
 
+        // MemberData لا InlineData: توقيع TryCreate صار
+        // decimal? وحرفيات InlineData الرقمية int/double
+        // لا تتحول إليه في xUnit
+        public static IEnumerable<object?[]> InvalidPayments()
+        {
+            yield return new object?[] { null, 100m, 48.5m }; // بلا عملة
+            yield return new object?[] { "", 100m, 48.5m };
+            yield return new object?[] { "EGP", 100m, 1m }; // الجنيه ليس أجنبيًا
+            yield return new object?[] { "US", 100m, 48.5m }; // كود ناقص
+            yield return new object?[] { "US1", 100m, 48.5m }; // كود غير حروف
+            yield return new object?[] { "USD", null, 48.5m }; // بلا مبلغ أصلي
+            yield return new object?[] { "USD", 0m, 48.5m };
+            yield return new object?[] { "USD", -5m, 48.5m };
+            yield return new object?[] { "USD", 100m, null }; // بلا سعر صريح — لا افتراضي
+            yield return new object?[] { "USD", 100m, 0m };
+            yield return new object?[] { "USD", 100m, -48.5m };
+            yield return new object?[] { "USD", 0.01m, 0.01m }; // معادل صفر بعد التقريب
+        }
+
         [Theory]
-        [InlineData(null, 100, 48.5)]      // بلا عملة
-        [InlineData("", 100, 48.5)]
-        [InlineData("EGP", 100, 1)]        // الجنيه ليس أجنبيًا
-        [InlineData("US", 100, 48.5)]      // كود ناقص
-        [InlineData("US1", 100, 48.5)]     // كود غير حروف
-        [InlineData("USD", null, 48.5)]    // بلا مبلغ أصلي
-        [InlineData("USD", 0, 48.5)]
-        [InlineData("USD", -5, 48.5)]
-        [InlineData("USD", 100, null)]     // بلا سعر صريح — لا افتراضي
-        [InlineData("USD", 100, 0)]
-        [InlineData("USD", 100, -48.5)]
-        [InlineData("USD", 0.01, 0.01)]    // معادل صفر بعد التقريب
+        [MemberData(nameof(InvalidPayments))]
         public void TryCreate_RejectsIncompleteOrInvalid(
             string? code, decimal? original, decimal? rate)
         {

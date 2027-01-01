@@ -151,8 +151,9 @@ namespace SimpleAccountingAppNew.Tests
             context.ChangeTracker.Clear();
             Assert.Equal(0, context.Transactions.Count());
 
-            // حذف عميل بحركاته يتبع قاعدة Cascade المعلنة في
-            // النموذج فلا تبقى حركات يتيمة بعده.
+            // حذف عميل بحركاته: لا حذف نهائي لحركة مسجلة
+            // (العكس بصف مقابل)، فالحذف المتسلسل مرفوض
+            // وتبقى الحركة والعميل ظاهرين.
             var client = new Client
             {
                 ClientCode = "C-FK",
@@ -172,8 +173,12 @@ namespace SimpleAccountingAppNew.Tests
             context.SaveChanges();
 
             context.Clients.Remove(client);
-            context.SaveChanges();
-            Assert.Equal(0, context.Transactions.Count());
+            var deleteEx = Assert.Throws<InvalidOperationException>(
+                () => context.SaveChanges());
+            Assert.Contains("لا حذف نهائي", deleteEx.Message);
+            context.ChangeTracker.Clear();
+            Assert.Equal(1, context.Transactions.Count());
+            Assert.Equal(1, context.Clients.Count());
             context.Dispose();
             AssertIntegrityOk(path);
         }

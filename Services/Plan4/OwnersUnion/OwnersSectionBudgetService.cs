@@ -807,12 +807,17 @@ namespace SimpleAccountingAppNew.Services.Plan4.OwnersUnion
                 long plan4AssociationId, int existingAssociationId,
                 CancellationToken cancellationToken = default)
         {
-            // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل الكتابة.
+            // خطة 4 مهمة 39/60: قراءة حركات دفترية فقط —
+            // نفس بوابة قراءة المطابقة بلا حفظ (عضو المجلس
+            // يقرأ اتحاده، والمشاهد بلا سجلات مالية مرفوض)؛
+            // كانت Edit فكسرت قراءة المجلس الموثقة في
+            // ReconcileBankAccountAsync.
             RecordAccessGate.RequireForRoute(
                 null, ShellRoutes.Plan4Owners, "owners-union",
                 (plan4AssociationId).ToString(
                     System.Globalization.CultureInfo.InvariantCulture),
-                RecordAction.Edit);
+                RecordAction.View,
+                AppPermission.ViewFinancialRecords);
             OwnersSectionAccess.Require(
                 OwnersSectionAction.View);
             OwnersBoardAccess.RequirePlan4Association(

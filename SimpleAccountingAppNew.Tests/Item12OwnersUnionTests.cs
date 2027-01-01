@@ -150,12 +150,15 @@ namespace SimpleAccountingAppNew.Tests
             int treasuryBefore =
                 await context.TreasuryTransactions.CountAsync();
 
+            // تواريخ نسبية لليوم: سداد مستقبلي مرفوض قصدًا،
+            // فتاريخ ثابت شاخ مع التقويم
+            DateTime today = DateTime.Today;
             var charge = await service.IssueChargeAsync(
-                associationId, "صيانة يناير", "يناير 2027", 2000m,
+                associationId, "صيانة الشهر", "الشهر الحالي", 2000m,
                 OwnersUnionConstants.BasisAreaCoefficient,
-                new DateTime(2027, 1, 15));
+                today.AddDays(-5));
             var lines = await service.ChargeLinesAsync(
-                charge.Id, new DateTime(2027, 1, 20));
+                charge.Id, today);
             Assert.Equal(2, lines.Count);
             Assert.Equal(1200m,
                 lines.Single(l => l.UnitCode == "101").Amount);
@@ -165,15 +168,15 @@ namespace SimpleAccountingAppNew.Tests
 
             var line101 = lines.Single(l => l.UnitCode == "101");
             await service.RecordPaymentAsync(line101.LineId, 1200m,
-                new DateTime(2027, 1, 20), "تحويل", "REF-1", null);
+                today, "تحويل", "REF-1", null);
             // سداد فوق المتبقي مرفوض صراحة
             await Assert.ThrowsAsync<OwnersUnionException>(() =>
                 service.RecordPaymentAsync(line101.LineId, 1m,
-                    new DateTime(2027, 1, 20), null, null, null));
+                    today, null, null, null));
 
             var statement = await service.StatementAsync(
-                associationId, new DateTime(2027, 1, 1),
-                new DateTime(2027, 1, 31), new DateTime(2027, 1, 20));
+                associationId, today.AddDays(-30),
+                today, today);
             Assert.Equal(2000m, statement.ChargedInPeriod);
             Assert.Equal(1200m, statement.PaidInPeriod);
             Assert.Equal(800m, statement.TotalBalance);

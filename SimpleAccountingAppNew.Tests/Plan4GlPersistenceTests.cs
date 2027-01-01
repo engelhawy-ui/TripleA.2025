@@ -3,6 +3,8 @@ using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
 using SimpleAccountingAppNew.Models.Plan4;
 using SimpleAccountingAppNew.Services.Plan4.Gl;
 using SimpleAccountingAppNew.Services.Plan4.PeriodClose;
@@ -335,7 +337,7 @@ namespace SimpleAccountingAppNew.Tests
         public void Model_HasPlanTablesIndexesChecksAndDeleteBehaviors()
         {
             using var context = new GlTestDbContext(_options);
-            var model = context.Model;
+            var model = context.GetService<IDesignTimeModel>().Model;
             var tables = model.GetEntityTypes()
                 .Select(e => e.GetTableName())
                 .ToList();

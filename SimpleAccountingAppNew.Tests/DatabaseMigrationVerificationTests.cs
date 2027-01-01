@@ -5,6 +5,7 @@ using System.Linq;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Xunit;
 
@@ -137,9 +138,12 @@ namespace SimpleAccountingAppNew.Tests
             var initializer = context.GetService<IModelRuntimeInitializer>();
             var snapshotModel = initializer.Initialize(
                 snapshot!.Model, designTime: true, validationLogger: null);
+            // نموذج وقت التصميم لا read-optimized: الثاني
+            // لا يحمل إعدادات كاملة فيرمي عند قراءتها
             var differences = differ.GetDifferences(
                 snapshotModel.GetRelationalModel(),
-                context.Model.GetRelationalModel());
+                context.GetService<IDesignTimeModel>().Model
+                    .GetRelationalModel());
             Assert.Empty(differences);
         }
 

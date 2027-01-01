@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using SimpleAccountingAppNew.Models.Plan4;
 using SimpleAccountingAppNew.Services.Plan4.Persistence;
@@ -104,7 +105,8 @@ namespace SimpleAccountingAppNew.Tests
                 .ToList();
             Assert.Equal(28, planTables.Count);
 
-            var entities = context.Model.GetEntityTypes().ToList();
+            var entities = context.GetService<IDesignTimeModel>()
+                .Model.GetEntityTypes().ToList();
             Assert.Equal(planTables.Count, entities.Count);
             Assert.Equal(
                 planTables.Select(t => t.Name)

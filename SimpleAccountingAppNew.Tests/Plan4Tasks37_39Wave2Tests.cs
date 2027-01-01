@@ -380,10 +380,10 @@ namespace SimpleAccountingAppNew.Tests
                         .CreateTakeoff(
                             new Models.Quantity.QuantityTakeoff()));
                 // حذف جماعي للإشعارات بلا Delete
-                Assert.Throws<UnauthorizedAccessException>(() =>
+                Assert.Throws<PermissionDeniedException>(() =>
                     new NotificationService(context)
                         .DeleteAllNotifications());
-                Assert.Throws<UnauthorizedAccessException>(() =>
+                Assert.Throws<PermissionDeniedException>(() =>
                     new NotificationService(context)
                         .MarkAllAsRead());
             });

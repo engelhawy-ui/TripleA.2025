@@ -4,6 +4,8 @@ using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
 using SimpleAccountingAppNew.Models.Plan4;
 using SimpleAccountingAppNew.Services.Plan4.Gl;
 using SimpleAccountingAppNew.Services.Plan4.Persistence;
@@ -201,7 +203,8 @@ namespace SimpleAccountingAppNew.Tests
         public void SequenceTable_UniqueScopeAndChecks()
         {
             using var context = new AppDbContext(_options);
-            var entity = context.Model.GetEntityTypes()
+            var entity = context.GetService<IDesignTimeModel>()
+                .Model.GetEntityTypes()
                 .Single(e => e.GetTableName()
                     == "Plan4NumberSequences");
             var index = entity.GetIndexes().Single(i =>
