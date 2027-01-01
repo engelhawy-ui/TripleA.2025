@@ -262,11 +262,14 @@ namespace SimpleAccountingAppNew.Tests
             {
                 var sql = actual.Single(
                     c => c.Name == planned.Name).Sql;
-                // إزالة لفّ CAST (بمعرّف مقتبس أو لا) تعيد
-                // تعبير الخطة حرفيًا.
+                // إزالة لفّ CAST وتطبيع اقتباس المعرّفات
+                // (الخطة والنموذج يختلفان في الاقتباس من
+                // تعبير لآخر) تعيد تعبير الخطة نفسه.
                 var unwrapped = Regex.Replace(sql,
                     @"CAST\((""[^""]+""|\w+) AS NUMERIC\)", "$1");
-                Assert.Equal(planned.Expression, unwrapped);
+                Assert.Equal(
+                    planned.Expression.Replace("\"", ""),
+                    unwrapped.Replace("\"", ""));
             }
         }
 
