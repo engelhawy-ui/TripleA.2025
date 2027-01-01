@@ -107,7 +107,15 @@ namespace SimpleAccountingAppNew.Tests
                 Assert.False(ShellRouteRegistry.CanAccess(null, route)));
             Assert.All(sidebar, route =>
                 Assert.True(ShellRouteRegistry.CanAccess(
-                    UserRole.Manager, route)));
+                    UserRole.Admin, route)));
+            // المدير: الكل عدا صلاحيات المسؤول وحده
+            // (إدارة المستخدمين/الاستعادة)
+            Assert.All(sidebar, route =>
+                Assert.Equal(
+                    !PermissionService.IsAdminOnlyPermission(
+                        route.Permission),
+                    ShellRouteRegistry.CanAccess(
+                        UserRole.Manager, route)));
         }
 
         [Fact]

@@ -82,7 +82,13 @@ namespace SimpleAccountingAppNew.Tests
             foreach (ShellRoute route in sidebar)
             {
                 Assert.True(ShellRouteRegistry.CanAccess(
-                    UserRole.Manager, route), route.Key);
+                    UserRole.Admin, route), route.Key);
+                // المدير: الكل عدا صلاحيات المسؤول وحده
+                Assert.Equal(
+                    !PermissionService.IsAdminOnlyPermission(
+                        route.Permission),
+                    ShellRouteRegistry.CanAccess(
+                        UserRole.Manager, route));
                 Assert.Equal(
                     PermissionService.Can(
                         UserRole.Accountant, route.Permission)
