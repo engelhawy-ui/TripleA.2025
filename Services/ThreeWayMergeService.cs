@@ -730,6 +730,7 @@ namespace SimpleAccountingAppNew.Services
             public int CloudAdds;
             public int Remapped;
             public int Deleted;
+            public int NaturalKeyDeduplicated;
         }
     }
 }

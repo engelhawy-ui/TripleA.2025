@@ -490,6 +490,7 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Equal(
                 new[] { "C1", "L1", "U-أصل" },
                 ctx2.Plan4OwnersUnits.Select(u => u.UnitCode)
+                    .AsEnumerable()
                     .OrderBy(c => c, StringComparer.Ordinal).ToArray());
             Assert.Equal(
                 new[] { 100m, 200m, 300m },
@@ -730,6 +731,7 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Equal(
                 new[] { "1101", "1200" },
                 ctx2.Plan4GlAccounts.Select(a => a.Code)
+                    .AsEnumerable()
                     .OrderBy(c => c, StringComparer.Ordinal)
                     .ToArray());
             Assert.Equal("أصلي", ctx2.Plan4GlAccounts
@@ -1430,7 +1432,9 @@ namespace SimpleAccountingAppNew.Tests
                         TotalCollected = 200m,
                         TotalExpenses = 150m,
                         FundBalance = 550m,
-                        TotalArrears = 100m
+                        TotalArrears = 100m,
+                        ClosedBy = "وهمي",
+                        ClosedAtUtc = Stamp
                     }));
             ctx.Plan4OwnersFundOpeningRecords.Add(
                 (Plan4OwnersFundOpeningRecord)StampRow(
@@ -1622,6 +1626,8 @@ namespace SimpleAccountingAppNew.Tests
                 Kind = 0,
                 ProjectRef = "P1",
                 Title = title,
+                Responsible = "مسؤول وهمي",
+                Verifier = "محقق وهمي",
                 DueDate = new DateOnly(2026, 12, 28),
                 RowVersion = 1,
                 CreatedAtUtc = Stamp,

@@ -78,7 +78,7 @@ internal static class Program
                 : 3 + i % 7;
 
         using (var sqlite = new SqliteConnection(
-                   $"Data Source={sqlitePath}"))
+                   new SqliteConnectionStringBuilder { DataSource = sqlitePath }.ConnectionString))
         {
             sqlite.Open();
             void Exec(string sql)
@@ -384,7 +384,7 @@ internal static class Program
         // إرجاع الاسم الأصلي من المصدر
         string? originalName;
         using (var sqlite = new SqliteConnection(
-                   $"Data Source={sqlitePath};Mode=ReadOnly"))
+                   new SqliteConnectionStringBuilder { DataSource = sqlitePath, Mode = SqliteOpenMode.ReadOnly }.ConnectionString))
         {
             sqlite.Open();
             using var cmd = sqlite.CreateCommand();
@@ -435,7 +435,7 @@ internal static class Program
 
         File.SetAttributes(snapshotPath, FileAttributes.Normal);
         using (var sqlite = new SqliteConnection(
-                   $"Data Source={snapshotPath}"))
+                   new SqliteConnectionStringBuilder { DataSource = snapshotPath }.ConnectionString))
         {
             sqlite.Open();
             using var cmd = sqlite.CreateCommand();
@@ -459,7 +459,7 @@ internal static class Program
         decimal reverseSum = 0m;
         int reverseTables;
         using (var sqlite = new SqliteConnection(
-                   $"Data Source={reversePath};Mode=ReadOnly"))
+                   new SqliteConnectionStringBuilder { DataSource = reversePath, Mode = SqliteOpenMode.ReadOnly }.ConnectionString))
         {
             sqlite.Open();
             using (var cmd = sqlite.CreateCommand())

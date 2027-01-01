@@ -49,6 +49,9 @@ namespace SimpleAccountingAppNew.Tests
                 Plan4OwnersModelConfiguration.Configure(modelBuilder);
                 Plan4OwnersCollectionBudgetModelConfiguration
                     .Configure(modelBuilder);
+                // إصدار الإيصالات يحجز رقمه من تسلسلات
+                // الترقيم داخل المعاملة نفسها
+                modelBuilder.ConfigurePlan4NumberSequences();
                 // كيانات Plan4 بلا DbSet صريح تُكتشف من
                 // التهيئة نفسها؛ والجديدة كذلك.
                 modelBuilder.Entity<Plan4OwnersCollectionPolicy>();

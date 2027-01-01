@@ -193,14 +193,15 @@ namespace SimpleAccountingAppNew.Tests
             ConcurrencyConflictPresenter
                 .SaveChangesOrThrowArabic(editor);
 
+            // لا حذف نهائي لمصروف مسجل أصلًا (يُعكس بصف
+            // مقابل): الحذف مرفوض عربيًا قبل أي سباق
+            // تزامن، والصف باقٍ بقيمة التعديل الأول
             deleter.OfficeExpenses.Remove(toDelete);
-            var conflict = Assert.Throws<
-                FinancialConcurrencyConflictException>(() =>
+            var deleteEx = Assert.Throws<InvalidOperationException>(() =>
                 ConcurrencyConflictPresenter
                     .SaveChangesOrThrowArabic(deleter));
-            Assert.True(
-                conflict.Conflicts.Single().AttemptedDelete);
-            Assert.Contains("حاولت حذفه", conflict.Message);
+            Assert.Contains("لا حذف نهائي", deleteEx.Message);
+            Assert.Contains("اعكسها بصف مقابل", deleteEx.Message);
 
             using var verify = NewContext();
             var kept = verify.OfficeExpenses.Find(id);
@@ -231,18 +232,20 @@ namespace SimpleAccountingAppNew.Tests
             var edited = editor.TreasuryTransactions.Find(id)!;
             var toDelete = deleter.TreasuryTransactions.Find(id)!;
 
+            // حذف حركة خزينة مسجلة مرفوض نهائيًا (العكس
+            // بصف مقابل هو المسار)، فلا «حذف متزامن»
+            // يفاجئ المحرر: الصف باقٍ وتعديله يمر فوقه
             deleter.TreasuryTransactions.Remove(toDelete);
-            deleter.SaveChanges();
+            var deleteEx = Assert.Throws<InvalidOperationException>(
+                () => deleter.SaveChanges());
+            Assert.Contains("لا حذف نهائي", deleteEx.Message);
 
             edited.Amount = 7100m;
-            var conflict = Assert.Throws<
-                FinancialConcurrencyConflictException>(() =>
-                ConcurrencyConflictPresenter
-                    .SaveChangesOrThrowArabic(editor));
-            Assert.True(
-                conflict.Conflicts.Single().DeletedInDatabase);
-            Assert.Contains("حُذف من القاعدة",
-                conflict.Message);
+            ConcurrencyConflictPresenter
+                .SaveChangesOrThrowArabic(editor);
+            using var verify = NewContext();
+            Assert.Equal(7100m,
+                verify.TreasuryTransactions.Find(id)!.Amount);
         }
 
         [Fact]

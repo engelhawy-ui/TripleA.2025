@@ -430,6 +430,23 @@ namespace SimpleAccountingAppNew.Services
             return new string(chars);
         }
 
+        /// <summary>
+        /// هل يحمل الصف مفتاحًا طبيعيًا فريدًا مكتملًا (فهرس
+        /// فريد غير المفتاح الأساسي وحده وكل مكوّناته غير
+        /// فارغة)؟ إضافة-إضافة متماثلة بنفس المعرف تُدمج
+        /// قبل تمريرة التصادم، فبلا هذا لا تُحسب إزالة
+        /// ازدواجها في النتيجة رغم أنها وقعت فعلًا.
+        /// </summary>
+        private static bool HasCompleteNaturalKey(
+            UnionTable table, Dictionary<string, object?> row) =>
+            table.UniqueIndexes.Any(unique =>
+                unique.Columns.Count > 0
+                && !unique.Columns.All(c => table.PkColumns
+                    .Contains(c, StringComparer.OrdinalIgnoreCase))
+                && unique.Columns.All(c =>
+                    row.TryGetValue(c, out var value)
+                    && value != null));
+
         private static string RowOrigin(UnionTable table, MergedRow row)
         {
             if (table.PkColumns.Count > 0

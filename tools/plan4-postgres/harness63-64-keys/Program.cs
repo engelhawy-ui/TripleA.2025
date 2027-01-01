@@ -257,7 +257,7 @@ internal static class Program
             .VerifySealedSnapshotAsync(snapshotPath, sealKey);
         long reverseRows = 0;
         using (var sqlite = new SqliteConnection(
-                   $"Data Source={snapshotPath};Mode=ReadOnly"))
+                   new SqliteConnectionStringBuilder { DataSource = snapshotPath, Mode = SqliteOpenMode.ReadOnly }.ConnectionString))
         {
             sqlite.Open();
             foreach (var table in descriptors)
@@ -537,7 +537,7 @@ internal static class Program
         if (File.Exists(path))
             File.Delete(path);
         using var sqlite = new SqliteConnection(
-            $"Data Source={path}");
+            new SqliteConnectionStringBuilder { DataSource = path }.ConnectionString);
         sqlite.Open();
         // بيانات دورة FK لا تُدخل بترتيب واحد بفرض لحظي؛
         // المصدر الوهمي يُبنى بلا فرض والسلامة النهائية

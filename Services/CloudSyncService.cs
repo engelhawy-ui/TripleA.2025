@@ -93,17 +93,20 @@ namespace SimpleAccountingAppNew.Services
 
         public Task<bool> SyncToCloudAsync() =>
             Task.Run(() => CopyBackupFiles(_localBackupPath, _cloudSyncPath,
-                "مجلد النسخ الاحتياطي المحلي", "المجلد الوسيط"));
+                "مجلد النسخ الاحتياطي المحلي", "المجلد الوسيط",
+                "SyncToCloudAsync"));
 
         public Task<bool> SyncFromCloudAsync() =>
             Task.Run(() => CopyBackupFiles(_cloudSyncPath, _localBackupPath,
-                "المجلد الوسيط", "مجلد النسخ الاحتياطي المحلي"));
+                "المجلد الوسيط", "مجلد النسخ الاحتياطي المحلي",
+                "SyncFromCloudAsync"));
 
         private bool CopyBackupFiles(string sourceDir, string destinationDir,
-            string sourceLabel, string destinationLabel)
+            string sourceLabel, string destinationLabel,
+            string operationName)
         {
-            AppProfile.ThrowIfTrial("SyncToCloudAsync");
-            AppProfile.ThrowIfProduction("SyncToCloudAsync");
+            AppProfile.ThrowIfTrial(operationName);
+            AppProfile.ThrowIfProduction(operationName);
             LastError = null;
             try
             {

@@ -340,18 +340,23 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public async Task AiInsert_ExplicitEmptyOrNullSyncId_IsRepaired()
         {
+            // حارس البيانات الحساسة يمنع ذكر SyncId صراحة
+            // في SQL المساعد أصلًا (هوية مزامنة داخلية):
+            // الرفض قبل التنفيذ فلا صف يُكتب بهوية فارغة،
+            // والتوليد الآمن عند غياب العمود مثبت في
+            // AiInsert_WithoutSyncId_GeneratesUniqueGuids
             string path = SeedSyncTable();
             var empty = await RunAiWrite(path,
                 "INSERT INTO Clients (Name, SyncId) VALUES ('أ', '')");
             var nul = await RunAiWrite(path,
                 "INSERT INTO SiteDailyLogs (Title, SyncId) VALUES ('يومية', NULL)");
 
-            Assert.True(empty.Success, empty.Message);
-            Assert.True(nul.Success, nul.Message);
-            Assert.True(Guid.TryParse(
-                SyncIdsOf(path, "Clients").Single(), out _));
-            Assert.True(Guid.TryParse(
-                SyncIdsOf(path, "SiteDailyLogs").Single(), out _));
+            Assert.False(empty.Success);
+            Assert.Contains("غير مسموح", empty.Message);
+            Assert.False(nul.Success);
+            Assert.Contains("غير مسموح", nul.Message);
+            Assert.Empty(SyncIdsOf(path, "Clients"));
+            Assert.Empty(SyncIdsOf(path, "SiteDailyLogs"));
         }
 
         [Fact]
@@ -369,29 +374,35 @@ namespace SimpleAccountingAppNew.Tests
             }
             string explicitId = Guid.NewGuid().ToString();
 
+            // حتى قيمة صالحة الشكل: ذكر SyncId صراحة
+            // مرفوض بالحارس، فلا هوية مزامنة يفرضها
+            // المساعد ولا فارغ سابق يُلمس
             var result = await RunAiWrite(path,
                 $"INSERT INTO Clients (Name, SyncId) VALUES ('جديد', '{explicitId}')");
 
-            Assert.True(result.Success, result.Message);
+            Assert.False(result.Success);
+            Assert.Contains("غير مسموح", result.Message);
             var syncIds = SyncIdsOf(path, "Clients");
-            Assert.Equal("", syncIds[0]); // فارغ سابق لا يُلمس صامتًا
-            Assert.Equal(explicitId, syncIds[1]);
+            Assert.Equal("", Assert.Single(syncIds));
         }
 
         [Fact]
         public async Task AiUpdate_EmptyingSyncId_RollsBackCompletely()
         {
             string path = SeedSyncTable();
-            string original = Guid.NewGuid().ToString();
+            // الإدخال بلا SyncId: النظام يولّده، والمساعد
+            // لا يذكره صراحة في أي كتابة
             var insert = await RunAiWrite(path,
-                $"INSERT INTO Clients (Name, SyncId) VALUES ('أ', '{original}')");
+                "INSERT INTO Clients (Name) VALUES ('أ')");
             Assert.True(insert.Success, insert.Message);
+            string? original = SyncIdsOf(path, "Clients").Single();
+            Assert.True(Guid.TryParse(original, out _));
 
             var result = await RunAiWrite(path,
                 "UPDATE Clients SET Name = 'ب', SyncId = '' WHERE Id = 1");
 
             Assert.False(result.Success);
-            Assert.Contains("SyncId", result.Message);
+            Assert.Contains("غير مسموح", result.Message);
             Assert.Equal(original, SyncIdsOf(path, "Clients").Single());
         }
 

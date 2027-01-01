@@ -139,7 +139,7 @@ internal static class Program
         var sqlitePath = Path.Combine(work, "dummy-source.db");
         if (File.Exists(sqlitePath)) File.Delete(sqlitePath);
         using (var sqlite = new SqliteConnection(
-                   $"Data Source={sqlitePath}"))
+                   new SqliteConnectionStringBuilder { DataSource = sqlitePath }.ConnectionString))
         {
             sqlite.Open();
             void Exec(string sql)
@@ -495,7 +495,7 @@ internal static class Program
         // عبث ببيانات اللقطة بعد رفع القراءة فقط
         File.SetAttributes(snapshotPath, FileAttributes.Normal);
         using (var sqlite = new SqliteConnection(
-                   $"Data Source={snapshotPath}"))
+                   new SqliteConnectionStringBuilder { DataSource = snapshotPath }.ConnectionString))
         {
             sqlite.Open();
             using var cmd = sqlite.CreateCommand();
@@ -516,7 +516,7 @@ internal static class Program
                 reversePath, OverwriteExisting: true));
         long reverseClients;
         using (var sqlite = new SqliteConnection(
-                   $"Data Source={reversePath};Mode=ReadOnly"))
+                   new SqliteConnectionStringBuilder { DataSource = reversePath, Mode = SqliteOpenMode.ReadOnly }.ConnectionString))
         {
             sqlite.Open();
             using var cmd = sqlite.CreateCommand();

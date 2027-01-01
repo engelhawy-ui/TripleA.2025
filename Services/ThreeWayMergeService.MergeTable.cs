@@ -256,7 +256,19 @@ namespace SimpleAccountingAppNew.Services
                 // إضافة-إضافة بنفس المفتاح
                 if (!Changed(cloudRow, RowValues(existing)) && !Changed(RowValues(existing), cloudRow))
                 {
-                    continue; // الصف نفسه أُضيف في الجانبين: نسخة واحدة تكفي
+                    // الصف نفسه أُضيف في الجانبين: نسخة واحدة
+                    // تكفي، وإن حمل مفتاحًا طبيعيًا فريدًا فهي
+                    // إزالة ازدواج تُحسب وتُعلن لا تمر صامتة
+                    if (HasCompleteNaturalKey(table, cloudRow))
+                    {
+                        stats.NaturalKeyDeduplicated++;
+                        warnings.Add(
+                            $"صف مكرر المحتوى في جدول «{table.Name}» " +
+                            "أُنشئ على الجهازين بنفس المعرف والمفتاح " +
+                            "الطبيعي الفريد: أُبقيت نسخة واحدة فلا " +
+                            "ازدواج ولا فقد.");
+                    }
+                    continue;
                 }
 
                 if (table.IsIntPk && cloudRow[pk] is long collidedId)
@@ -562,7 +574,11 @@ namespace SimpleAccountingAppNew.Services
                     continue;
                 }
                 if (SameContent(cloudRow, RowValues(existing)))
+                {
+                    if (HasCompleteNaturalKey(table, cloudRow))
+                        stats.NaturalKeyDeduplicated++;
                     continue; // الصف نفسه أُضيف في الجانبين
+                }
                 if (table.IsIntPk && cloudRow[pk] is long collidedId)
                 {
                     while (usedIds.Contains(nextFresh))

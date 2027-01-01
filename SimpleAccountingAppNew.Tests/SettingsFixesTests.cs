@@ -235,13 +235,19 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void SyncStatus_UsesDirectionMappingNotUploadFallback()
         {
-            string code = Source("SettingsPage.xaml.cs");
+            // عرض حالة المزامنة انتقل لنافذة النسخ/المزامنة:
+            // الربط يُفحص حيث يعيش فعلًا، لا في صفحة الإعدادات
+            string code = Source(
+                "Views", "BackupRestoreWindow.xaml.cs");
             Assert.Contains(
                 "SettingsPageLogic.SyncDirectionText(state.LastDirection)",
                 code);
             Assert.DoesNotContain(
                 "state.LastDirection == \"Download\" ? \"تنزيل من السحابة\" : \"رفع إلى السحابة\"",
                 code);
+            Assert.DoesNotContain(
+                "state.LastDirection == \"Download\" ? \"تنزيل من السحابة\" : \"رفع إلى السحابة\"",
+                Source("SettingsPage.xaml.cs"));
         }
 
         // ---------- 9) تأكيد قطع Drive ----------

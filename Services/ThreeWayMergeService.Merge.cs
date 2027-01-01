@@ -77,6 +77,8 @@ namespace SimpleAccountingAppNew.Services
                         result.LocalAdds += stats.LocalAdds;
                         result.CloudAdds += stats.CloudAdds;
                         result.AddsRemapped += stats.Remapped;
+                        result.NaturalKeyDeduplicated +=
+                            stats.NaturalKeyDeduplicated;
                         if (appendRemap.Count > 0)
                         {
                             result.RemapsByTable[table.Name] =
@@ -95,6 +97,8 @@ namespace SimpleAccountingAppNew.Services
                     result.LocalAdds += stats.LocalAdds;
                     result.CloudAdds += stats.CloudAdds;
                     result.AddsRemapped += stats.Remapped;
+                    result.NaturalKeyDeduplicated +=
+                        stats.NaturalKeyDeduplicated;
                     result.RowsDeleted += stats.Deleted;
                     if (remap.Count > 0)
                     {

@@ -93,14 +93,17 @@ namespace SimpleAccountingAppNew.Tests
                     Coefficient = 1m, OwnerName = "مالك",
                     Status = OwnersUnionConstants.UnitOwned
                 });
+            // تواريخ نسبية لليوم: تاريخ سداد ثابت شاخ مع
+            // التقويم فصار مستقبليًا ورفضه الحارس
             var charge = await service.IssueChargeAsync(
-                association.Id, "صيانة", "يناير 2027", 1000m,
+                association.Id, "صيانة",
+                DateTime.Today.ToString("yyyy-MM"), 1000m,
                 OwnersUnionConstants.BasisFixed,
-                new DateTime(2027, 1, 15));
+                DateTime.Today.AddDays(14));
             var lines = await service.ChargeLinesAsync(charge.Id);
             var payment = await service.RecordPaymentAsync(
                 lines[0].LineId, 1000m,
-                new DateTime(2027, 1, 10), "نقدي", null, null);
+                DateTime.Today.AddDays(-1), "نقدي", null, null);
             return (service, association.Id, unit.Id, charge.Id,
                 lines[0].LineId, payment.Id);
         }
@@ -177,8 +180,10 @@ namespace SimpleAccountingAppNew.Tests
                 FundKind = Plan4OwnersFundKind.Operating,
                 Title = "صيانة",
                 Amount = 1000m,
-                DueDate = new DateOnly(2027, 1, 15),
-                IssuedDate = new DateOnly(2027, 1, 1),
+                DueDate = DateOnly.FromDateTime(
+                    DateTime.Today.AddDays(14)),
+                IssuedDate = DateOnly.FromDateTime(
+                    DateTime.Today.AddDays(-1)),
                 IsCancelled = true,
                 CancelReason =
                     "سُددت كليًا في جداول الاتحاد القائمة، " +

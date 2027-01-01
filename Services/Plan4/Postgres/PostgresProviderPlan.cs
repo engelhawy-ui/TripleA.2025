@@ -3,12 +3,14 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using Microsoft.Data.Sqlite;
 
 namespace SimpleAccountingAppNew.Services.Plan4.Postgres
 {
     /// <summary>
     /// خطة 4 — تجريد مزوّد قاعدة البيانات وسلسلة اتصال آمنة
-    /// وفحص جاهزية، كمنطق نقي BCL فقط.
+    /// وفحص جاهزية، كمنطق نقي (باني سلسلة SQLite الرسمي وحده
+    /// من خارج BCL حتى لا تُلصق المسارات بالاستيفاء).
     ///
     /// قرار الباشمهندس 2026-12-28: PostgreSQL هي القاعدة
     /// الأساسية للبيع وإدارة السيرفر عندنا، وSQLite ليست
@@ -363,16 +365,16 @@ namespace SimpleAccountingAppNew.Services.Plan4.Postgres
         public string BuildSafeConnectionString()
         {
             PgProviderValidation.ThrowIfInvalid(Validate(), "SQLite");
-            var parts = new List<string>
+            // الباني الرسمي يقتبس المسار بأمان بدل لصقه
+            // بالاستيفاء في سلسلة الاتصال
+            return new SqliteConnectionStringBuilder
             {
-                $"Data Source={DataSource.Trim()}",
-                $"Mode={Mode}",
-                "Foreign Keys=True",
-                $"Pooling={(Pooling ? "True" : "False")}"
-            };
-            if (Cache != SqliteCacheModePlan.Default)
-                parts.Add($"Cache={Cache}");
-            return string.Join(";", parts);
+                DataSource = DataSource.Trim(),
+                Mode = Enum.Parse<SqliteOpenMode>(Mode.ToString()),
+                Cache = Enum.Parse<SqliteCacheMode>(Cache.ToString()),
+                ForeignKeys = true,
+                Pooling = Pooling
+            }.ConnectionString;
         }
 
         public string RedactedSummary()

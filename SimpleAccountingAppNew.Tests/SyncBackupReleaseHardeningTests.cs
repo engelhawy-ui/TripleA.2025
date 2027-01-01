@@ -287,10 +287,18 @@ namespace SimpleAccountingAppNew.Tests
             File.WriteAllText(Path.Combine(local, "good.db"), "good-backup");
             File.WriteAllBytes(Path.Combine(local, "empty.db"), Array.Empty<byte>());
 
+            // مزامنة/نسخ SQLite معطلة إنتاجيًا لصالح
+            // PostgreSQL: رفض صريح ولا ملف يُنسخ أصلًا،
+            // لا الصالح ولا الفارغ
             var service = new CloudSyncService(local, cloud);
-            Assert.False(await service.SyncToCloudAsync());
-            Assert.Contains("empty.db", service.LastError);
-            Assert.True(File.Exists(Path.Combine(cloud, "good.db")));
+            var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+                () => service.SyncToCloudAsync());
+            Assert.Contains("معطلة إنتاجيًا", ex.Message);
+            Assert.Contains("PostgreSQL", ex.Message);
+            Assert.False(File.Exists(Path.Combine(cloud, "good.db")));
+            Assert.False(File.Exists(Path.Combine(cloud, "empty.db")));
+            Assert.Equal("good-backup",
+                File.ReadAllText(Path.Combine(local, "good.db")));
         }
 
         [Fact]
@@ -307,8 +315,13 @@ namespace SimpleAccountingAppNew.Tests
             File.SetLastWriteTimeUtc(cloudFile, DateTime.UtcNow.AddDays(-2));
             File.SetLastWriteTimeUtc(localFile, DateTime.UtcNow);
 
+            // معطلة إنتاجيًا: رفض صريح والمحلي الأحدث
+            // لا يُلمس ولا يُستبدل بالأقدم
             var service = new CloudSyncService(local, cloud);
-            Assert.False(await service.SyncFromCloudAsync());
+            var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+                () => service.SyncFromCloudAsync());
+            Assert.Contains("SyncFromCloudAsync", ex.Message);
+            Assert.Contains("معطلة إنتاجيًا", ex.Message);
             Assert.Equal("newer-local-content", File.ReadAllText(localFile));
         }
 
@@ -316,10 +329,14 @@ namespace SimpleAccountingAppNew.Tests
         public async Task CloudSync_DriveDropboxSetup_ExplicitlyDisabled()
         {
             var service = new CloudSyncService(P("x-local"), P("x-cloud"));
-            Assert.False(await service.SetupGoogleDriveSyncAsync());
-            Assert.Contains("معطَّل", service.LastError);
-            Assert.False(await service.SetupDropboxSyncAsync());
-            Assert.Contains("معطَّل", service.LastError);
+            var drive = await Assert.ThrowsAsync<InvalidOperationException>(
+                () => service.SetupGoogleDriveSyncAsync());
+            Assert.Contains("معطلة إنتاجيًا", drive.Message);
+            var dropbox = await Assert.ThrowsAsync<InvalidOperationException>(
+                () => service.SetupDropboxSyncAsync());
+            Assert.Contains("معطلة إنتاجيًا", dropbox.Message);
+            // لا مجلدات أُنشئت ولا إعداد وهمي تم
+            Assert.False(Directory.Exists(P("x-cloud")));
         }
 
         // ---------------- إصدار: صيغ ومسارات ----------------

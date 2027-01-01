@@ -345,12 +345,17 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Equal(0m, fx.AccrualNet(invoiceId));
             Assert.Empty(fx.Mirrors(invoiceId));
 
+            // لا حذف نهائي لفاتورة مسجلة: العكس لصفر هو
+            // المسار، والحذف الفيزيائي مرفوض عربيًا والصف
+            // باقٍ ظاهرًا في الكشف
             fx.Context.PurchaseInvoices.Remove(invoice);
-            fx.Context.SaveChanges();
-
-            // لا حركة يتيمة تشير لفاتورة محذوفة، وسجل الاستحقاق صافي صفر
-            Assert.False(fx.Context.Transactions.AsNoTracking()
-                .Any(t => t.PurchaseInvoiceId == invoiceId));
+            var deleteEx = Assert.Throws<InvalidOperationException>(
+                () => fx.Context.SaveChanges());
+            Assert.Contains("لا حذف نهائي", deleteEx.Message);
+            Assert.True(fx.Context.PurchaseInvoices.AsNoTracking()
+                .Any(i => i.ID == invoiceId));
+            // لا مرآة يتيمة وسجل الاستحقاق صافي صفر بعد العكس
+            Assert.Empty(fx.Mirrors(invoiceId));
             Assert.Equal(0m, fx.AccrualNet(invoiceId));
             Assert.Equal(0m, fx.FreshClientBalance());
             fx.AssertNoOfficeCashTrail(invoiceId);

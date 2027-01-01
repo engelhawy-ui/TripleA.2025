@@ -1336,10 +1336,16 @@ namespace SimpleAccountingAppNew.Tests
                 "wal-bytes");
             var service = new CloudSyncService(local, cloud);
 
-            Assert.False(await service.SyncToCloudAsync());
-            Assert.Contains("WAL", service.LastError);
+            // مزامنة SQLite معطلة إنتاجيًا أصلًا لصالح
+            // PostgreSQL: رفض صريح قبل أي نسخ، فلا نسخة
+            // ناقصة بلا WAL تصل الوجهة ولا المحلي يُلمس
+            var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+                () => service.SyncToCloudAsync());
+            Assert.Contains("معطلة إنتاجيًا", ex.Message);
             Assert.False(File.Exists(Path.Combine(cloud,
                 "Backup_20260101_100000.db")));
+            Assert.Equal("not-complete", File.ReadAllText(
+                Path.Combine(local, "Backup_20260101_100000.db")));
         }
 
         [Fact]

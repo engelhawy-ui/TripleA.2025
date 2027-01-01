@@ -147,7 +147,15 @@ namespace SimpleAccountingAppNew.Tests
             Assert.False(
                 GeminiAIService.IsSafeNonQuery(sql, out string reason),
                 $"كان يجب رفض: {sql}");
-            Assert.Contains("شاشات البرنامج", reason);
+            // سجل التدقيق جدول حساس يُرفض باسمه قبل قائمة
+            // الحركات؛ البقية برسالة شاشات البرنامج
+            if (sql.Contains("AuditEntries"))
+            {
+                Assert.Contains("غير مسموح", reason);
+                Assert.Contains("AuditEntries", reason);
+            }
+            else
+                Assert.Contains("شاشات البرنامج", reason);
         }
 
         [Fact]
@@ -166,6 +174,7 @@ namespace SimpleAccountingAppNew.Tests
             using var context = NewContext();
             using var scope = PermissionService.BeginSystemSaveScope(
                 "اختبار تنظيف المتعقّب");
+            int seeded = context.LicenseCities.Count();
             var city = new LicenseCity { Name = "مدينة تجريبية" };
             context.LicenseCities.Add(city);
             context.SaveChanges();
@@ -182,7 +191,9 @@ namespace SimpleAccountingAppNew.Tests
                 context.Entry(added).State);
             // حفظ لاحق لا يكتب شيئًا من العملية المتجاهلة
             Assert.Equal(0, context.SaveChanges());
-            Assert.Equal(1, context.LicenseCities.Count());
+            Assert.Equal(seeded + 1, context.LicenseCities.Count());
+            Assert.False(context.LicenseCities
+                .Any(c => c.Name == "مدينة مضافة"));
         }
 
         [Fact]
@@ -191,6 +202,7 @@ namespace SimpleAccountingAppNew.Tests
             using var context = NewContext();
             using var scope = PermissionService.BeginSystemSaveScope(
                 "اختبار فشل حفظ");
+            int seeded = context.LicenseCities.Count();
             context.LicenseCities.Add(
                 new LicenseCity { Name = "مدينة وحيدة" });
             context.SaveChanges();
@@ -204,7 +216,9 @@ namespace SimpleAccountingAppNew.Tests
 
             // لا بقايا معلّقة: حفظ لاحق لا يكتب «البريئة» جزئيًا
             Assert.Equal(0, context.SaveChanges());
-            Assert.Equal(1, context.LicenseCities.Count());
+            Assert.Equal(seeded + 1, context.LicenseCities.Count());
+            Assert.False(context.LicenseCities
+                .Any(c => c.Name == "مدينة بريئة"));
         }
 
         // ---------- ربط فاتورة المستخلص بدفتر المورد ----------

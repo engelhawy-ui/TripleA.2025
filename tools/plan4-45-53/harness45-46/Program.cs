@@ -6,6 +6,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -36,7 +37,7 @@ internal static class Program
         string db = Path.Combine(dir, "dummy.db");
         DbContextOptions<AppDbContext> Options() =>
             new DbContextOptionsBuilder<AppDbContext>()
-                .UseSqlite($"Data Source={db};Pooling=False")
+                .UseSqlite(new SqliteConnectionStringBuilder { DataSource = db, Pooling = false }.ConnectionString)
                 .Options;
 
         using (var ctx = new AppDbContext(Options()))

@@ -327,7 +327,7 @@ namespace SimpleAccountingAppNew.Services
             {
                 LogError($"Adopt sync resolution: {ex}");
                 return new CloudSyncResult { Status = CloudSyncStatus.Error,
-                    Message = "حدث خطأ أثناء حسم المزامنة ولم تُستبدل أي نسخة. السبب: " + ex.Message };
+                    Message = "حدث خطأ أثناء حسم المزامنة ولم تُستبدل أي نسخة. حاول مرة أخرى، وإن تكرر الخطأ راجع سجل البرنامج." };
             }
             finally
             {
