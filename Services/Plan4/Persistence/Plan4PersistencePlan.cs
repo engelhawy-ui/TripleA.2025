@@ -1647,7 +1647,7 @@ namespace SimpleAccountingAppNew.Services.Plan4.Persistence
                     Int("DaysOverdue"), Dt("DueDate"),
                     Txt("NotifyPerson", 200), BigTxt("Message"),
                     Txt("DedupeKey", 256), Ts("CreatedAtUtc"),
-                    Ts("SentAtUtc", nullable: true)
+                    Ts("SentAtUtc", nullable: true), Rv()
                 },
                 new[] { "Id" },
                 new[]
