@@ -1105,7 +1105,7 @@ namespace SimpleAccountingAppNew.Views.Plan4
                     OwnerName: "مسؤول تجريبي", Source: "مصدر تجريبي"),
                 new CrmOpportunity(
                     "DEMO-OPP-3", "عميل تجريبي ج",
-                    "دراسة جدوى — قيمة غير معروفة تجريبيًا",
+                    "دراسة جدوى — قيمة غير معروفة — بيانات تجريبية",
                     CrmStage.Qualified, Currency: "EGP",
                     NextFollowUpDate: today.AddDays(4),
                     LastActivityDate: today.AddDays(-1),

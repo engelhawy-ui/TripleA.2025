@@ -266,8 +266,17 @@ namespace SimpleAccountingAppNew.Tests
         public async Task Navigation_EveryDestinationForManager()
         {
             var h = new Harness();
-            foreach (ShellRoute route in ShellRouteRegistry.All.Where(r =>
-                         r.Kind == ShellRouteKind.Hosted))
+            var hosted = ShellRouteRegistry.All.Where(r =>
+                r.Kind == ShellRouteKind.Hosted).ToList();
+            // صلاحيات المسؤول وحده (إدارة المستخدمين/الاستعادة)
+            // محجوبة عن المدير قصدًا؛ كل وجهة غيرها تفتح.
+            var adminOnly = hosted.Where(r =>
+                PermissionService.IsAdminOnlyPermission(r.Permission)
+                || (r.AdditionalPermission.HasValue
+                    && PermissionService.IsAdminOnlyPermission(
+                        r.AdditionalPermission.Value))).ToList();
+            Assert.NotEmpty(adminOnly);
+            foreach (ShellRoute route in hosted.Except(adminOnly))
             {
                 NavigationResult result =
                     await h.Service.NavigateAsync(route.Key);
@@ -275,10 +284,15 @@ namespace SimpleAccountingAppNew.Tests
                     route.Key + ": " + result.Outcome);
                 Assert.Equal(route.Key, h.Service.Current!.Key);
             }
-            Assert.Equal(
-                ShellRouteRegistry.All.Count(r =>
-                    r.Kind == ShellRouteKind.Hosted),
+            Assert.Equal(hosted.Count - adminOnly.Count,
                 h.Activated.Count);
+            foreach (ShellRoute route in adminOnly)
+            {
+                NavigationResult denied =
+                    await h.Service.NavigateAsync(route.Key);
+                Assert.False(denied.Succeeded,
+                    route.Key + ": " + denied.Outcome);
+            }
         }
 
         [Fact]
@@ -461,12 +475,10 @@ namespace SimpleAccountingAppNew.Tests
                 ShellWindow);
             Assert.Contains("window.RouteRequested +=", Factory);
             string search = Read("Views", "GlobalSearchWindow.xaml.cs");
-            int close = search.IndexOf(
-                "Close();", search.IndexOf(
-                    "RouteRequested != null", StringComparison.Ordinal),
-                StringComparison.Ordinal);
             int invoke = search.IndexOf(
                 "RouteRequested.Invoke", StringComparison.Ordinal);
+            int close = search.LastIndexOf(
+                "Close();", invoke, StringComparison.Ordinal);
             Assert.True(close >= 0 && invoke > close,
                 "يُغلق البحث ثم يُرفع الطلب للهيكل");
         }
@@ -501,9 +513,14 @@ namespace SimpleAccountingAppNew.Tests
             Assert.False(h.Service.CanGoForward);
             await h.Service.GoBackAsync();
             Assert.True(h.Service.CanGoForward);
-            // القائمة والأزرار تُحدَّث عند كل تنقل لا عند البناء فقط
-            Assert.Contains("_backMenuItem.IsEnabled", ShellWindow);
-            Assert.Contains("_forwardMenuItem.IsEnabled", ShellWindow);
+            // أزرار شريط القائمة العلوية تُحدَّث عند كل تنقل
+            // لا عند البناء فقط
+            Assert.Contains(
+                "BackButton.IsEnabled = _navigation.CanGoBack",
+                ShellWindow);
+            Assert.Contains(
+                "ForwardButton.IsEnabled = _navigation.CanGoForward",
+                ShellWindow);
         }
 
         [Fact]

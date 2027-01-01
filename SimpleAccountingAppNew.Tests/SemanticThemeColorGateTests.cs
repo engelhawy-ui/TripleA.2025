@@ -539,10 +539,13 @@ namespace SimpleAccountingAppNew.Tests
 
             var samples = new List<(string Name, double Floor,
                 FrameworkElement Element)>();
+            // القياس باتجاه LTR: لوحة RTL تعكس مواضع العناصر
+            // الضيقة فتقع حدود العيّنة على فراغ اللوحة لا على
+            // الزر/الحقل نفسه (النص العربي يُرسم كما هو).
             var panel = new StackPanel
             {
                 Width = 680,
-                FlowDirection = FlowDirection.RightToLeft,
+                FlowDirection = FlowDirection.LeftToRight,
             };
             panel.Resources.MergedDictionaries.Add(dictionary);
             panel.SetResourceReference(

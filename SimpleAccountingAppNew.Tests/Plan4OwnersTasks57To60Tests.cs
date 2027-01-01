@@ -340,9 +340,16 @@ namespace SimpleAccountingAppNew.Tests
             string xaml = File.ReadAllText(Path.Combine(root,
                 "Views", "Plan4",
                 "OwnersUnionSectionContent.xaml"));
+            // الصفحة موزعة partials (Part2/Part3).
             string code = File.ReadAllText(Path.Combine(root,
-                "Views", "Plan4",
-                "OwnersUnionSectionContent.xaml.cs"));
+                    "Views", "Plan4",
+                    "OwnersUnionSectionContent.xaml.cs"))
+                + File.ReadAllText(Path.Combine(root,
+                    "Views", "Plan4",
+                    "OwnersUnionSectionContent.Part2.cs"))
+                + File.ReadAllText(Path.Combine(root,
+                    "Views", "Plan4",
+                    "OwnersUnionSectionContent.Part3.cs"));
             foreach (string handler in new[]
             {
                 "CreateProxyButton_Click",

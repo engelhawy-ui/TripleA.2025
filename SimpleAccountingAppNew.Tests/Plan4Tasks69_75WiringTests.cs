@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using SimpleAccountingAppNew.Services.Plan4.Tax;
 using Xunit;
 
@@ -14,9 +15,11 @@ namespace SimpleAccountingAppNew.Tests
     /// </summary>
     public class Plan4Tasks69_75WiringTests
     {
+        // تطبيع فواصل الأسطر قبل نقطة النداء المؤهل.
         private static string Read(params string[] parts) =>
-            File.ReadAllText(Path.Combine(
-                new[] { FindRepoRoot() }.Concat(parts).ToArray()));
+            Regex.Replace(File.ReadAllText(Path.Combine(
+                new[] { FindRepoRoot() }.Concat(parts).ToArray())),
+                @"(?<=\w)\s*\n\s*(?=\.)", "");
 
         private static string FindRepoRoot()
         {

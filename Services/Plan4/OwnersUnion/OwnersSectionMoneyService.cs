@@ -325,7 +325,7 @@ namespace SimpleAccountingAppNew.Services.Plan4.OwnersUnion
             // خطة 4؛ عكسه يمر بسياسة صلاحية السجل في
             // الخدمة فوق صلاحية القسم القائمة.
             RecordAccessGate.RequireForRoute(
-                null, ShellRoutes.Plan4Owners, "owners-receipt",
+                null, ShellRoutes.Plan4OwnersUnion, "owners-receipt",
                 receiptId.ToString(
                     System.Globalization.CultureInfo.InvariantCulture),
                 RecordAction.Delete);

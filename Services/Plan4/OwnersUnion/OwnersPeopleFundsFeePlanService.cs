@@ -81,7 +81,7 @@ namespace SimpleAccountingAppNew.Services.Plan4.OwnersUnion
         {
             // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل الكتابة.
             RecordAccessGate.RequireForRoute(
-                null, ShellRoutes.Plan4Owners, "owners-union",
+                null, ShellRoutes.Plan4OwnersUnion, "owners-union",
                 (associationId).ToString(
                     System.Globalization.CultureInfo.InvariantCulture),
                 RecordAction.Edit);
@@ -114,7 +114,7 @@ namespace SimpleAccountingAppNew.Services.Plan4.OwnersUnion
         {
             // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل القراءة الحساسة.
             RecordAccessGate.RequireForRoute(
-                null, ShellRoutes.Plan4Owners, "owners-union",
+                null, ShellRoutes.Plan4OwnersUnion, "owners-union",
                 (0).ToString(
                     System.Globalization.CultureInfo.InvariantCulture),
                 RecordAction.View, AppPermission.ViewFinancialRecords);
@@ -146,7 +146,7 @@ namespace SimpleAccountingAppNew.Services.Plan4.OwnersUnion
         {
             // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل الكتابة.
             RecordAccessGate.RequireForRoute(
-                null, ShellRoutes.Plan4Owners, "owners-union",
+                null, ShellRoutes.Plan4OwnersUnion, "owners-union",
                 (associationId).ToString(
                     System.Globalization.CultureInfo.InvariantCulture),
                 RecordAction.Edit);
@@ -185,7 +185,7 @@ namespace SimpleAccountingAppNew.Services.Plan4.OwnersUnion
         {
             // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل الكتابة.
             RecordAccessGate.RequireForRoute(
-                null, ShellRoutes.Plan4Owners, "owners-union",
+                null, ShellRoutes.Plan4OwnersUnion, "owners-union",
                 (associationId).ToString(
                     System.Globalization.CultureInfo.InvariantCulture),
                 RecordAction.Edit);
@@ -236,7 +236,7 @@ namespace SimpleAccountingAppNew.Services.Plan4.OwnersUnion
         {
             // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل القراءة الحساسة.
             RecordAccessGate.RequireForRoute(
-                null, ShellRoutes.Plan4Owners, "owners-union",
+                null, ShellRoutes.Plan4OwnersUnion, "owners-union",
                 (0).ToString(
                     System.Globalization.CultureInfo.InvariantCulture),
                 RecordAction.View, AppPermission.ViewFinancialRecords);
@@ -262,7 +262,7 @@ namespace SimpleAccountingAppNew.Services.Plan4.OwnersUnion
         {
             // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل القراءة الحساسة.
             RecordAccessGate.RequireForRoute(
-                null, ShellRoutes.Plan4Owners, "owners-union",
+                null, ShellRoutes.Plan4OwnersUnion, "owners-union",
                 (0).ToString(
                     System.Globalization.CultureInfo.InvariantCulture),
                 RecordAction.View, AppPermission.ViewFinancialRecords);
@@ -431,7 +431,7 @@ namespace SimpleAccountingAppNew.Services.Plan4.OwnersUnion
         {
             // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل الكتابة.
             RecordAccessGate.RequireForRoute(
-                null, ShellRoutes.Plan4Owners, "owners-union",
+                null, ShellRoutes.Plan4OwnersUnion, "owners-union",
                 (associationId).ToString(
                     System.Globalization.CultureInfo.InvariantCulture),
                 RecordAction.Edit);
@@ -490,7 +490,7 @@ namespace SimpleAccountingAppNew.Services.Plan4.OwnersUnion
         {
             // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل القراءة الحساسة.
             RecordAccessGate.RequireForRoute(
-                null, ShellRoutes.Plan4Owners, "owners-union",
+                null, ShellRoutes.Plan4OwnersUnion, "owners-union",
                 (0).ToString(
                     System.Globalization.CultureInfo.InvariantCulture),
                 RecordAction.View, AppPermission.ViewFinancialRecords);
@@ -537,7 +537,7 @@ namespace SimpleAccountingAppNew.Services.Plan4.OwnersUnion
         {
             // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل الكتابة.
             RecordAccessGate.RequireForRoute(
-                null, ShellRoutes.Plan4Owners, "owners-union",
+                null, ShellRoutes.Plan4OwnersUnion, "owners-union",
                 (associationId).ToString(
                     System.Globalization.CultureInfo.InvariantCulture),
                 RecordAction.Edit);
@@ -590,7 +590,7 @@ namespace SimpleAccountingAppNew.Services.Plan4.OwnersUnion
         {
             // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل الكتابة.
             RecordAccessGate.RequireForRoute(
-                null, ShellRoutes.Plan4Owners, "owners-union",
+                null, ShellRoutes.Plan4OwnersUnion, "owners-union",
                 (linkId).ToString(
                     System.Globalization.CultureInfo.InvariantCulture),
                 RecordAction.Edit);
@@ -618,7 +618,7 @@ namespace SimpleAccountingAppNew.Services.Plan4.OwnersUnion
         {
             // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل القراءة الحساسة.
             RecordAccessGate.RequireForRoute(
-                null, ShellRoutes.Plan4Owners, "owners-union",
+                null, ShellRoutes.Plan4OwnersUnion, "owners-union",
                 (0).ToString(
                     System.Globalization.CultureInfo.InvariantCulture),
                 RecordAction.View, AppPermission.ViewFinancialRecords);
@@ -663,7 +663,7 @@ namespace SimpleAccountingAppNew.Services.Plan4.OwnersUnion
         {
             // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل القراءة الحساسة.
             RecordAccessGate.RequireForRoute(
-                null, ShellRoutes.Plan4Owners, "owners-union",
+                null, ShellRoutes.Plan4OwnersUnion, "owners-union",
                 (0).ToString(
                     System.Globalization.CultureInfo.InvariantCulture),
                 RecordAction.View, AppPermission.ViewFinancialRecords);
@@ -725,7 +725,7 @@ namespace SimpleAccountingAppNew.Services.Plan4.OwnersUnion
         {
             // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل الكتابة.
             RecordAccessGate.RequireForRoute(
-                null, ShellRoutes.Plan4Owners, "owners-union",
+                null, ShellRoutes.Plan4OwnersUnion, "owners-union",
                 (associationId).ToString(
                     System.Globalization.CultureInfo.InvariantCulture),
                 RecordAction.Edit);
@@ -794,7 +794,7 @@ namespace SimpleAccountingAppNew.Services.Plan4.OwnersUnion
         {
             // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل الكتابة.
             RecordAccessGate.RequireForRoute(
-                null, ShellRoutes.Plan4Owners, "owners-union",
+                null, ShellRoutes.Plan4OwnersUnion, "owners-union",
                 (feePlanId).ToString(
                     System.Globalization.CultureInfo.InvariantCulture),
                 RecordAction.Edit);
@@ -860,7 +860,7 @@ namespace SimpleAccountingAppNew.Services.Plan4.OwnersUnion
         {
             // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل القراءة الحساسة.
             RecordAccessGate.RequireForRoute(
-                null, ShellRoutes.Plan4Owners, "owners-union",
+                null, ShellRoutes.Plan4OwnersUnion, "owners-union",
                 (0).ToString(
                     System.Globalization.CultureInfo.InvariantCulture),
                 RecordAction.View, AppPermission.ViewFinancialRecords);
@@ -891,7 +891,7 @@ namespace SimpleAccountingAppNew.Services.Plan4.OwnersUnion
         {
             // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل القراءة الحساسة.
             RecordAccessGate.RequireForRoute(
-                null, ShellRoutes.Plan4Owners, "owners-union",
+                null, ShellRoutes.Plan4OwnersUnion, "owners-union",
                 (0).ToString(
                     System.Globalization.CultureInfo.InvariantCulture),
                 RecordAction.View, AppPermission.ViewFinancialRecords);
@@ -915,7 +915,7 @@ namespace SimpleAccountingAppNew.Services.Plan4.OwnersUnion
         {
             // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل القراءة الحساسة.
             RecordAccessGate.RequireForRoute(
-                null, ShellRoutes.Plan4Owners, "owners-union",
+                null, ShellRoutes.Plan4OwnersUnion, "owners-union",
                 (0).ToString(
                     System.Globalization.CultureInfo.InvariantCulture),
                 RecordAction.View, AppPermission.ViewFinancialRecords);
@@ -1077,7 +1077,7 @@ namespace SimpleAccountingAppNew.Services.Plan4.OwnersUnion
         {
             // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل الكتابة.
             RecordAccessGate.RequireForRoute(
-                null, ShellRoutes.Plan4Owners, "owners-union",
+                null, ShellRoutes.Plan4OwnersUnion, "owners-union",
                 (associationId).ToString(
                     System.Globalization.CultureInfo.InvariantCulture),
                 RecordAction.Edit);
@@ -1167,7 +1167,7 @@ namespace SimpleAccountingAppNew.Services.Plan4.OwnersUnion
         {
             // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل الكتابة.
             RecordAccessGate.RequireForRoute(
-                null, ShellRoutes.Plan4Owners, "owners-union",
+                null, ShellRoutes.Plan4OwnersUnion, "owners-union",
                 (noticeId).ToString(
                     System.Globalization.CultureInfo.InvariantCulture),
                 RecordAction.Edit);
@@ -1260,7 +1260,7 @@ namespace SimpleAccountingAppNew.Services.Plan4.OwnersUnion
         {
             // خطة 4 مهمة 39: صلاحية سجل في الخدمة قبل الكتابة.
             RecordAccessGate.RequireForRoute(
-                null, ShellRoutes.Plan4Owners, "owners-union",
+                null, ShellRoutes.Plan4OwnersUnion, "owners-union",
                 (noticeId).ToString(
                     System.Globalization.CultureInfo.InvariantCulture),
                 RecordAction.Edit);

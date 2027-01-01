@@ -83,9 +83,12 @@ namespace SimpleAccountingAppNew.Tests
             // (علامة # مسموحة فقط داخل صيغ أرقام مثل 0.####).
             Assert.DoesNotContain("=\"#", xaml);
             Assert.DoesNotContain("Color=\"", xaml);
-            Assert.DoesNotContain("DropShadow", xaml);
-            Assert.DoesNotContain("Effect", xaml);
-            Assert.DoesNotContain("Shadow", xaml);
+            // لا ظلال/مؤثرات فعلية (لا مجرد اسم ربط مثل
+            // EffectiveText).
+            Assert.DoesNotContain("DropShadowEffect", xaml);
+            Assert.DoesNotContain("Effect=\"", xaml);
+            Assert.DoesNotContain(".Effect>", xaml);
+            Assert.DoesNotContain("ShadowEffect", xaml);
             Assert.DoesNotContain("StaticResource", xaml);
         }
 

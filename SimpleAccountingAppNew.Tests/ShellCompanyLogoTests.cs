@@ -45,7 +45,8 @@ namespace SimpleAccountingAppNew.Tests
         {
             string root = FindRepoRoot();
             string xaml = File.ReadAllText(Path.Combine(
-                root, "Views", "Shell", "ShellSidebar.xaml"));
+                    root, "Views", "Shell", "ShellSidebar.xaml"))
+                .Replace("\r\n", "\n");
             string code = File.ReadAllText(Path.Combine(
                 root, "Views", "Shell", "ShellSidebar.xaml.cs"));
 

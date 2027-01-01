@@ -305,9 +305,12 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Contains("TraceFromDbAsync(", code);
             Assert.Contains("BoqActor.FromSession()", code);
             // الأمر يُرشَّح بمشروع الاتفاق والمستخلص بالاتفاق.
+            // ترشيح بمشروع الاتفاق (بلا حساسية لالتفاف السطر
+            // ومسافاته).
             Assert.Contains(
-                "o.ProjectId\n                                == agreement.ProjectId",
-                code);
+                "o.ProjectId == agreement.ProjectId",
+                System.Text.RegularExpressions.Regex.Replace(
+                    code, @"\s+", " "));
             Assert.Contains(
                 "c.AgreementId == agreement.Id", code);
         }

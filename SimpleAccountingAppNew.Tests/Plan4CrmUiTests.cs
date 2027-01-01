@@ -44,9 +44,11 @@ namespace SimpleAccountingAppNew.Tests
 
         // كود الصفحة موزع partials (المساعد السياقي في
         // CrmContent.Assistant.cs)؛ الفحص على مجموعها.
-        private static string Code =>
+        private static string Code => Regex.Replace(
             ReadView("CrmContent.xaml.cs")
-            + ReadView("CrmContent.Assistant.cs");
+            + ReadView("CrmContent.Assistant.cs")
+            + ReadView("CrmContent.Conversion.cs"),
+            @"(?<=\w)\s*\n\s*(?=\.)", "");
 
         // ---------- شكل الصفحة: عربي RTL ووسم تجريبي ----------
 
@@ -104,11 +106,14 @@ namespace SimpleAccountingAppNew.Tests
         public void Tables_HaveNoAlternatingShading()
         {
             var xaml = Xaml;
+            // الصف والمتناوب في نمط Plan4Grid بصيغة Setter
+            // (Property/Value) أو خاصية مباشرة.
             var row = Regex.Match(xaml,
-                @"RowBackground=""\{DynamicResource\s+([A-Za-z0-9_.]+)\}""");
-            var alternating = Regex.Match(xaml,
-                @"AlternatingRowBackground=""\{DynamicResource\s+"
+                @"RowBackground""?\s*(?:Value=)?""\{DynamicResource\s+"
                 + @"([A-Za-z0-9_.]+)\}""");
+            var alternating = Regex.Match(xaml,
+                @"AlternatingRowBackground""?\s*(?:Value=)?"""
+                + @"""\{DynamicResource\s+([A-Za-z0-9_.]+)\}""");
             Assert.True(row.Success, "RowBackground برمز ثيم مطلوب");
             Assert.True(alternating.Success,
                 "AlternatingRowBackground برمز ثيم مطلوب");

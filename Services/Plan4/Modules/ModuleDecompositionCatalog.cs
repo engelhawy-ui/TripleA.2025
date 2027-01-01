@@ -69,7 +69,7 @@ namespace SimpleAccountingAppNew.Services.Plan4.Modules
                     "مستندات ETA محفوظة؛ الإرسال مهمة 69."),
                 new ProfessionalSectionHome(
                     "bank-reconciliation", "مطابقة بنك", "finance",
-                    ShellRoutes.Plan4Finance,
+                    ShellRoutes.Plan4FinanceControl,
                     DecompositionState.ModulePagePersisted,
                     "تبويب تسوية بنك وخزينة وعهد في الرقابة المالية."),
                 new ProfessionalSectionHome(
@@ -84,17 +84,17 @@ namespace SimpleAccountingAppNew.Services.Plan4.Modules
                     "فرص وعروض وعميل 360 محفوظة."),
                 new ProfessionalSectionHome(
                     "warehouse", "مخزن", "finance",
-                    ShellRoutes.Plan4Finance,
+                    ShellRoutes.Plan4FinanceControl,
                     DecompositionState.ModulePagePersisted,
                     "تبويب المخزن والمشتريات: أرصدة وحركات دفتر مخزون مهمة 72 المحفوظ وصرف بمتوسط التكلفة."),
                 new ProfessionalSectionHome(
                     "hr", "HR رواتب وإجازات", "hr-partners",
-                    ShellRoutes.Plan4Hr,
+                    ShellRoutes.Plan4HrPartners,
                     DecompositionState.ModulePagePersisted,
                     "رواتب وإجازات وساعات وشركاء محفوظة."),
                 new ProfessionalSectionHome(
                     "rfi", "RFI طلبات معلومات", "site",
-                    ShellRoutes.Plan4Site,
+                    ShellRoutes.Plan4SiteControl,
                     DecompositionState.ModulePagePersisted,
                     "RFI/Punch ورسومات مضبوطة محفوظة."),
             };

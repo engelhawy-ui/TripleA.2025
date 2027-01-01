@@ -1,7 +1,8 @@
 <UserControl x:Class="SimpleAccountingAppNew.Controls.BoqSaveSection"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             FlowDirection="RightToLeft">
+             FlowDirection="RightToLeft"
+             Background="{DynamicResource UiContentBackgroundBrush}">
     <!-- موجة 2 خطة 4 (43): منتقي مشروع/اتفاق مقاول ورسم
          مضبوط الإصدار وزر حفظ BOQ؛ المنطق في صفحة الحصر. -->
     <Border Background="{DynamicResource UiSurfaceBrush}" Padding="15"

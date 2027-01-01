@@ -44,7 +44,7 @@ namespace SimpleAccountingAppNew.Tests
         {
             string xaml = Read(file);
             Assert.Contains(
-                "Foreground=\"{StaticResource UiTextBrush}\"", xaml);
+                "Foreground=\"{DynamicResource UiTextBrush}\"", xaml);
             Assert.Contains("FontFamily=\"Segoe UI\"", xaml);
         }
 
@@ -53,7 +53,7 @@ namespace SimpleAccountingAppNew.Tests
         {
             string xaml = Read("Views", "StartupStatusWindow.xaml");
             Assert.Contains(
-                "Foreground=\"{StaticResource UiOnColorBrush}\"", xaml);
+                "Foreground=\"{DynamicResource UiOnColorBrush}\"", xaml);
             Assert.Contains("FontFamily=\"Segoe UI\"", xaml);
         }
 

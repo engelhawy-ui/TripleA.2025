@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using SimpleAccountingAppNew.Models;
 using SimpleAccountingAppNew.Services;
@@ -32,9 +33,11 @@ namespace SimpleAccountingAppNew.Tests
             return dir!.FullName;
         }
 
+        // تطبيع فواصل الأسطر قبل نقطة النداء المؤهل.
         private static string Source(params string[] parts) =>
-            File.ReadAllText(Path.Combine(RepoRoot(),
-                Path.Combine(parts))).Replace("\r\n", "\n");
+            Regex.Replace(File.ReadAllText(Path.Combine(RepoRoot(),
+                Path.Combine(parts))).Replace("\r\n", "\n"),
+                @"(?<=\w)\s*\n\s*(?=\.)", "");
 
         // ---------- مدخل واحد ومنتقي مشترك ----------
 
@@ -44,7 +47,7 @@ namespace SimpleAccountingAppNew.Tests
             var visible = ShellRouteRegistry.Find(
                 ShellRoutes.OwnersUnion);
             var deepLink = ShellRouteRegistry.Find(
-                ShellRoutes.Plan4Owners);
+                ShellRoutes.Plan4OwnersUnion);
             Assert.NotNull(visible);
             Assert.NotNull(deepLink);
             Assert.Equal(ShellGroups.Accounts, visible!.GroupKey);
@@ -221,7 +224,7 @@ namespace SimpleAccountingAppNew.Tests
             foreach (string route in new[]
             {
                 "Plan4Gl", "Plan4Crm", "Plan4Compliance",
-                "Plan4Hr", "Plan4Site", "Plan4Finance",
+                "Plan4HrPartners", "Plan4SiteControl", "Plan4FinanceControl",
                 "Plan4Modules", "Plan4Postgres"
             })
             {

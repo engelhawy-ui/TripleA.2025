@@ -292,7 +292,7 @@ namespace SimpleAccountingAppNew.Tests
             new object[] { "reports", ShellRoutes.ReportsCenter },
             new object[] { "admin", ShellRoutes.Partners },
             new object[] { "settings", ShellRoutes.Settings },
-            new object[] { "plan4", ShellRoutes.Plan4Owners }
+            new object[] { "plan4", ShellRoutes.Plan4OwnersUnion }
         };
 
         [Theory]

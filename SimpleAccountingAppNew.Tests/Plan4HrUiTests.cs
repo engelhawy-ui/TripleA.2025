@@ -28,9 +28,20 @@ namespace SimpleAccountingAppNew.Tests
             FindRepoRoot(), "Views", "Plan4",
             "HrPartnersContent.xaml"));
 
-        private static string Code() => File.ReadAllText(Path.Combine(
-            FindRepoRoot(), "Views", "Plan4",
-            "HrPartnersContent.xaml.cs"));
+        // الصفحة موزعة partials (Part2/GlPreview): الفحص
+        // على مجموعها مع تطبيع فواصل الأسطر قبل نقطة
+        // النداء المؤهل.
+        private static string Code() => Regex.Replace(
+            File.ReadAllText(Path.Combine(
+                FindRepoRoot(), "Views", "Plan4",
+                "HrPartnersContent.xaml.cs"))
+            + File.ReadAllText(Path.Combine(
+                FindRepoRoot(), "Views", "Plan4",
+                "HrPartnersContent.Part2.cs"))
+            + File.ReadAllText(Path.Combine(
+                FindRepoRoot(), "Views", "Plan4",
+                "HrPartnersContent.GlPreview.cs")),
+            @"(?<=\w)\s*\n\s*(?=\.)", "");
 
         private static string FindRepoRoot()
         {
@@ -105,9 +116,12 @@ namespace SimpleAccountingAppNew.Tests
             // بلا ألوان صريحة وبلا ظلال إطلاقًا.
             Assert.DoesNotContain("=\"#", xaml);
             Assert.DoesNotContain("Color=\"", xaml);
-            Assert.DoesNotContain("DropShadow", xaml);
-            Assert.DoesNotContain("Effect", xaml);
-            Assert.DoesNotContain("Shadow", xaml);
+            // لا ظلال/مؤثرات فعلية (Shadow في أسماء الترحيل
+            // الظلي GL ليست ظلًا بصريًا).
+            Assert.DoesNotContain("DropShadowEffect", xaml);
+            Assert.DoesNotContain("Effect=\"", xaml);
+            Assert.DoesNotContain(".Effect>", xaml);
+            Assert.DoesNotContain("ShadowEffect", xaml);
             // رموز الثيم ديناميكية دائمًا؛ StaticResource للأنماط
             // المحلية فقط حتى يتبدل الفاتح/الداكن بلا إعادة بناء.
             Assert.DoesNotContain("{StaticResource Ui", xaml);
@@ -298,26 +312,30 @@ namespace SimpleAccountingAppNew.Tests
             var capacity = new EngineerCapacity(
                 "E1", "مهندس اختبار",
                 CapacityHours: 160m, EmploymentCost: 32000m);
-            var entries = new[]
-            {
-                new HrTimesheetEntry(
-                    "T1", "E1", new DateOnly(2026, 12, 1), "P1",
-                    HrTimeCategory.Billable, 80m, BillingRate: 500m),
-                new HrTimesheetEntry(
-                    "T2", "E1", new DateOnly(2026, 12, 2), null,
-                    HrTimeCategory.Internal, 40m),
-                new HrTimesheetEntry(
-                    "T3", "E1", new DateOnly(2026, 12, 3), null,
-                    HrTimeCategory.Leave, 8m),
-                // خارج الفترة: يجب أن يستبعده InPeriod.
-                new HrTimesheetEntry(
-                    "T4", "E1", new DateOnly(2027, 1, 4), "P1",
-                    HrTimeCategory.Billable, 8m, BillingRate: 500m)
-            };
+            // نفس الإجماليات موزعة على أيام (التحقق يرفض
+            // أكثر من 24 ساعة في اليوم): مفوتر 80 = 10×8،
+            // داخلي 40 = 5×8، إجازة 8.
+            var entries = new List<HrTimesheetEntry>();
+            for (int day = 1; day <= 10; day++)
+                entries.Add(new HrTimesheetEntry(
+                    $"T-B{day}", "E1", new DateOnly(2026, 12, day),
+                    "P1", HrTimeCategory.Billable, 8m,
+                    BillingRate: 500m));
+            for (int day = 11; day <= 15; day++)
+                entries.Add(new HrTimesheetEntry(
+                    $"T-I{day}", "E1", new DateOnly(2026, 12, day),
+                    null, HrTimeCategory.Internal, 8m));
+            entries.Add(new HrTimesheetEntry(
+                "T-L16", "E1", new DateOnly(2026, 12, 16), null,
+                HrTimeCategory.Leave, 8m));
+            // خارج الفترة: يجب أن يستبعده InPeriod.
+            entries.Add(new HrTimesheetEntry(
+                "T-OUT", "E1", new DateOnly(2027, 1, 4), "P1",
+                HrTimeCategory.Billable, 8m, BillingRate: 500m));
             var periodEntries = HrTimesheetLogic.InPeriod(
                 entries, new DateOnly(2026, 12, 1),
                 new DateOnly(2026, 12, 31));
-            Assert.Equal(3, periodEntries.Count);
+            Assert.Equal(16, periodEntries.Count);
             Assert.Empty(HrTimesheetLogic.Validate(
                 new[] { capacity }, periodEntries));
             var summary = HrTimesheetLogic.SummarizeAll(

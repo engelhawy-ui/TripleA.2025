@@ -84,12 +84,12 @@ namespace SimpleAccountingAppNew.Services.Navigation
         public const string Exit = "exit";
         // خطة 4
         public const string Plan4Gl = "plan4-gl";
-        public const string Plan4Owners = "plan4-owners-union";
+        public const string Plan4OwnersUnion = "plan4-owners-union";
         public const string Plan4Crm = "plan4-crm";
         public const string Plan4Compliance = "plan4-compliance";
-        public const string Plan4Hr = "plan4-hr-partners";
-        public const string Plan4Site = "plan4-site-control";
-        public const string Plan4Finance = "plan4-finance-control";
+        public const string Plan4HrPartners = "plan4-hr-partners";
+        public const string Plan4SiteControl = "plan4-site-control";
+        public const string Plan4FinanceControl = "plan4-finance-control";
         public const string Plan4Modules = "plan4-modules";
         public const string Plan4Postgres = "plan4-postgres";
         // نقطتا Claude 1+8: فترات فعلية واعتمادات تجاوز
@@ -388,7 +388,7 @@ namespace SimpleAccountingAppNew.Services.Navigation
             // يفتح الشاشة الموحدة على تبويب الصناديق
             // والحوكمة، فلا تنكسر روابط/بحث قديم ولا
             // صلاحية عضو المجلس.
-            Route(ShellRoutes.Plan4Owners, "اتحاد الملاك — الصناديق والحوكمة", ShellGroups.Plan4, "🏢",
+            Route(ShellRoutes.Plan4OwnersUnion, "اتحاد الملاك — الصناديق والحوكمة", ShellGroups.Plan4, "🏢",
                 AppPermission.ViewFinancialRecords, ShellRouteKind.Hosted,
                 "اتحاد ملاك صناديق إيصالات اجتماعات صيانة أعمار", 1,
                 sidebar: false),
@@ -399,13 +399,13 @@ namespace SimpleAccountingAppNew.Services.Navigation
                 AppPermission.ViewReports, ShellRouteKind.Hosted,
                 "فاتورة إلكترونية ETA ضرائب قيمة مضافة خصم منبع", 3,
                 additional: AppPermission.ViewFinancialRecords),
-            Route(ShellRoutes.Plan4Hr, "الموارد البشرية والشركاء", ShellGroups.Plan4, "👔",
+            Route(ShellRoutes.Plan4HrPartners, "الموارد البشرية والشركاء", ShellGroups.Plan4, "👔",
                 AppPermission.ManageEmployees, ShellRouteKind.Hosted,
                 "رواتب إجازات ساعات شركاء توزيع", 4),
-            Route(ShellRoutes.Plan4Site, "ضبط الموقع والرسومات", ShellGroups.Plan4, "🏗",
+            Route(ShellRoutes.Plan4SiteControl, "ضبط الموقع والرسومات", ShellGroups.Plan4, "🏗",
                 AppPermission.View, ShellRouteKind.Hosted,
                 "RFI punch رسومات تراخيص معاملات", 5),
-            Route(ShellRoutes.Plan4Finance, "الرقابة المالية والتسوية", ShellGroups.Plan4, "⚖",
+            Route(ShellRoutes.Plan4FinanceControl, "الرقابة المالية والتسوية", ShellGroups.Plan4, "⚖",
                 AppPermission.ViewReports, ShellRouteKind.Hosted,
                 "التزامات أعمار احتجاز تسوية بنك خزينة عهد", 6,
                 additional: AppPermission.ViewFinancialRecords),
@@ -494,7 +494,7 @@ namespace SimpleAccountingAppNew.Services.Navigation
                 // اتحاده المرتبط تفرضه الخدمة والشاشة.
                 || (role == UserRole.BoardMember
                     && (route.Key == ShellRoutes.OwnersUnion
-                        || route.Key == ShellRoutes.Plan4Owners)
+                        || route.Key == ShellRoutes.Plan4OwnersUnion)
                     && PermissionService.Can(role,
                         AppPermission.ViewOwnersUnionBoard)))
             && (route.AdditionalPermission == null

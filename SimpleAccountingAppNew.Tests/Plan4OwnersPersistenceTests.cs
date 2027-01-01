@@ -175,7 +175,7 @@ namespace SimpleAccountingAppNew.Tests
                 .OfModule(Plan4Module.OwnersUnion);
             var entityTypes = context.Model.GetEntityTypes()
                 .Where(e => (e.GetTableName() ?? string.Empty)
-                    .StartsWith("Plan4Owners", StringComparison.Ordinal))
+                    .StartsWith("Plan4OwnersUnion", StringComparison.Ordinal))
                 .ToList();
             Assert.Equal(planTables.Count, entityTypes.Count);
 

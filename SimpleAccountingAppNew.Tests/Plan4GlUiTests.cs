@@ -96,11 +96,14 @@ namespace SimpleAccountingAppNew.Tests
         public void Tables_HaveNoAlternatingShading()
         {
             var xaml = Xaml;
+            // الصف والمتناوب في نمط Plan4Grid بصيغة Setter
+            // (Property/Value) أو خاصية مباشرة.
             var row = Regex.Match(xaml,
-                @"RowBackground=""\{DynamicResource\s+([A-Za-z0-9_.]+)\}""");
-            var alternating = Regex.Match(xaml,
-                @"AlternatingRowBackground=""\{DynamicResource\s+"
+                @"RowBackground""?\s*(?:Value=)?""\{DynamicResource\s+"
                 + @"([A-Za-z0-9_.]+)\}""");
+            var alternating = Regex.Match(xaml,
+                @"AlternatingRowBackground""?\s*(?:Value=)?"""
+                + @"""\{DynamicResource\s+([A-Za-z0-9_.]+)\}""");
             Assert.True(row.Success, "RowBackground برمز ثيم مطلوب");
             Assert.True(alternating.Success,
                 "AlternatingRowBackground برمز ثيم مطلوب");

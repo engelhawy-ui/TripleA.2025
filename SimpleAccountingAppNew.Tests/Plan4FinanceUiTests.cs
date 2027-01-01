@@ -38,9 +38,17 @@ namespace SimpleAccountingAppNew.Tests
             RepoRoot(), "Views", "Plan4",
             "FinanceControlContent.xaml")).Replace("\r\n", "\n");
 
-        private static string Code() => File.ReadAllText(Path.Combine(
-            RepoRoot(), "Views", "Plan4",
-            "FinanceControlContent.xaml.cs")).Replace("\r\n", "\n");
+        // الصفحة موزعة partials (Procurement): الفحص على
+        // مجموعها مع تطبيع فواصل الأسطر قبل نقطة النداء.
+        private static string Code() => Regex.Replace(
+            (File.ReadAllText(Path.Combine(
+                RepoRoot(), "Views", "Plan4",
+                "FinanceControlContent.xaml.cs"))
+            + File.ReadAllText(Path.Combine(
+                RepoRoot(), "Views", "Plan4",
+                "FinanceControlContent.Procurement.cs")))
+            .Replace("\r\n", "\n"),
+            @"(?<=\w)\s*\n\s*(?=\.)", "");
 
         [Fact]
         public void Page_IsArabicRtlWithFourFinanceTabs()

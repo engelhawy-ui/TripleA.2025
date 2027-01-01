@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using SimpleAccountingAppNew.Services;
 using SimpleAccountingAppNew.Services.Plan4.Foundations;
 using SimpleAccountingAppNew.Services.Plan4.Tax;
@@ -46,9 +47,13 @@ namespace SimpleAccountingAppNew.Tests
                        "SimpleAccountingAppNew.csproj")))
                 dir = dir.Parent;
             Assert.NotNull(dir);
-            return File.ReadAllText(
+            // تطبيع فواصل الأسطر قبل نقطة النداء المؤهل
+            // (Type\n.Member) حتى لا يفشل ربط موجود بسبب
+            // التفاف سطر فقط.
+            return Regex.Replace(File.ReadAllText(
                 Path.Combine(new[] { dir!.FullName }
-                    .Concat(parts).ToArray()));
+                    .Concat(parts).ToArray())),
+                @"(?<=\w)\s*\n\s*(?=\.)", "");
         }
 
         // ---------- 40: أسس محفوظة فعلًا ----------

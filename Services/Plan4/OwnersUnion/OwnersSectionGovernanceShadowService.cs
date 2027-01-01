@@ -78,7 +78,7 @@ namespace SimpleAccountingAppNew.Services.Plan4.OwnersUnion
                 // خطة 4 مهمة 39: سجل قسم الاتحاد بسياسة
                 // السجل أيضًا (تعطيل مديوله يرفض العرض).
                 RecordAccessGate.RequireForRoute(
-                    null, ShellRoutes.Plan4Owners,
+                    null, ShellRoutes.Plan4OwnersUnion,
                     "owners-union", "record", RecordAction.View,
                     AppPermission.ViewOwnersUnionBoard);
                 return;
@@ -99,7 +99,7 @@ namespace SimpleAccountingAppNew.Services.Plan4.OwnersUnion
             // صلاحية القسم — تعطيل مديول خطة 4 يرفضها في
             // الخدمة لا في التنقل وحده.
             RecordAccessGate.RequireForRoute(
-                null, ShellRoutes.Plan4Owners, "owners-union",
+                null, ShellRoutes.Plan4OwnersUnion, "owners-union",
                 "record",
                 RecordAccessGate.ActionForPermission(permission),
                 permission);

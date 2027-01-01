@@ -262,9 +262,14 @@ namespace SimpleAccountingAppNew.Services
                 if (!palette.TryGetValue(token, out string? hex))
                     continue;
                 var color = ParseColor(hex);
-                if (resources[key] is SolidColorBrush brush
-                    && !brush.IsFrozen)
-                    brush.Color = color;
+                if (resources[key] is SolidColorBrush brush)
+                {
+                    if (!brush.IsFrozen)
+                        brush.Color = color;
+                    else
+                        resources[key] =
+                            LiveBrush("SystemColor:" + token, color);
+                }
                 else
                     resources[key] =
                         LiveBrush("SystemColor:" + token, color);

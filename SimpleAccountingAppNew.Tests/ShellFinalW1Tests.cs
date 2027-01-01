@@ -147,8 +147,13 @@ namespace SimpleAccountingAppNew.Tests
             {
                 Assert.Contains("new " + content + "()", Factory);
                 Assert.Contains(content, Factory);
-                Assert.Contains(content, ShellWindow);
             }
+            // نافذة الـShell تفوّض التغليف واشتقاق المسار
+            // للمصنع بدل تكرار خريطة الأنواع فيها.
+            Assert.Contains(
+                "ShellRouteFactory.WrapExistingContent", ShellWindow);
+            Assert.Contains(
+                "ShellRouteFactory.RouteKeyForContent", ShellWindow);
             Assert.DoesNotContain("CreateLegacyWindow", Factory);
             Assert.DoesNotContain("new DashboardPage()", Factory);
 
@@ -163,7 +168,6 @@ namespace SimpleAccountingAppNew.Tests
                      })
             {
                 Assert.Contains(content, Factory);
-                Assert.Contains(content, ShellWindow);
             }
             Assert.Contains("ShellRouteKind.Dialog", ShellWindow);
         }

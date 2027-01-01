@@ -45,8 +45,8 @@ namespace SimpleAccountingAppNew.Views.Plan4
 {
     public partial class SiteControlContent : UserControl
     {
-        private readonly SiteControlRegister _site = new();
-        private ControlledRevisionRegistry _drawings = new();
+        private readonly SiteControlRegister _site = new SiteControlRegister();
+        private ControlledRevisionRegistry _drawings = new ControlledRevisionRegistry();
         private readonly List<LicenseCaseInstance> _cases = new();
         // لقطة المشروعات القائمة قراءة فقط؛ null إن تعذّرت القراءة
         // فتعمل الصفحة بالسجل الذاكري وحده كما كانت.

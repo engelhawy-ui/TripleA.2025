@@ -39,8 +39,18 @@ namespace SimpleAccountingAppNew.Tests
         private static string Xaml() => Source(
             "Views", "Plan4", "OwnersUnionSectionContent.xaml");
 
-        private static string Code() => Source(
-            "Views", "Plan4", "OwnersUnionSectionContent.xaml.cs");
+        // الصفحة موزعة partials (Part2/Part3): الفحص على
+        // مجموعها، مع تطبيع فواصل الأسطر قبل نقطة النداء
+        // المؤهل (Type\n.Member) حتى لا يفشل الربط الموجود
+        // بسبب التفاف سطر فقط.
+        private static string Code() => Regex.Replace(
+            Source("Views", "Plan4",
+                "OwnersUnionSectionContent.xaml.cs")
+            + Source("Views", "Plan4",
+                "OwnersUnionSectionContent.Part2.cs")
+            + Source("Views", "Plan4",
+                "OwnersUnionSectionContent.Part3.cs"),
+            @"(?<=\w)\s*\n\s*(?=\.)", "");
 
         [Fact]
         public void Section_IsArabicRtl_WithNineTabs()

@@ -137,20 +137,20 @@ namespace SimpleAccountingAppNew.Services.Navigation
                 // ومساره القديم رابط عميق لتبويب الحوكمة.
                 ShellRoutes.Plan4Gl => Plan4Section(
                     new GlContent(), ShellRoutes.Plan4Gl),
-                ShellRoutes.Plan4Owners => OwnersUnionUnified(
+                ShellRoutes.Plan4OwnersUnion => OwnersUnionUnified(
                     parameters, openGovernanceTab: true),
                 ShellRoutes.Plan4Crm => Plan4Section(
                     new CrmContent(), ShellRoutes.Plan4Crm),
                 ShellRoutes.Plan4Compliance => Plan4Section(
                     new ComplianceContent(),
                     ShellRoutes.Plan4Compliance),
-                ShellRoutes.Plan4Hr => Plan4Section(
-                    new HrPartnersContent(), ShellRoutes.Plan4Hr),
-                ShellRoutes.Plan4Site => Plan4Section(
-                    new SiteControlContent(), ShellRoutes.Plan4Site),
-                ShellRoutes.Plan4Finance => Plan4Section(
+                ShellRoutes.Plan4HrPartners => Plan4Section(
+                    new HrPartnersContent(), ShellRoutes.Plan4HrPartners),
+                ShellRoutes.Plan4SiteControl => Plan4Section(
+                    new SiteControlContent(), ShellRoutes.Plan4SiteControl),
+                ShellRoutes.Plan4FinanceControl => Plan4Section(
                     new FinanceControlContent(),
-                    ShellRoutes.Plan4Finance),
+                    ShellRoutes.Plan4FinanceControl),
                 ShellRoutes.Plan4Modules => Plan4Section(
                     new ModulesContent(), ShellRoutes.Plan4Modules),
                 ShellRoutes.Plan4Postgres => Plan4Section(
@@ -284,7 +284,7 @@ namespace SimpleAccountingAppNew.Services.Navigation
                 TreasuryHistoryContent => ShellRoutes.TreasuryHistory,
                 PartnersContent => ShellRoutes.Partners,
                 OwnersUnionContent => ShellRoutes.OwnersUnion,
-                OwnersUnionSectionContent => ShellRoutes.Plan4Owners,
+                OwnersUnionSectionContent => ShellRoutes.Plan4OwnersUnion,
                 OwnersUnionUnifiedContent => ShellRoutes.OwnersUnion,
                 ServiceProviderContent => ShellRoutes.ServiceProvider,
                 DashboardPageContent => ShellRoutes.Dashboard,

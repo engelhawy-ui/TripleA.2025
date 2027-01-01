@@ -62,7 +62,10 @@ namespace SimpleAccountingAppNew.Tests
                      })
                 Assert.Contains(id, xaml);
             // كل زر في الواجهة له معالج في الكود الخلفي
-            var code = ReadPage("ModulesContent.xaml.cs");
+            // الصفحة موزعة partials (Parties/Persistence).
+            var code = ReadPage("ModulesContent.xaml.cs")
+                + ReadPage("ModulesContent.Parties.cs")
+                + ReadPage("ModulesContent.Persistence.cs");
             foreach (Match click in Regex.Matches(xaml, "Click=\"(\\w+)\""))
                 Assert.Contains($"void {click.Groups[1].Value}(", code);
         }

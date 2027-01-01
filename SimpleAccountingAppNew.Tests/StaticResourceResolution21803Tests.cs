@@ -30,8 +30,11 @@ namespace SimpleAccountingAppNew.Tests
 
         private static readonly Regex KeyRegex =
             new Regex("x:Key=\"([^\"]+)\"", RegexOptions.Compiled);
+        // المفتاح لا يبدأ بقوس: {StaticResource {x:Type ...}}
+        // امتداد ترميز متداخل صالح لا مفتاح مورد.
         private static readonly Regex UseRegex =
-            new Regex(@"\{StaticResource ([^} ]+)", RegexOptions.Compiled);
+            new Regex(@"\{StaticResource ([^{ }][^} ]*)",
+                RegexOptions.Compiled);
         private static readonly Regex MergeRegex =
             new Regex("ResourceDictionary Source=\"([^\"]+)\"", RegexOptions.Compiled);
 

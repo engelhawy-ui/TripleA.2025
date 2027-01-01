@@ -346,17 +346,17 @@ namespace SimpleAccountingAppNew.Tests
         {
             new object[] { ShellRoutes.Plan4Gl,
                 UserRole.Accountant, UserRole.Employee },
-            new object[] { ShellRoutes.Plan4Owners,
+            new object[] { ShellRoutes.Plan4OwnersUnion,
                 UserRole.Accountant, UserRole.Viewer },
             new object[] { ShellRoutes.Plan4Crm,
                 UserRole.Viewer, null! },
             new object[] { ShellRoutes.Plan4Compliance,
                 UserRole.Accountant, UserRole.Viewer },
-            new object[] { ShellRoutes.Plan4Hr,
+            new object[] { ShellRoutes.Plan4HrPartners,
                 UserRole.Manager, UserRole.Accountant },
-            new object[] { ShellRoutes.Plan4Site,
+            new object[] { ShellRoutes.Plan4SiteControl,
                 UserRole.Viewer, null! },
-            new object[] { ShellRoutes.Plan4Finance,
+            new object[] { ShellRoutes.Plan4FinanceControl,
                 UserRole.Accountant, UserRole.Employee },
             new object[] { ShellRoutes.Plan4Modules,
                 UserRole.Manager, UserRole.Accountant },
@@ -385,7 +385,7 @@ namespace SimpleAccountingAppNew.Tests
                 // الحسابات؛ مسار Plan4 رابط عميق مخفي
                 // للشاشة الموحدة، والعشرة الباقية ظاهرة.
                 Assert.Equal(
-                    r.Key != ShellRoutes.Plan4Owners,
+                    r.Key != ShellRoutes.Plan4OwnersUnion,
                     r.ShowInSidebar);
                 Assert.Equal("plan4",
                     ModuleShellGate.OwnerModuleKeyOf(r.Key));

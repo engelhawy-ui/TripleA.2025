@@ -144,7 +144,7 @@ namespace SimpleAccountingAppNew.Services.Plan4.Modules
             if (action == RecordAction.View
                 && requiredPermission
                     == AppPermission.ViewFinancialRecords
-                && (routeKey == ShellRoutes.Plan4Owners
+                && (routeKey == ShellRoutes.Plan4OwnersUnion
                     || routeKey == ShellRoutes.OwnersUnion)
                 && CurrentUser.LoggedInUser?.Role
                     == Models.UserRole.BoardMember)

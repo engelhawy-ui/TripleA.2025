@@ -266,7 +266,7 @@ namespace SimpleAccountingAppNew.Tests
             }
             // الوجهة: الاتحاد فقط، لا سجلات المكتب.
             Assert.True(ShellRouteRegistry.CanAccess(
-                UserRole.BoardMember, ShellRoutes.Plan4Owners));
+                UserRole.BoardMember, ShellRoutes.Plan4OwnersUnion));
             Assert.True(ShellRouteRegistry.CanAccess(
                 UserRole.BoardMember, ShellRoutes.OwnersUnion));
             Assert.False(ShellRouteRegistry.CanAccess(

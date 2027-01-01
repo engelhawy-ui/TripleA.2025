@@ -66,17 +66,23 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public void Page_WarnsNoActualRunYet_AndExecuteIsDisabled()
         {
+            // الصفحة تطورت (مهمتا 61 و63): مزوّد فعلي خلف
+            // تفعيل صريح، وتنفيذ الترحيل لاستيراد SQLite
+            // قديم فقط ومحجوب بالبوابات ومعطَّل ابتداءً،
+            // بلا قطع عن SQLite وبلا سقوط صامت إليه.
             string xaml = Xaml();
-            Assert.Contains("تنبيه: لا تشغيل فعلي بعد", xaml);
-            Assert.Contains("لا اتصال بخادم PostgreSQL", xaml);
-            Assert.Contains("ولا نسخ بيانات", xaml);
-            Assert.Contains("ولا قطع عن SQLite", xaml);
-            Assert.Contains("تنفيذ الترحيل — غير مفعَّل بعد", xaml);
+            Assert.Contains(
+                "تنبيه: مزوّد فعلي خلف تفعيل صريح — ولا قطع عن SQLite",
+                xaml);
+            Assert.Contains("ولا سقوط إلى SQLite", xaml);
+            Assert.Contains(
+                "تنفيذ الترحيل أدناه لاستيراد ملف SQLite قديم فقط",
+                xaml);
+            Assert.Contains("ExecuteMigrationButton", xaml);
             Assert.Contains("IsEnabled=\"False\"", xaml);
 
             string code = Code();
-            Assert.Contains("لا تشغيل فعلي بعد", code);
-            Assert.Contains("التنفيذ غير مفعَّل بعد", code);
+            Assert.Contains("لا تشغيل من الصفحة", code);
             // الربط الحقيقي الوحيد: وصف جداول مبني عند الفتح
             // من بيانات نموذج EF الوصفية في الملف الجزئي،
             // بلا قراءة صفوف بيانات لهذا التدقيق.
@@ -89,11 +95,12 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Contains("BuildDescriptorsFromModel(db.GetService<IDesignTimeModel>().Model)",
                 modelAudit);
             Assert.Contains("لم تُقرأ صفوف بيانات", modelAudit);
-            // لا منفّذ خفي خلف الصفحة: لا مكتبة اتصال ولا
-            // سلسلة اتصال ولا تنفيذ أوامر ولا نسخ.
+            // لا منفّذ خفي خلف الصفحة: المزوّد الفعلي
+            // (Npgsql) خلف التفعيل الصريح وحده، وبلا سلسلة
+            // اتصال مكشوفة ولا تنفيذ أوامر ولا نسخ خفي.
             foreach (string forbidden in new[]
                      {
-                         "Npgsql", "ConnectionString",
+                         "ConnectionString",
                          "ExecuteNonQuery", "Process.Start",
                          "SqliteConnection", "SaveChanges"
                      })
