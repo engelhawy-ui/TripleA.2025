@@ -187,15 +187,7 @@ WHERE FeeType IS NULL
             // (LicenseCostItem: NULL = سارٍ من 2024-01-01
             // وفعّال، وهو افتراضيا ترحيل التسعير المرن)
             // قبل تغيير العمودين.
-            // إعادة بناء SQLite عند AlterColumn قد تعيد
-            // IsActive المملوء إلى 0 (هدف المصمم bool?
-            // بينما العملية bool غير قابل للفراغ)، فنحفظ
-            // معرفات الصفوف الفارغة أصلًا في جدول مؤقت
-            // ونعيد ملأها بعد إعادة البناء، دون مساس
-            // بصف غير فعّال حقًا.
             migrationBuilder.Sql(@"
-CREATE TEMP TABLE align_down_null_active AS
-SELECT Id FROM LicenseCostItems WHERE IsActive IS NULL;
 UPDATE LicenseCostItems
 SET EffectiveFrom = '2024-01-01 00:00:00'
 WHERE EffectiveFrom IS NULL;
@@ -221,11 +213,6 @@ WHERE IsActive IS NULL;");
                 oldType: "TEXT",
                 oldNullable: true);
 
-            migrationBuilder.Sql(@"
-UPDATE LicenseCostItems
-SET IsActive = 1
-WHERE Id IN (SELECT Id FROM align_down_null_active);
-DROP TABLE align_down_null_active;");
 
             migrationBuilder.AlterColumn<string>(
                 name: "Id",
