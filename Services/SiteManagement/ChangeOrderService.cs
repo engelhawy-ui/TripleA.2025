@@ -475,8 +475,10 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
 
         /// <summary>
         /// تسجيل اعتماد العميل: أدمن/مدير ببوابة خدمة، منع
-        /// اعتماد ذات (من أنشأ أو أصدر) مع استثناء بسبب
-        /// إلزامي يُطبع «استثنائي»، ولا اعتماد بلا دليل توقيع
+        /// اعتماد ذات (من أنشأ أو أصدر) — الاستثناء بسبب
+        /// إلزامي يُطبع «استثنائي» عند غياب معتمد آخر نشط
+        /// فقط، ويُرفض حتى بالعلم والسبب إن وُجد — ولا
+        /// اعتماد بلا دليل توقيع
         /// جهاز أو مسح ورقي — الرفض قبل أي حدث أو حالة أو
         /// أثر تقديري. المستند المعتمد PDF مجمّد ببصمته في
         /// حدث الاعتماد ويُصدَّر منه. لا مال ولا تواريخ مرحلة
@@ -532,13 +534,23 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                 "بنفسه. يسجله مسؤول أو مدير آخر، أو اعتماد " +
                 "استثنائي بسبب إلزامي يُطبع «استثنائي» في " +
                 "المستند والتدقيق.";
+            const string otherApproverDenial =
+                "من أنشأ أو أصدر المقترح لا يسجل اعتماد العميل " +
+                "بنفسه: يوجد مسؤول أو مدير آخر نشط في حسابات " +
+                "البرنامج، فليسجل هو الاعتماد. الاعتماد " +
+                "الاستثنائي عند غياب معتمد آخر فقط.";
+            bool hasOtherApprover =
+                await SelfApprovalGuard.HasOtherApproverAsync(
+                    _context.Users, actor.UserKey);
             bool exceptional = SelfApprovalGuard.Resolve(
                 order.CreatedByUserKey, actor.UserKey,
-                exceptionalApproval, exceptionalReason, denial,
+                exceptionalApproval, exceptionalReason,
+                hasOtherApprover, denial, otherApproverDenial,
                 m => new ChangeOrderException(m));
             exceptional |= SelfApprovalGuard.Resolve(
                 order.IssuedByUserKey, actor.UserKey,
-                exceptionalApproval, exceptionalReason, denial,
+                exceptionalApproval, exceptionalReason,
+                hasOtherApprover, denial, otherApproverDenial,
                 m => new ChangeOrderException(m));
 
             var lines = await LinesAsync(order.Id);

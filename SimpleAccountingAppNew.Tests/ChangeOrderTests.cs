@@ -341,15 +341,32 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Equal("CO-002", display[3].Display);
 
             Assert.True(SelfApprovalGuard.IsSelfApproval(7, 7));
+            // حالة 3: ذات بلا علم/سبب = رفض
             Assert.Throws<InvalidOperationException>(() =>
-                SelfApprovalGuard.Resolve(7, 7, false, null,
-                    "اعتماد ذات ممنوع",
+                SelfApprovalGuard.Resolve(7, 7, false, null, false,
+                    "اعتماد ذات ممنوع", "يوجد معتمد آخر",
                     m => new InvalidOperationException(m)));
+            Assert.Throws<InvalidOperationException>(() =>
+                SelfApprovalGuard.Resolve(7, 7, true, "  ", false,
+                    "اعتماد ذات ممنوع", "يوجد معتمد آخر",
+                    m => new InvalidOperationException(m)));
+            // حالة 2: ذات بلا معتمد آخر + علم + سبب = استثناء
             Assert.True(SelfApprovalGuard.Resolve(
-                7, 7, true, "لا يوجد بديل اليوم", "اعتماد ذات",
+                7, 7, true, "لا يوجد بديل اليوم", false,
+                "اعتماد ذات", "يوجد معتمد آخر",
                 m => new InvalidOperationException(m)));
+            // حالة 1: ذات مع معتمد آخر = رفض حتى بالعلم والسبب،
+            // وبرسالة تذكر وجود المعتمد الآخر
+            var otherEx = Assert.Throws<InvalidOperationException>(() =>
+                SelfApprovalGuard.Resolve(
+                    7, 7, true, "سبب مكتوب", true,
+                    "اعتماد ذات ممنوع", "يوجد معتمد آخر نشط",
+                    m => new InvalidOperationException(m)));
+            Assert.Contains("معتمد آخر", otherEx.Message);
+            // غير الذات لا يتأثر بوجود معتمد آخر
             Assert.False(SelfApprovalGuard.Resolve(
-                8, 7, false, null, "اعتماد ذات",
+                8, 7, false, null, true, "اعتماد ذات",
+                "يوجد معتمد آخر",
                 m => new InvalidOperationException(m)));
         }
 
@@ -583,6 +600,122 @@ namespace SimpleAccountingAppNew.Tests
             await Assert.ThrowsAsync<ChangeOrderException>(() =>
                 Svc(context).BuildPrintDocumentAsync(
                     id, Manager, "مكتب تجريبي"));
+        }
+
+        // ---------- حارس الاعتماد الذاتي: الحالات الثلاث ----------
+        // بذرة مستخدمين حقيقية في جدول Users: الفاعل مسؤول
+        // نشط، والمعتمد الآخر مدير نشط أو معطَّل بحسب الحالة.
+
+        private static (ChangeOrderActor Self, ChangeOrderActor Other)
+            SeedApproverUsers(AppDbContext context, bool otherActive)
+        {
+            using var scope = PermissionService.BeginSystemSaveScope(
+                "بذر مستخدمي حارس الاعتماد الذاتي بند 7");
+            var self = new User
+            {
+                Username = "self7", PasswordHash = "x",
+                Role = UserRole.Admin, IsActive = true
+            };
+            var other = new User
+            {
+                Username = "other7", PasswordHash = "x",
+                Role = UserRole.Manager, IsActive = otherActive
+            };
+            context.Users.AddRange(self, other);
+            context.SaveChanges();
+            return (new ChangeOrderActor(
+                        self.Id, self.Username, UserRole.Admin),
+                    new ChangeOrderActor(
+                        other.Id, other.Username, UserRole.Manager));
+        }
+
+        [Fact]
+        public async Task Service_Approve_SelfWithActiveOtherApprover_RejectedDespiteFlagAndReason()
+        {
+            using var context = NewContext();
+            var seed = SeedProject(context);
+            var (self, other) = SeedApproverUsers(context,
+                otherActive: true);
+            int id = await IssuedOrder(context, seed, self, self);
+            var approval = Approval();
+            approval.ExceptionalSelfApproval = true;
+            approval.ExceptionalReason = "سبب مكتوب رغم وجود بديل";
+            var ex = await Assert.ThrowsAsync<ChangeOrderException>(() =>
+                Approve(context, id, approval, self, "مكتب تجريبي"));
+            Assert.Contains("يوجد مسؤول أو مدير آخر", ex.Message);
+            Assert.Contains("معتمد آخر", ex.Message);
+            // لا حالة ولا حدث اعتماد من المحاولة المرفوضة
+            var order = await context.ChangeOrders.AsNoTracking()
+                .SingleAsync(o => o.Id == id);
+            Assert.Equal(ChangeOrderStates.Proposed, order.State);
+            Assert.False(order.ApprovalWasExceptional);
+            Assert.Empty(await context.ChangeOrderEvents.AsNoTracking()
+                .Where(e => e.ChangeOrderId == id
+                    && e.EventType == ChangeOrderEventTypes.Approved)
+                .ToListAsync());
+            // والمعتمد الآخر نفسه يعتمد طبيعيًا بلا استثناء
+            await Approve(context, id, Approval(), other, "مكتب تجريبي");
+            order = await context.ChangeOrders.AsNoTracking()
+                .SingleAsync(o => o.Id == id);
+            Assert.Equal(ChangeOrderStates.Approved, order.State);
+            Assert.False(order.ApprovalWasExceptional);
+        }
+
+        [Fact]
+        public async Task Service_Approve_SelfWithOnlyInactiveOtherApprover_ExceptionalWithReasonDocumented()
+        {
+            using var context = NewContext();
+            var seed = SeedProject(context);
+            var (self, _) = SeedApproverUsers(context,
+                otherActive: false);
+            int id = await IssuedOrder(context, seed, self, self);
+            var approval = Approval();
+            approval.ExceptionalSelfApproval = true;
+            approval.ExceptionalReason =
+                "المدير الآخر حسابه معطَّل ولا معتمد نشط غيري";
+            await Approve(context, id, approval, self, "مكتب تجريبي");
+            var order = await context.ChangeOrders.AsNoTracking()
+                .SingleAsync(o => o.Id == id);
+            Assert.Equal(ChangeOrderStates.Approved, order.State);
+            Assert.True(order.ApprovalWasExceptional);
+            var approvalEvent = await context.ChangeOrderEvents
+                .AsNoTracking().SingleAsync(e =>
+                    e.ChangeOrderId == id
+                    && e.EventType == ChangeOrderEventTypes.Approved);
+            Assert.True(approvalEvent.IsExceptionalApproval);
+            Assert.Contains("استثنائي", approvalEvent.Reason);
+            Assert.Contains("معطَّل", approvalEvent.Reason);
+        }
+
+        [Fact]
+        public async Task Service_Approve_SelfWithoutOtherApprover_NoReasonOrNoFlag_Rejected()
+        {
+            using var context = NewContext();
+            var seed = SeedProject(context);
+            var (self, _) = SeedApproverUsers(context,
+                otherActive: false);
+            int id = await IssuedOrder(context, seed, self, self);
+            // بلا علم وبلا سبب
+            await Assert.ThrowsAsync<ChangeOrderException>(() =>
+                Approve(context, id, Approval(), self, "مكتب تجريبي"));
+            // علم بلا سبب مكتوب
+            var flagOnly = Approval();
+            flagOnly.ExceptionalSelfApproval = true;
+            flagOnly.ExceptionalReason = "  ";
+            await Assert.ThrowsAsync<ChangeOrderException>(() =>
+                Approve(context, id, flagOnly, self, "مكتب تجريبي"));
+            // سبب بلا علم استثناء
+            var reasonOnly = Approval();
+            reasonOnly.ExceptionalReason = "سبب بلا علم";
+            await Assert.ThrowsAsync<ChangeOrderException>(() =>
+                Approve(context, id, reasonOnly, self, "مكتب تجريبي"));
+            var order = await context.ChangeOrders.AsNoTracking()
+                .SingleAsync(o => o.Id == id);
+            Assert.Equal(ChangeOrderStates.Proposed, order.State);
+            Assert.Empty(await context.ChangeOrderEvents.AsNoTracking()
+                .Where(e => e.ChangeOrderId == id
+                    && e.EventType == ChangeOrderEventTypes.Approved)
+                .ToListAsync());
         }
 
         private static string Flatten(ReportDocument document)

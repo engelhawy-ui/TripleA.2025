@@ -274,14 +274,23 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
                     if (!actor.UserKey.HasValue)
                         throw new SnagException(
                             "اعتماد الإغلاق يحتاج مستخدم جلسة معروفًا بمفتاحه.");
-                    // مساعد منع الذات المشترك (بندا 10 و7)
+                    // مساعد منع الذات المشترك (بندا 10 و7):
+                    // الاستثناء مرفوض إن وُجد معتمد آخر نشط
+                    bool hasOtherApprover =
+                        await SelfApprovalGuard.HasOtherApproverAsync(
+                            _context.Users, actor.UserKey);
                     if (SelfApprovalGuard.Resolve(
                             derived.VerificationRequestedByUserKey,
                             actor.UserKey,
                             exceptionalApproval, exceptionalReason,
+                            hasOtherApprover,
                             "من سجّل الإصلاح وطلب التحقق لا يعتمد إغلاقه بنفسه. " +
                             "يعتمده مسؤول أو مدير آخر، أو اعتماد استثنائي بسبب " +
                             "إلزامي يُطبع «استثنائي» في التقرير والتدقيق.",
+                            "من سجّل الإصلاح وطلب التحقق لا يعتمد إغلاقه بنفسه: " +
+                            "يوجد مسؤول أو مدير آخر نشط في حسابات البرنامج، " +
+                            "فليعتمد هو الإغلاق. الاعتماد الاستثنائي عند " +
+                            "غياب معتمد آخر فقط.",
                             m => new SnagException(m)))
                     {
                         isExceptional = true;

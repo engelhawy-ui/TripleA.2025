@@ -1,3 +1,5 @@
+using Microsoft.EntityFrameworkCore;
+using SimpleAccountingAppNew.Models;
 
 namespace SimpleAccountingAppNew.Services.SiteManagement
 {
@@ -43,6 +45,9 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
     /// بالمفتاح لا بالاسم، والاستثناء الوحيد لمكتب الشخص
     /// الواحد بسبب إلزامي يُطبع «استثنائي» ويدخل التدقيق —
     /// لا تجاوز صامت أبدًا، ورفض الخدمة قبل أي حدث أو حالة.
+    /// والاستثناء نفسه مرفوض متى وُجد معتمد آخر نشط في
+    /// حسابات البرنامج (نمط SupplierQuoteService.HasOtherApprover
+    /// في بند 13): العلم والسبب لا يتجاوزان وجود البديل.
     /// </summary>
     public static class SelfApprovalGuard
     {
@@ -57,18 +62,38 @@ namespace SimpleAccountingAppNew.Services.SiteManagement
             && originatorUserKey.Value == approverUserKey.Value;
 
         /// <summary>
-        /// يحسم الاعتماد: يعيد true إن كان استثنائيًا مقبولًا
-        /// (ذات + علم استثناء + سبب غير فارغ)، ويرمي برسالة
-        /// الرفض العربية إن كان اعتماد ذات بلا استثناء موثق.
+        /// هل يوجد معتمد آخر متاح غير هذا الفاعل؟ حساب نشط
+        /// بدور مسؤول أو مدير — فحص نظامي من جدول المستخدمين،
+        /// بنفس منطق SupplierQuoteService.HasOtherApprover.
+        /// </summary>
+        public static Task<bool> HasOtherApproverAsync(
+            IQueryable<User> users, int? actorUserKey) =>
+            users.AsNoTracking().AnyAsync(u =>
+                u.IsActive
+                && (u.Role == UserRole.Admin
+                    || u.Role == UserRole.Manager)
+                && (!actorUserKey.HasValue
+                    || u.Id != actorUserKey.Value));
+
+        /// <summary>
+        /// يحسم الاعتماد بثلاث حالات صريحة لاعتماد الذات:
+        /// (1) وُجد معتمد آخر نشط = رفض برسالة تذكره حتى مع
+        /// علم الاستثناء والسبب؛ (2) لا معتمد آخر + علم
+        /// استثناء + سبب مكتوب = استثناء موثق يعيد true؛
+        /// (3) لا سبب (أو لا علم) = رفض. غير الذات يعيد false.
         /// </summary>
         public static bool Resolve(
             int? originatorUserKey, int? approverUserKey,
             bool exceptionalApproval, string? exceptionalReason,
+            bool hasOtherApprover,
             string denialMessage,
+            string otherApproverDenialMessage,
             Func<string, Exception> exceptionFactory)
         {
             if (!IsSelfApproval(originatorUserKey, approverUserKey))
                 return false;
+            if (hasOtherApprover)
+                throw exceptionFactory(otherApproverDenialMessage);
             if (!exceptionalApproval
                 || string.IsNullOrWhiteSpace(exceptionalReason))
                 throw exceptionFactory(denialMessage);

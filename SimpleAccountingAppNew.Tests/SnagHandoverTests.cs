@@ -330,6 +330,136 @@ namespace SimpleAccountingAppNew.Tests
                 || a.Summary.Contains("استثنائي"));
         }
 
+        // ---------- حارس الاعتماد الذاتي: الحالات الثلاث ----------
+        // بذرة مستخدمين حقيقية في جدول Users: الفاعل مسؤول
+        // نشط، والمعتمد الآخر مدير نشط أو معطَّل بحسب الحالة.
+
+        private static (SnagActor Self, SnagActor Other)
+            SeedApproverUsers(AppDbContext context, bool otherActive)
+        {
+            var self = new User
+            {
+                Username = "self10", PasswordHash = "x",
+                Role = UserRole.Admin, IsActive = true
+            };
+            var other = new User
+            {
+                Username = "other10", PasswordHash = "x",
+                Role = UserRole.Manager, IsActive = otherActive
+            };
+            context.Users.AddRange(self, other);
+            context.SaveChanges();
+            return (new SnagActor(self.Id, self.Username, UserRole.Admin),
+                    new SnagActor(
+                        other.Id, other.Username, UserRole.Manager));
+        }
+
+        private static async Task<int> AwaitingSelfVerification(
+            SnagService service, int projectId, SnagActor self)
+        {
+            var note = await service.CreateAsync(
+                Input(projectId, severity: SnagSeverities.Minor), self);
+            await service.TransitionAsync(note.Id,
+                SnagStates.AwaitingVerification, self,
+                "إصلاح بسيط بتعليق موثق بلا صورة");
+            return note.Id;
+        }
+
+        [Fact]
+        public async Task SelfClosure_WithActiveOtherApprover_RejectedDespiteFlagAndReason()
+        {
+            var (context, projectId) = Seed();
+            using var _ = context;
+            var (self, other) = SeedApproverUsers(context,
+                otherActive: true);
+            var service = new SnagService(context);
+            int noteId = await AwaitingSelfVerification(
+                service, projectId, self);
+            var ex = await Assert.ThrowsAsync<SnagException>(() =>
+                service.TransitionAsync(noteId,
+                    SnagStates.ClosedApproved, self,
+                    exceptionalApproval: true,
+                    exceptionalReason: "سبب مكتوب رغم وجود بديل"));
+            Assert.Contains("يوجد مسؤول أو مدير آخر", ex.Message);
+            Assert.Contains("معتمد آخر", ex.Message);
+            // لا إغلاق ولا حدث اعتماد من المحاولة المرفوضة
+            var items = await service.ListAsync(projectId);
+            Assert.Equal(SnagStates.AwaitingVerification,
+                items[0].Derived.State);
+            Assert.DoesNotContain(await service.EventsAsync(noteId),
+                e => e.EventType
+                    == SiteNoteEventTypes.ClosureApproved);
+            // والمعتمد الآخر نفسه يعتمد طبيعيًا بلا استثناء
+            var ev = await service.TransitionAsync(noteId,
+                SnagStates.ClosedApproved, other, "تم التحقق");
+            Assert.False(ev.IsExceptionalApproval);
+            items = await service.ListAsync(projectId);
+            Assert.Equal(SnagStates.ClosedApproved,
+                items[0].Derived.State);
+        }
+
+        [Fact]
+        public async Task SelfClosure_WithOnlyInactiveOtherApprover_ExceptionalWithReasonDocumented()
+        {
+            var (context, projectId) = Seed();
+            using var _ = context;
+            var (self, _) = SeedApproverUsers(context,
+                otherActive: false);
+            var service = new SnagService(context);
+            int noteId = await AwaitingSelfVerification(
+                service, projectId, self);
+            var ev = await service.TransitionAsync(noteId,
+                SnagStates.ClosedApproved, self,
+                exceptionalApproval: true,
+                exceptionalReason:
+                    "المدير الآخر حسابه معطَّل ولا معتمد نشط غيري");
+            Assert.True(ev.IsExceptionalApproval);
+            Assert.Contains("استثنائي", ev.Reason);
+            Assert.Contains("معطَّل", ev.Reason);
+            var note = await context.SiteNotes.AsNoTracking()
+                .SingleAsync(n => n.Id == noteId);
+            Assert.True(note.ClosureWasExceptional);
+            // دخل سجل تدقيق بند 6 كما هو قائم
+            var audit = context.AuditEntries.AsNoTracking()
+                .Where(a => a.EntityType == nameof(SiteNoteEvent))
+                .ToList();
+            Assert.Contains(audit, a =>
+                a.ChangesJson.Contains("IsExceptionalApproval")
+                || a.Summary.Contains("استثنائي"));
+        }
+
+        [Fact]
+        public async Task SelfClosure_WithoutOtherApprover_NoReasonOrNoFlag_Rejected()
+        {
+            var (context, projectId) = Seed();
+            using var _ = context;
+            var (self, _) = SeedApproverUsers(context,
+                otherActive: false);
+            var service = new SnagService(context);
+            int noteId = await AwaitingSelfVerification(
+                service, projectId, self);
+            // بلا علم وبلا سبب
+            await Assert.ThrowsAsync<SnagException>(() =>
+                service.TransitionAsync(noteId,
+                    SnagStates.ClosedApproved, self));
+            // علم بلا سبب مكتوب
+            await Assert.ThrowsAsync<SnagException>(() =>
+                service.TransitionAsync(noteId,
+                    SnagStates.ClosedApproved, self,
+                    exceptionalApproval: true, exceptionalReason: "  "));
+            // سبب بلا علم استثناء
+            await Assert.ThrowsAsync<SnagException>(() =>
+                service.TransitionAsync(noteId,
+                    SnagStates.ClosedApproved, self,
+                    exceptionalReason: "سبب بلا علم"));
+            var items = await service.ListAsync(projectId);
+            Assert.Equal(SnagStates.AwaitingVerification,
+                items[0].Derived.State);
+            Assert.DoesNotContain(await service.EventsAsync(noteId),
+                e => e.EventType
+                    == SiteNoteEventTypes.ClosureApproved);
+        }
+
         [Fact]
         public async Task Documentary_RequiresDocumentEvidence()
         {
