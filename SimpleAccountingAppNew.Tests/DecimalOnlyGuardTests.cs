@@ -21,7 +21,10 @@ namespace SimpleAccountingAppNew.Tests
     /// وfloat صفر. نقطة Claude 9 (2026-12-28) حوّلت
     /// الثلاثة REAL ونسب الأتعاب الثلاث إلى decimal
     /// ‏TEXT: صار REAL المالي صفرًا، ونسب double نسبتَي
-    /// الهندسة فقط، وسقف الـ68 كما هو. السقف ينقص فقط
+    /// الهندسة فقط، وسقف الـ68 كما هو. ثم حوّل ترحيل
+    /// ‏20261230090100 أعمدة Transactions الثلاثة
+    /// ‏(Amount/OriginalAmount/ExchangeRateToEgp) إلى
+    /// ‏Precision + TEXT فنزل السقف إلى 65. السقف ينقص فقط
     /// مع ترحيل معتمد
     /// (docs/PLAN4-45-46-MODEL-AUDIT.md) ولا يُرفع أبدًا
     /// لاستيعاب عمود جديد: الجديد decimal مخزن TEXT.
@@ -111,14 +114,14 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         [Fact]
-        public void NumericAffinityDecimal_NeverGrowsPast68()
+        public void NumericAffinityDecimal_NeverGrowsPast65()
         {
             var findings = ClassifyModel();
             string[] names = Names(findings,
                 MoneyColumnStorageVerdict
                     .DecimalStoredAsNumericAffinity);
-            Assert.True(names.Length <= 68,
-                "أعمدة decimal(p,s) زادت عن خط الأساس 68: "
+            Assert.True(names.Length <= 65,
+                "أعمدة decimal(p,s) زادت عن خط الأساس 65: "
                 + string.Join("، ", names));
         }
 

@@ -57,7 +57,11 @@ namespace SimpleAccountingAppNew.Services.Plan4.Postgres
         /// Idempotent؛ يُشغَّل بحساب إداري مرة قبل منح الأجهزة.
         /// </summary>
         public static string BuildRolesTriggersAuditScript() =>
-            RolesTriggersAuditSql;
+            // تطبيع CRLF إلى LF: النص الحرفي يرث نهايات
+            // أسطر ملف المصدر (checkout ويندوز = CRLF)،
+            // والبصمة والملف المُجرَّب على LF، فلا تتغير
+            // البصمة باختلاف بيئة البناء.
+            RolesTriggersAuditSql.Replace("\r\n", "\n");
 
         /// <summary>
         /// ربط جداول العمل بالتدقيق/RowVersion/حماية المُرحَّل

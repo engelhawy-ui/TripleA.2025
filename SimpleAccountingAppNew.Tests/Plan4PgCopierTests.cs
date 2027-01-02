@@ -763,9 +763,15 @@ namespace SimpleAccountingAppNew.Tests
                 "7fffffff-0000-0000-0000-000000000001");
             var high = Guid.Parse(
                 "80000000-0000-0000-0000-000000000002");
-            // Guid.CompareTo يعكس هذين؛ الترتيب القانوني
-            // (نص صغير الأحرف = بايتات uuid) لا يعكسهما.
-            Assert.True(low.CompareTo(high) > 0);
+            // الترتيب القانوني في PgCopyKey (نص صغير
+            // الأحرف = بايتات uuid): low قبل high، بلا
+            // اعتماد على ترتيب Guid.CompareTo كمقدمة.
+            Assert.True(
+                PgCopyKey.Of(low).CompareTo(
+                    PgCopyKey.Of(high)) < 0);
+            Assert.True(
+                PgCopyKey.Of(high).CompareTo(
+                    PgCopyKey.Of(low)) > 0);
             var table = new PgTableDescriptor(
                 "Devices",
                 new[]
@@ -1129,8 +1135,12 @@ namespace SimpleAccountingAppNew.Tests
         [Fact]
         public async Task Copy_NotNullCycle_DeferredTargetCommits()
         {
-            // هدف يؤجل فحص FK لنهاية المعاملة: القيم تمر كما
-            // هي بلا تفريغ، والفحص مسؤولية الهدف قبل التزامه.
+            // هدف يؤجل فحص FK لنهاية المعاملة: قيم الدورة
+            // NOT NULL تمر كما هي بلا تفريغ (Departments
+            // صفر)، والفحص مسؤولية الهدف قبل التزامه. لكن
+            // FK الذاتي القابل للإلغاء في Employees
+            // ‏(ManagerId لصف 10 يشير لصف 11 الآتي بعده)
+            // يبقى على مرحلتين: تحديث مؤجل واحد.
             var tables = new[]
             {
                 Departments(managerNullable: false),
@@ -1149,9 +1159,14 @@ namespace SimpleAccountingAppNew.Tests
                 10L,
                 target.CommittedRows("Departments")[0]
                     .Values["ManagerId"]);
-            Assert.All(result.Tables, outcome =>
-                Assert.Equal(
-                    0, outcome.DeferredForeignKeyUpdates));
+            Assert.Equal(
+                0, result.Tables.Single(
+                    t => t.Table == "Departments")
+                    .DeferredForeignKeyUpdates);
+            Assert.Equal(
+                1, result.Tables.Single(
+                    t => t.Table == "Employees")
+                    .DeferredForeignKeyUpdates);
         }
 
         [Fact]

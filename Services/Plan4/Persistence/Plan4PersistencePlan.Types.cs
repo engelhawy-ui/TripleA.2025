@@ -321,7 +321,10 @@ namespace SimpleAccountingAppNew.Services.Plan4.Persistence
             }
 
             if (!TryGetCreationOrder(out _, out var orderErrors))
-                errors.AddRange(orderErrors);
+                // أخطاء الترتيب قد تكرر ما سُجّل أعلاه حرفيًا
+                // (اسم جدول مكرر مثلًا) فلا تُضاعف في الناتج.
+                errors.AddRange(orderErrors.Where(
+                    e => !errors.Contains(e)));
             return errors;
         }
 
@@ -330,12 +333,32 @@ namespace SimpleAccountingAppNew.Services.Plan4.Persistence
         /// المفتاح الذاتي (أب الحساب/عكس القيد/أصل الإشعار)
         /// يُنشأ مع جدوله فلا يمنع الترتيب، والخارجي المؤجل
         /// (الشركات) خارج الخطة فلا يمنعه أيضًا.
+        /// اسم جدول مكرر (ولو باختلاف حالة الأحرف) أو فارغ
+        /// يكسر قاموس التبعيات نفسه، فيُكشف أولًا ويُرجع
+        /// <c>false</c> مع خطأ صريح بدل رمي استثناء من
+        /// بناء القاموس.
         /// </summary>
         public bool TryGetCreationOrder(
             out IReadOnlyList<Plan4Table> order,
             out IReadOnlyList<string> errors)
         {
             var problems = new List<string>();
+            foreach (var table in Tables)
+                if (string.IsNullOrWhiteSpace(table.Name))
+                    problems.Add("جدول بلا اسم (اسم فارغ).");
+            foreach (var duplicate in Tables
+                         .Where(t => !string.IsNullOrWhiteSpace(t.Name))
+                         .GroupBy(t => t.Name,
+                             StringComparer.OrdinalIgnoreCase)
+                         .Where(g => g.Count() > 1))
+                problems.Add($"اسم جدول مكرر: {duplicate.Key}.");
+            if (problems.Count > 0)
+            {
+                order = Array.Empty<Plan4Table>();
+                errors = problems;
+                return false;
+            }
+
             var byName = new Dictionary<string, Plan4Table>(
                 StringComparer.OrdinalIgnoreCase);
             foreach (var table in Tables)

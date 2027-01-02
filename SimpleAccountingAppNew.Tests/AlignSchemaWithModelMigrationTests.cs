@@ -70,11 +70,7 @@ namespace SimpleAccountingAppNew.Tests
             var migrator = context.GetService<IMigrator>();
             migrator.Migrate(PreviousMigration);
 
-            var connection = context.Database.GetDbConnection();
-            if (connection.State != System.Data.ConnectionState.Open)
-                connection.Open();
-            context.Database.ExecuteSqlRaw(
-                "PRAGMA foreign_keys = OFF;");
+            DisableForeignKeys(context);
 
             // FeeType: 0 غير محدد، 1 مبلغ مقطوع، 2 نسبة
             // مئوية (الترقيم ذو المصدر وحده)، 3 و7 بلا
@@ -188,11 +184,15 @@ VALUES
             using var context = SeedLegacyDatabase("archive-merge.db");
             // أرشيف قائم: قيد لصاحب غائب (9) وقيد قديم
             // للمورد 3 تناقضه قيمة العمود الحالية
+            // JSON كباراميتر: أقواسه داخل نص ExecuteSqlRaw
+            // تُقرأ مواضع String.Format فتكسر التنفيذ
             context.Database.ExecuteSqlRaw(@"
 INSERT INTO AppMetaEntries (Key, Value, LastUpdated)
 VALUES ('archived-supplier-or-contractor-balances',
-        '[{""id"":9,""balance"":""77.10""},{""id"":3,""balance"":""999""}]',
-        '2026-01-01');");
+        {0},
+        '2026-01-01');",
+                "[{\"id\":9,\"balance\":\"77.10\"}," +
+                "{\"id\":3,\"balance\":\"999\"}]");
             var migrator = context.GetService<IMigrator>();
             migrator.Migrate(TargetMigration);
 
@@ -208,8 +208,10 @@ VALUES ('archived-supplier-or-contractor-balances',
 
             // صاحب رصيد حُذف بعد Up: قيده يبقى في الأرشيف
             // عند Down ولا يُحذف معه، والباقي يُستعاد
+            DisableForeignKeys(context);
             context.Database.ExecuteSqlRaw(
                 "DELETE FROM SuppliersOrContractors WHERE ID = 1;");
+            DisableForeignKeys(context);
             migrator.Migrate(PreviousMigration);
             Assert.Equal(-50.25, Convert.ToDouble(Scalar(context,
                 "SELECT Balance FROM SuppliersOrContractors " +
@@ -281,6 +283,7 @@ INSERT INTO LicenseCostItems
 VALUES
     (9002, 'بند بلا قيم', 20, NULL, NULL, '2026-01-01');");
 
+            DisableForeignKeys(context);
             migrator.Migrate(PreviousMigration);
 
             // النصان ذوا المصدر عادا رقمين (0 الأصلي صار
@@ -325,6 +328,18 @@ VALUES
                 context, "LicenseCostItems", "EffectiveFrom"));
             Assert.Equal(1L, ColumnNotNull(
                 context, "LicenseCostItems", "IsActive"));
+        }
+
+        // فتح صريح يُبقي الاتصال حيًا بعد الترحيل/التنفيذ،
+        // فلا يضيع PRAGMA بإغلاق EF للاتصال وإعادة فتحه
+        // بمفاتيح أجنبية مفعّلة على الصفوف الاصطناعية
+        private static void DisableForeignKeys(AppDbContext context)
+        {
+            var connection = context.Database.GetDbConnection();
+            if (connection.State != System.Data.ConnectionState.Open)
+                connection.Open();
+            context.Database.ExecuteSqlRaw(
+                "PRAGMA foreign_keys = OFF;");
         }
 
         private static string? FeeTypeOf(AppDbContext context, int id) =>

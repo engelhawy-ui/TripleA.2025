@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -28,11 +29,18 @@ namespace SimpleAccountingAppNew.Tests
     ///    مخطط النموذج نفسه (EnsureCreated) بلا انحراف.
     /// 3) كل ترحيل من 20261226120000 فصاعدًا يبني نموذجه
     ///    الهدف فعلًا: فروق differ بين هدف السابق وهدفه تساوي
-    ///    عمليات Up فيه (عدا AlignSchemaWithModel الموثَّق:
-    ///    عمليات إصلاح مخطط هدفه اللقطة كما هي).
+    ///    عمليات Up فيه (عدا ترحيلَي إصلاح المخطط الموثَّقين
+    ///    AlignSchemaWithModel وAddWorkflowMovementsOccurredAtIndex:
+    ///    هدفاهما اللقطة كما هي). أزواج Drop/Add للقيود
+    ///    وDrop/Create للفهارس التي لا تختلف إلا شكليًا في
+    ///    نص SQL (اقتباس المعرفات، «= 1» عاريًا، «= 0» بصيغة
+    ///    NOT، المسافات) تُلغى قبل المقارنة بشرط تساوي
+    ///    الاسم والجدول والأعمدة والتفرّد والنص المطبَّع.
     /// 4) معرفات الترحيلات فريدة ومرتبة ترتيبًا صارمًا بلا
-    ///    طوابع زمنية مكررة جديدة (الزوج التاريخي 1900 وحده
-    ///    مستثنى لأنه مطبق أصلًا وإعادة تسميته تكسر القواعد).
+    ///    طوابع زمنية مكررة جديدة (الزوجان التاريخيان
+    ///    20261226190000 و20261229090000 وحدهما مستثنيان
+    ///    لأنهما مطبقان أصلًا — الثاني شُحن في 3.5.3 —
+    ///    وإعادة تسميتهما تكسر القواعد).
     /// 5) سلسلة 26 ديسمبر تنزل Down حتى ما قبلها وتصعد Up
     ///    من جديد ببيانات محفوظة ومخطط مطابق للنموذج.
     /// 6) خدمة الترحيل الواحدة ترفض صراحة مخططًا بلا سجل
@@ -109,15 +117,27 @@ namespace SimpleAccountingAppNew.Tests
                     migration.TargetModel,
                     designTime: true, validationLogger: null);
 
+                // ترحيلا إصلاح مخطط هدفهما اللقطة كما هي:
+                // AlignSchemaWithModel، وفهرس
+                // WorkflowMovements.OccurredAt المعلن في
+                // النموذج والمصممات منذ 20261019112117 لكن
+                // Up ذلك الترحيل لم ينشئه أصلًا، ففرق
+                // differ صفر وUp إنشاء إصلاحي وحده.
                 if (string.CompareOrdinal(id, "20261226120000") >= 0
-                    && id != "20261226210000_AlignSchemaWithModel")
+                    && id != "20261226210000_AlignSchemaWithModel"
+                    && id != "20261230090000_AddWorkflowMovementsOccurredAtIndex")
                 {
-                    var expected = differ.GetDifferences(
-                            previous?.GetRelationalModel(),
-                            target.GetRelationalModel())
-                        .SelectMany(Signatures).OrderBy(s => s).ToList();
-                    var actual = migration.UpOperations
-                        .SelectMany(Signatures).OrderBy(s => s).ToList();
+                    var expected = CancelEquivalentPairs(
+                            differ.GetDifferences(
+                                previous?.GetRelationalModel(),
+                                target.GetRelationalModel()),
+                            previous)
+                        .SelectMany(op => Signatures(op, previous))
+                        .OrderBy(s => s).ToList();
+                    var actual = CancelEquivalentPairs(
+                            migration.UpOperations, previous)
+                        .SelectMany(op => Signatures(op, previous))
+                        .OrderBy(s => s).ToList();
                     Assert.True(expected.SequenceEqual(actual),
                         $"{id}: differ لا يطابق عمليات Up.\n" +
                         "متوقع: " + string.Join(" | ", expected) + "\n" +
@@ -143,16 +163,22 @@ namespace SimpleAccountingAppNew.Tests
             foreach (string id in ids)
                 Assert.Matches(@"^\d{14}_.+", id);
 
-            // الطابع المكرر الوحيد المسموح تاريخيًا: ترحيلا
-            // 20261226190000 مطبقان أصلًا، وترتيب EF بينهما
-            // حتمي بالمعرف الكامل؛ أي تكرار جديد ممنوع.
+            // الطابعان المكرران الوحيدان المسموحان تاريخيًا:
+            // ترحيلا 20261226190000، وترحيلا 20261229090000
+            // (AddBalanceOverrunApprovals ثم
+            // AddLegacyFinancialRowVersionPhase2) اللذان
+            // شُحنا في 3.5.3 ومطبقان أصلًا، فإعادة تسمية
+            // أيٍّ منهما تكسر قواعد مطبقة؛ ترتيب EF داخل
+            // كل زوج حتمي بالمعرف الكامل؛ أي تكرار جديد
+            // ممنوع.
             var duplicateTimestamps = ids
                 .GroupBy(id => id.Substring(0, 14))
                 .Where(g => g.Count() > 1)
                 .Select(g => g.Key)
                 .ToList();
             Assert.Equal(
-                new[] { "20261226190000" }, duplicateTimestamps);
+                new[] { "20261226190000", "20261229090000" },
+                duplicateTimestamps);
         }
 
         // قرار سند 2026-12-28: لا قائمة سماح في حارس الترحيل
@@ -296,7 +322,8 @@ namespace SimpleAccountingAppNew.Tests
 
         // CreateTable بمفاتيح أجنبية مضمّنة يكافئ CreateTable
         // ثم AddForeignKey منفصلة (differ يفصلها عند الدورات).
-        private static IEnumerable<string> Signatures(MigrationOperation op)
+        private static IEnumerable<string> Signatures(
+            MigrationOperation op, IModel? previous)
         {
             if (op is CreateTableOperation create)
             {
@@ -305,21 +332,195 @@ namespace SimpleAccountingAppNew.Tests
                     yield return $"AddFK:{fk.Name}@{create.Name}";
                 yield break;
             }
-            yield return Signature(op);
+            yield return Signature(op, previous);
         }
 
-        private static string Signature(MigrationOperation op) => op switch
+        private static string Signature(
+            MigrationOperation op, IModel? previous) => op switch
         {
             DropTableOperation o => $"DropTable:{o.Name}",
             AddColumnOperation o => $"AddColumn:{o.Table}.{o.Name}",
             DropColumnOperation o => $"DropColumn:{o.Table}.{o.Name}",
             AlterColumnOperation o => $"AlterColumn:{o.Table}.{o.Name}",
-            CreateIndexOperation o => $"CreateIndex:{o.Name}@{o.Table}",
-            DropIndexOperation o => $"DropIndex:{o.Name}@{o.Table}",
+            CreateIndexOperation o =>
+                $"CreateIndex:{o.Name}@{o.Table}" +
+                $"({string.Join(",", o.Columns)})" +
+                $"unique={o.IsUnique}filter={NormalizeSql(o.Filter)}",
+            DropIndexOperation o => DropIndexSignature(o, previous),
+            AddCheckConstraintOperation o =>
+                $"AddCheck:{o.Name}@{o.Table}:{NormalizeSql(o.Sql)}",
+            DropCheckConstraintOperation o =>
+                $"DropCheck:{o.Name}@{o.Table}:" +
+                NormalizeSql(OldCheckSql(o, previous)),
+            AddUniqueConstraintOperation o =>
+                $"AddUnique:{o.Name}@{o.Table}" +
+                $"({string.Join(",", o.Columns)})",
+            DropUniqueConstraintOperation o =>
+                $"DropUnique:{o.Name}@{o.Table}" +
+                $"({string.Join(",", OldUniqueColumns(o, previous))})",
             AddForeignKeyOperation o => $"AddFK:{o.Name}@{o.Table}",
             DropForeignKeyOperation o => $"DropFK:{o.Name}@{o.Table}",
             _ => op.GetType().Name
         };
+
+        private static string DropIndexSignature(
+            DropIndexOperation drop, IModel? previous)
+        {
+            var old = OldIndex(drop, previous);
+            return old == null
+                ? $"DropIndex:{drop.Name}@{drop.Table}"
+                : $"DropIndex:{drop.Name}@{drop.Table}" +
+                  $"({string.Join(",", old.Value.Columns)})" +
+                  $"unique={old.Value.IsUnique}" +
+                  $"filter={NormalizeSql(old.Value.Filter)}";
+        }
+
+        // إعادة توليد مصمم بنص SQL مقتبس/عارٍ (20261228224000)
+        // جعلت differ يولّد Drop/Add لقيود فحص وDrop/Create
+        // لفهارس مفلترة لم تتغير دلالتها، بينما Up لا يمسها.
+        // الزوج يُلغى فقط عند تساوي الاسم والجدول والأعمدة
+        // والتفرّد (للفهارس) والنص بعد التطبيع؛ أي اختلاف
+        // حقيقي يبقى ويُسقط المقارنة كما يجب. تعريف المحذوف
+        // يُقرأ من نموذج الهدف السابق لأن عملية الحذف وحدها
+        // لا تحمل SQL ولا أعمدة ولا تفرّدًا.
+        private static List<MigrationOperation> CancelEquivalentPairs(
+            IEnumerable<MigrationOperation> operations,
+            IModel? previous)
+        {
+            var result = operations.ToList();
+            if (previous == null)
+                return result;
+
+            foreach (var drop in result
+                         .OfType<DropCheckConstraintOperation>().ToList())
+            {
+                string? oldSql = OldCheckSql(drop, previous);
+                var add = result
+                    .OfType<AddCheckConstraintOperation>()
+                    .FirstOrDefault(a =>
+                        a.Name == drop.Name && a.Table == drop.Table
+                        && oldSql != null
+                        && NormalizeSql(a.Sql) == NormalizeSql(oldSql));
+                if (add != null)
+                {
+                    result.Remove(drop);
+                    result.Remove(add);
+                }
+            }
+
+            foreach (var drop in result
+                         .OfType<DropUniqueConstraintOperation>().ToList())
+            {
+                string[] oldColumns = OldUniqueColumns(drop, previous);
+                var add = result
+                    .OfType<AddUniqueConstraintOperation>()
+                    .FirstOrDefault(a =>
+                        a.Name == drop.Name && a.Table == drop.Table
+                        && oldColumns.Length > 0
+                        && a.Columns.SequenceEqual(oldColumns));
+                if (add != null)
+                {
+                    result.Remove(drop);
+                    result.Remove(add);
+                }
+            }
+
+            foreach (var drop in result
+                         .OfType<DropIndexOperation>().ToList())
+            {
+                var old = OldIndex(drop, previous);
+                var create = result
+                    .OfType<CreateIndexOperation>()
+                    .FirstOrDefault(c =>
+                        c.Name == drop.Name && c.Table == drop.Table
+                        && old != null
+                        && c.Columns.SequenceEqual(old.Value.Columns)
+                        && c.IsUnique == old.Value.IsUnique
+                        && NormalizeSql(c.Filter)
+                           == NormalizeSql(old.Value.Filter));
+                if (create != null)
+                {
+                    result.Remove(drop);
+                    result.Remove(create);
+                }
+            }
+
+            return result;
+        }
+
+        private static string? OldCheckSql(
+            DropCheckConstraintOperation drop, IModel? previous) =>
+            PreviousTable(previous, drop.Table, drop.Schema)
+                ?.CheckConstraints
+                .FirstOrDefault(c => c.Name == drop.Name)?.Sql;
+
+        private static string[] OldUniqueColumns(
+            DropUniqueConstraintOperation drop, IModel? previous) =>
+            PreviousTable(previous, drop.Table, drop.Schema)
+                ?.UniqueConstraints
+                .FirstOrDefault(c => c.Name == drop.Name)
+                ?.Columns.Select(c => c.Name).ToArray()
+            ?? Array.Empty<string>();
+
+        private static (string[] Columns, bool IsUnique,
+            string? Filter)? OldIndex(
+            DropIndexOperation drop, IModel? previous)
+        {
+            var index = PreviousTable(previous, drop.Table, drop.Schema)
+                ?.Indexes.FirstOrDefault(i => i.Name == drop.Name);
+            return index == null
+                ? null
+                : (index.Columns.Select(c => c.Name).ToArray(),
+                   index.IsUnique, index.Filter);
+        }
+
+        private static Microsoft.EntityFrameworkCore.Metadata.ITable?
+            PreviousTable(IModel? previous, string table,
+                string? schema) =>
+            previous?.GetRelationalModel().Tables.FirstOrDefault(t =>
+                t.Name == table
+                && (t.Schema ?? string.Empty)
+                   == (schema ?? string.Empty));
+
+        // تطبيع تكافؤ SQL الشكلي فقط: حذف اقتباس المعرفات
+        // ("…" و`…` و[…])، «عمود = 1» عاريًا و«عمود = 0»
+        // بصيغة NOT (أعمدة منطقية)، والمسافات حول الرموز.
+        // النصوص الحرفية بين علامتَي اقتباس مفردتين لا تُمس.
+        private static string NormalizeSql(string? sql)
+        {
+            if (string.IsNullOrWhiteSpace(sql))
+                return string.Empty;
+            string[] parts = Regex.Split(sql, @"('(?:[^']|'')*')");
+            for (int i = 0; i < parts.Length; i += 2)
+            {
+                string s = parts[i].Replace("\"", string.Empty)
+                    .Replace("`", string.Empty);
+                s = Regex.Replace(s,
+                    @"\[([A-Za-z_][A-Za-z0-9_]*)\]", "$1");
+                const string identifier =
+                    @"([A-Za-z_][A-Za-z0-9_]*" +
+                    @"(?:\.[A-Za-z_][A-Za-z0-9_]*)?)";
+                s = Regex.Replace(s,
+                    @"\b" + identifier + @"\s*=\s*1(?![0-9.])", "$1");
+                s = Regex.Replace(s,
+                    @"\b" + identifier + @"\s*=\s*0(?![0-9.])",
+                    "NOT $1");
+                s = Regex.Replace(s,
+                    @"(?<![0-9A-Za-z_.<>=!])1\s*=\s*" + identifier,
+                    "$1");
+                s = Regex.Replace(s,
+                    @"(?<![0-9A-Za-z_.<>=!])0\s*=\s*" + identifier,
+                    "NOT $1");
+                while (Regex.IsMatch(s, @"\bNOT\s+NOT\s+"))
+                    s = Regex.Replace(s, @"\bNOT\s+NOT\s+",
+                        string.Empty);
+                s = Regex.Replace(s, @"\s*(>=|<=|<>|!=|=|>|<)\s*",
+                    "$1");
+                s = Regex.Replace(s, @"\s*([(),])\s*", "$1");
+                parts[i] = Regex.Replace(s, @"\s+", " ");
+            }
+            return string.Concat(parts).Trim();
+        }
 
         private static List<string> SchemaSignature(string path)
         {

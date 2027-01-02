@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using ClosedXML.Excel;
 using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Services;
@@ -528,7 +529,13 @@ namespace SimpleAccountingAppNew.Tests
                     Path.Combine(root, "Migrations", snapshotName));
                 Assert.Contains(
                     "SimpleAccountingAppNew.TemplatePlaceholderMapping", snapshot);
-                Assert.Contains("b.ToTable(\"TemplatePlaceholderMappings\")", snapshot);
+                // المصمم القديم بلا مخطط، واللقطة الحالية
+                // تولّد (string)null صراحة؛ الصيغتان مقبولتان
+                Assert.Matches(
+                    new Regex(
+                        @"b\.ToTable\(""TemplatePlaceholderMappings"""
+                        + @"(?:\s*,\s*\(string\)null)?\)"),
+                    snapshot);
             }
         }
 

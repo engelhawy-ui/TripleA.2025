@@ -12652,7 +12652,8 @@ namespace SimpleAccountingAppNew.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<decimal>("Amount")
-                        .HasColumnType("decimal(18, 2)");
+                        .HasPrecision(18, 2)
+                        .HasColumnType("TEXT");
 
                     b.Property<int?>("ChangeOrderId")
                         .HasColumnType("INTEGER");
@@ -12667,7 +12668,8 @@ namespace SimpleAccountingAppNew.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<decimal?>("ExchangeRateToEgp")
-                        .HasColumnType("decimal(18, 6)");
+                        .HasPrecision(18, 6)
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("FromAccount")
                         .IsRequired()
@@ -12688,7 +12690,8 @@ namespace SimpleAccountingAppNew.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<decimal?>("OriginalAmount")
-                        .HasColumnType("decimal(18, 4)");
+                        .HasPrecision(18, 4)
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("OriginalCurrency")
                         .HasMaxLength(3)

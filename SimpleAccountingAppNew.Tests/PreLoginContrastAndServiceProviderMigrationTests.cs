@@ -132,6 +132,11 @@ namespace SimpleAccountingAppNew.Tests
 
         // لا إعلان تنقل مسبق في مصمم ترحيل مقدم خدمة ولا في
         // اللقطة: Assignments وPayments تنشئهما العلاقتان.
+        // البحث محصور في كتل الكيانات الثلاثة نفسها: علاقات
+        // Payments لكيانات أخرى لا تخص هذا الاختبار، وإعلان
+        // التنقل الختامي الذي تولّده EF بعد العلاقات في آخر
+        // النموذج مسموح؛ الممنوع Navigation داخل كتلة
+        // الخصائص (قبل تعريف العلاقة) وحدها.
         [Theory]
         [InlineData("Migrations",
             "20261227010000_AddServiceProvider.Designer.cs")]
@@ -140,22 +145,57 @@ namespace SimpleAccountingAppNew.Tests
             string folder, string file)
         {
             string src = Read(folder, file);
-            Assert.DoesNotContain(
-                "b.Navigation(\"Assignments\")", src);
-            Assert.Contains(".WithMany(\"Assignments\")", src);
-            Assert.Contains(".WithMany(\"Payments\")", src);
-            // Payments داخل كتلة Assignment كانت إعلانًا مسبقًا
-            // قبل علاقة Payment؛ لا تبقى إلا حيث تنشئها علاقة.
-            int relStart = src.IndexOf(
-                ".WithMany(\"Assignments\")",
-                StringComparison.Ordinal);
-            int payStart = src.IndexOf(
-                ".WithMany(\"Payments\")",
-                StringComparison.Ordinal);
-            Assert.True(relStart >= 0 && payStart > relStart);
-            Assert.DoesNotContain(
-                "b.Navigation(\"Payments\")",
-                src.Substring(relStart, payStart - relStart));
+            const string provider =
+                "SimpleAccountingAppNew.Models.ServiceProviders" +
+                ".ServiceProvider";
+            const string assignment = provider + "Assignment";
+            const string payment = provider + "Payment";
+
+            // العلاقتان في كتلتيهما تحديدًا لا في أي موضع
+            string assignmentRelations =
+                EntityBlock(src, assignment, "b.HasOne(");
+            Assert.Matches(new Regex(
+                @"b\.HasOne\(""" + Regex.Escape(provider) +
+                @""", ""ServiceProvider""\)\s*" +
+                @"\.WithMany\(""Assignments""\)"),
+                assignmentRelations);
+            string paymentRelations =
+                EntityBlock(src, payment, "b.HasOne(");
+            Assert.Matches(new Regex(
+                @"b\.HasOne\(""" + Regex.Escape(assignment) +
+                @""", ""Assignment""\)\s*" +
+                @"\.WithMany\(""Payments""\)"),
+                paymentRelations);
+
+            // لا Navigation داخل كتلتَي الخصائص؛ الكتلة
+            // الختامية (تنقلات فقط) خارج هذا المنع قصدًا
+            Assert.DoesNotContain("b.Navigation(",
+                EntityBlock(src, provider, "b.Property<"));
+            Assert.DoesNotContain("b.Navigation(",
+                EntityBlock(src, assignment, "b.Property<"));
+        }
+
+        // كتلة كيان بعينها الحاملة لعلامة مميزة (خصائص أو
+        // علاقات): من modelBuilder.Entity حتى الكيان التالي.
+        private static string EntityBlock(
+            string src, string entity, string marker)
+        {
+            var starts = Regex.Matches(src,
+                @"modelBuilder\.Entity\(""([^""]+)"", b =>");
+            for (int i = 0; i < starts.Count; i++)
+            {
+                if (starts[i].Groups[1].Value != entity)
+                    continue;
+                int end = i + 1 < starts.Count
+                    ? starts[i + 1].Index
+                    : src.Length;
+                string block = src.Substring(
+                    starts[i].Index, end - starts[i].Index);
+                if (block.Contains(marker))
+                    return block;
+            }
+            throw new InvalidOperationException(
+                $"كتلة {entity} الحاملة {marker} غائبة");
         }
 
         private static double Contrast(string a, string b)

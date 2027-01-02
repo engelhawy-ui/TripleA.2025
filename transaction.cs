@@ -1,4 +1,5 @@
 ﻿// Transaction.cs
+using Microsoft.EntityFrameworkCore;
 using SimpleAccountingAppNew.Models;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
@@ -21,7 +22,7 @@ namespace SimpleAccountingAppNew
         // من الحقول الأصلية أدناه ومقربًا لقرشين، لا المبلغ
         // الأصلي نفسه — فلا يتغير معنى أي رصيد قائم.
         [Required]
-        [Column(TypeName = "decimal(18, 2)")]
+        [Precision(18, 2)]
         public decimal Amount { get; set; }
 
         // دفع عميل بعملة أخرى (وارد فقط من واجهة التسجيل):
@@ -32,10 +33,10 @@ namespace SimpleAccountingAppNew
         [MaxLength(3)]
         public string? OriginalCurrency { get; set; }
 
-        [Column(TypeName = "decimal(18, 4)")]
+        [Precision(18, 4)]
         public decimal? OriginalAmount { get; set; }
 
-        [Column(TypeName = "decimal(18, 6)")]
+        [Precision(18, 6)]
         public decimal? ExchangeRateToEgp { get; set; }
 
         [Required]

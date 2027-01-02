@@ -117,6 +117,12 @@ namespace SimpleAccountingAppNew.Tests
                 + "SyncId, UpdatedAtUtc) VALUES (1, 'P9-1', "
                 + "'عميل وهمي', 0, 0, 0, 'point9-client-1', "
                 + date + ")");
+            // مهندس قائم أولًا: العقود تشير إلى EngineerId=1
+            // دون تعطيل المفاتيح الأجنبية
+            Exec(context,
+                "INSERT INTO Engineers (Id, Name, "
+                + "EngineeringRegistry, SyndicateRegistration) "
+                + "VALUES (1, 'مهندس وهمي', '', '')");
             Exec(context,
                 "INSERT INTO NewContracts (ID, ClientId, "
                 + "EngineerId, ContractDate, ContractType, "

@@ -192,7 +192,7 @@ INSERT INTO ProfessionalSupervisionContracts
      FeesType, FeesPercentage, TotalFees, FeeBasisDescription, PaymentMethod,
      PaymentSchedule, Notes, CreatedAt)
 VALUES ('2026-01-15','SUP-REAL',1,1,'','','','','','','','','','','','','',
-        '','','','','','','','مبلغ ثابت',0,'50000','','','','','2026-01-15')");
+        '','','','','','','','','','مبلغ ثابت',0,'50000','','','','','2026-01-15')");
 
             migrator.Migrate("20261014085110_RemoveSampleData");
 
@@ -235,7 +235,7 @@ INSERT INTO ProfessionalSupervisionContracts
      ContractorManagement, TechnicalSupervision, ScopeInteriorFinishes,
      SuspensionTerms, EngineerRoleDescription, ContractEndCondition)
 VALUES ('2026-01-15','SUP-SCOPE',1,1,'','','','','','','','','','','','','',
-        '','','','','','','مبلغ ثابت',0,'50000','','','','','2026-01-15',
+        '','','','','','','','مبلغ ثابت',0,'50000','','','','','2026-01-15',
         1,1,1,'يُوقف عند تأخر الدفع','مهندس الإشراف المقيم','تسليم الهيكل')");
 
             migrator.Migrate(
@@ -301,6 +301,11 @@ VALUES (1,'عنوان مشروع تجريبي','2025-10-01','100000','4500','104
             using var context = NewContext("orphan.db");
             var migrator = context.GetService<IMigrator>();
             migrator.Migrate("20260309134933_FixTransactionTypes");
+            // فتح صريح يُبقي الاتصال نفسه للإدخال وإعادة
+            // التفعيل، فلا يضيع PRAGMA بإغلاق EF للاتصال
+            var connection = context.Database.GetDbConnection();
+            if (connection.State != System.Data.ConnectionState.Open)
+                connection.Open();
             context.Database.ExecuteSqlRaw("PRAGMA foreign_keys=OFF");
             context.Database.ExecuteSqlRaw(@"
 INSERT INTO Transactions

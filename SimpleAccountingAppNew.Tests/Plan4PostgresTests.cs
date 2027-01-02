@@ -89,8 +89,29 @@ namespace SimpleAccountingAppNew.Tests
                         IsMoney: true)
                 })
             });
-            Assert.True(HasCode(bad, "PG-DECIMAL-REAL"));
+            // مالي decimal/REAL: الكود الأشد PG-REAL-MONEY،
+            // ففرع المال في التدقيق يسبق فرع decimal/REAL
+            // العام ولا يجتمع الكودان لعمود واحد.
+            Assert.True(HasCode(bad, "PG-REAL-MONEY"));
+            Assert.False(HasCode(bad, "PG-DECIMAL-REAL"));
             Assert.False(bad.IsReady);
+
+            // وغير المالي decimal/REAL يبقى PG-DECIMAL-REAL.
+            var badNonMoney = PostgresModelAudit.Audit(new[]
+            {
+                Table("Invoices", new[]
+                {
+                    Id(), Version(),
+                    new PgColumnDescriptor(
+                        "Quantity", PgClrKind.Decimal, "REAL",
+                        Precision: 18, Scale: 3)
+                })
+            });
+            Assert.True(HasCode(
+                badNonMoney, "PG-DECIMAL-REAL"));
+            Assert.False(HasCode(
+                badNonMoney, "PG-REAL-MONEY"));
+            Assert.False(badNonMoney.IsReady);
         }
 
         [Fact]
@@ -451,17 +472,20 @@ namespace SimpleAccountingAppNew.Tests
         }
 
         [Fact]
-        public void Plan_CycleAndUnknownDependency_AreErrors()
+        public void Plan_CycleIsExecutable_UnknownDependency_IsError()
         {
             var cycle = PostgresMigrationPlanner.Build(new[]
             {
                 Table("A", new[] { Id() }, dependsOn: new[] { "B" }),
                 Table("B", new[] { Id() }, dependsOn: new[] { "A" })
             });
-            Assert.False(cycle.IsExecutable);
-            Assert.Empty(cycle.Steps);
-            Assert.Contains(cycle.Errors,
-                e => e.Contains("دورة"));
+            // دورة التبعيات مجموعة واحدة تُنسخ على مرحلتين
+            // (المخطط يمرر تأجيل فحص FK للهدف)، لا خطأ
+            // بنيوي: خطة قابلة للتنفيذ بخطوات وترتيب كامل.
+            Assert.True(cycle.IsExecutable);
+            Assert.Empty(cycle.Errors);
+            Assert.NotEmpty(cycle.Steps);
+            Assert.Equal(2, cycle.TableOrder.Count);
 
             var unknown = PostgresMigrationPlanner.Build(new[]
             {

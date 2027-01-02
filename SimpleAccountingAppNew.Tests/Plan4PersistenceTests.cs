@@ -345,7 +345,19 @@ namespace SimpleAccountingAppNew.Tests
             foreach (var table in Plan.Tables)
             foreach (var column in table.Columns)
             {
-                if (column.Name.EndsWith("Amount",
+                // استثناء دقيق واحد: AllowNegativeBalance ينتهي
+                // بـBalance لكنه إذن بوليان لا مبلغ، في جدول
+                // سياسات الإجازة وحده؛ أي عمود بالاسم نفسه في
+                // جدول آخر يبقى خاضعًا لقاعدة الفلوس أدناه.
+                if (table.Name == "Plan4HrLeavePolicies" &&
+                    column.Name == "AllowNegativeBalance")
+                {
+                    Assert.Equal(Plan4ColumnType.Boolean,
+                        column.Type);
+                    Assert.Equal("boolean",
+                        column.PostgresStoreType);
+                }
+                else if (column.Name.EndsWith("Amount",
                         StringComparison.Ordinal) ||
                     column.Name.EndsWith("Balance",
                         StringComparison.Ordinal) ||
@@ -475,13 +487,42 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Empty(order);
             Assert.Contains(errors, e => e.Contains("دورة"));
         }
+
+        [Fact]
+        public void CreationOrder_RejectsDuplicateAndBlankNames()
+        {
+            // التكرار (ولو باختلاف حالة الأحرف) والفراغ يُكشفان
+            // ويرجعان false بخطأ صريح، لا استثناء من قاموس
+            // التبعيات.
+            var duplicate = new Plan4PersistencePlanDefinition(new[]
+            {
+                MinimalTable("Plan4Dup"),
+                MinimalTable("plan4dup")
+            });
+            Assert.False(duplicate.TryGetCreationOrder(
+                out var duplicateOrder, out var duplicateErrors));
+            Assert.Empty(duplicateOrder);
+            Assert.Contains(duplicateErrors,
+                e => e.Contains("مكرر"));
+
+            var blank = new Plan4PersistencePlanDefinition(new[]
+            {
+                MinimalTable("Plan4Fine"),
+                MinimalTable("  ")
+            });
+            Assert.False(blank.TryGetCreationOrder(
+                out var blankOrder, out var blankErrors));
+            Assert.Empty(blankOrder);
+            Assert.Contains(blankErrors, e => e.Contains("فارغ"));
+        }
     }
     /// <summary>
     /// خطة 4 (30/100) — بوابات الحفظ الدائم والحالة الصادقة:
     /// تفعيل المديولات محفوظ في AppMetaEntries القائم بلا
     /// Migration، ووصف PostgreSQL من نموذج EF الحقيقي،
     /// وDbSets كيانات Plan4 موجودة، وMigration الإضافية
-    /// جداول جديدة فقط، وصفحات Plan4 بلا بيانات تجريبية
+    /// جداول جديدة وAddColumn آمن على جداول Plan4 فقط،
+    /// وصفحات Plan4 بلا بيانات تجريبية
     /// افتراضية. بيانات اصطناعية مؤقتة فقط؛ لا قاعدة حقيقية.
     /// </summary>
     public class Plan4PersistenceGateTests : IDisposable
@@ -713,7 +754,7 @@ namespace SimpleAccountingAppNew.Tests
                 + string.Join(", ", missing));
         }
 
-        // ---------- بوابة: Migration إضافية جداول جديدة فقط ----------
+        // ---------- بوابة: Migration إضافية على Plan4 فقط ----------
 
         [Fact]
         public void Plan4Migration_Exists_AndCreatesNewTablesOnly()
@@ -747,27 +788,408 @@ namespace SimpleAccountingAppNew.Tests
                     $"{migration.File}: لا Up في Migration Plan4");
                 var upBody = ExtractBody(
                     migration.Text, upMatch.Index);
-                var created = Regex.Matches(upBody,
-                        "CreateTable\\(\\s*name:\\s*\"([^\"]+)\"")
-                    .Select(m => m.Groups[1].Value).ToList();
+                // تحليل العمليات نفسها ووسائطها المسماة، لا
+                // بحث نصي أعمى: اسم العملية وجدولها يقرران.
+                var operations = ParseMigrationOperations(upBody);
+                var created = operations
+                    .Where(o => o.Name == "CreateTable")
+                    .Select(o => StringLiteralValue(
+                        Argument(o, "name")))
+                    .ToList();
                 Assert.NotEmpty(created);
-                Assert.All(created, table => Assert.StartsWith(
-                    "Plan4", table));
-                // جداول جديدة فقط: لا تعديل/حذف/إعادة تسمية
-                // لما هو قائم في نفس الـMigration.
+                Assert.All(created, table =>
+                {
+                    Assert.NotNull(table);
+                    Assert.StartsWith("Plan4", table!);
+                });
+                // لا تعديل/حذف/إعادة تسمية لما هو قائم في نفس
+                // الـMigration؛ المحظورات كما هي عدا AddColumn
+                // المفحوصة عمليةً عمليةً أدناه.
                 foreach (var forbidden in new[]
                          {
-                             "DropTable", "AlterColumn", "AddColumn",
+                             "DropTable", "AlterColumn",
                              "DropColumn", "RenameTable",
                              "RenameColumn", "DropIndex",
                              "AlterTable"
                          })
                     Assert.False(
-                        upBody.Contains(
-                            "migrationBuilder." + forbidden),
+                        operations.Any(o => o.Name == forbidden),
                         $"{migration.File}: عملية {forbidden} "
                         + "على قائم داخل Up في Migration جداول Plan4");
+                // AddColumn مسموحة فقط على جدول Plan4 وبشرط
+                // أمان الإضافة على صفوف قائمة: nullable أو
+                // defaultValue صريحة غير null. جدول غير حرفي
+                // (متغير) لا يثبت أنه Plan4 فيُرفض إغلاقًا.
+                foreach (var addColumn in operations
+                             .Where(o => o.Name == "AddColumn"))
+                {
+                    var table = StringLiteralValue(
+                        Argument(addColumn, "table"));
+                    var nullable = Argument(addColumn, "nullable")
+                        ?.Trim() == "true";
+                    var defaultValue = Argument(
+                        addColumn, "defaultValue")?.Trim();
+                    var hasDefault = defaultValue is not null &&
+                                     defaultValue != "null";
+                    Assert.True(
+                        table is not null &&
+                        table.StartsWith("Plan4",
+                            StringComparison.Ordinal) &&
+                        (nullable || hasDefault),
+                        $"{migration.File}: AddColumn على "
+                        + $"«{table ?? "<جدول غير حرفي>"}» "
+                        + $"(nullable: {nullable}، "
+                        + $"defaultValue: {defaultValue ?? "<لا>"}) "
+                        + "— مسموحة فقط على جدول Plan4 وبـnullable "
+                        + "أو defaultValue");
+                }
             }
+        }
+
+        // ---------- تحليل عمليات Migration ----------
+
+        private sealed record MigrationOperation(
+            string Name,
+            IReadOnlyDictionary<string, string> Arguments);
+
+        private static string? Argument(
+            MigrationOperation operation, string name) =>
+            operation.Arguments.TryGetValue(name, out var value)
+                ? value : null;
+
+        /// <summary>
+        /// عمليات migrationBuilder في جسم Up بوسائطها المسماة:
+        /// يمسح النص متخطيًا التعليقات والنصوص الحرفية، وعند
+        /// كل عملية يقرأ اسمها (ومعاملها النوعي إن وجد) ثم
+        /// وسائطها بين قوسين متوازنين. محلل خفيف لصيغة
+        /// Migrations المولّدة؛ ما لا يُفهم يبقى بلا وسائط
+        /// مثبتة فترفضه البوابة إغلاقًا بدل السماح به.
+        /// </summary>
+        private static List<MigrationOperation> ParseMigrationOperations(
+            string body)
+        {
+            var operations = new List<MigrationOperation>();
+            var i = 0;
+            while (i < body.Length)
+            {
+                if (TrySkipCommentOrLiteral(body, ref i))
+                    continue;
+                if (!IsIdentifierStart(body[i]))
+                {
+                    i++;
+                    continue;
+                }
+                var start = i;
+                while (i < body.Length && IsIdentifierPart(body[i]))
+                    i++;
+                if (body.Substring(start, i - start) !=
+                        "migrationBuilder")
+                    continue;
+                SkipWhitespace(body, ref i);
+                if (i >= body.Length || body[i] != '.')
+                    continue;
+                i++;
+                SkipWhitespace(body, ref i);
+                var nameStart = i;
+                while (i < body.Length && IsIdentifierPart(body[i]))
+                    i++;
+                if (i == nameStart)
+                    continue;
+                var name = body.Substring(nameStart, i - nameStart);
+                SkipWhitespace(body, ref i);
+                if (i < body.Length && body[i] == '<')
+                    SkipGenericArguments(body, ref i);
+                SkipWhitespace(body, ref i);
+                if (i >= body.Length || body[i] != '(')
+                {
+                    operations.Add(new MigrationOperation(name,
+                        new Dictionary<string, string>()));
+                    continue;
+                }
+                var arguments = ExtractBalanced(body, ref i);
+                operations.Add(new MigrationOperation(name,
+                    ParseNamedArguments(arguments)));
+            }
+            return operations;
+        }
+
+        /// <summary>
+        /// وسائط مسماة من نص بين قوسي العملية: تقسيم عند
+        /// الفواصل العليا فقط (لا داخل أقواس/مصفوفات/كتل
+        /// لامبدا أو نصوص)، وكل مقطع «اسم: قيمة».
+        /// </summary>
+        private static Dictionary<string, string> ParseNamedArguments(
+            string arguments)
+        {
+            var named = new Dictionary<string, string>(
+                StringComparer.Ordinal);
+            foreach (var segment in SplitTopLevel(arguments))
+            {
+                var colon = TopLevelColon(segment);
+                if (colon < 0)
+                    continue;
+                var name = segment.Substring(0, colon).Trim();
+                if (name.Length == 0 ||
+                    !IsIdentifierStart(name[0]) ||
+                    !name.All(IsIdentifierPart))
+                    continue;
+                if (!named.ContainsKey(name))
+                    named[name] = segment.Substring(colon + 1).Trim();
+            }
+            return named;
+        }
+
+        private static IEnumerable<string> SplitTopLevel(string text)
+        {
+            var segments = new List<string>();
+            var depth = 0;
+            var start = 0;
+            var i = 0;
+            while (i < text.Length)
+            {
+                if (TrySkipCommentOrLiteral(text, ref i))
+                    continue;
+                switch (text[i])
+                {
+                    case '(':
+                    case '[':
+                    case '{':
+                        depth++;
+                        i++;
+                        break;
+                    case ')':
+                    case ']':
+                    case '}':
+                        depth--;
+                        i++;
+                        break;
+                    case ',' when depth == 0:
+                        segments.Add(text.Substring(
+                            start, i - start));
+                        i++;
+                        start = i;
+                        break;
+                    default:
+                        i++;
+                        break;
+                }
+            }
+            segments.Add(text.Substring(start));
+            return segments;
+        }
+
+        private static int TopLevelColon(string segment)
+        {
+            var depth = 0;
+            var i = 0;
+            while (i < segment.Length)
+            {
+                if (TrySkipCommentOrLiteral(segment, ref i))
+                    continue;
+                switch (segment[i])
+                {
+                    case '(':
+                    case '[':
+                    case '{':
+                        depth++;
+                        i++;
+                        break;
+                    case ')':
+                    case ']':
+                    case '}':
+                        depth--;
+                        i++;
+                        break;
+                    case ':' when depth == 0:
+                        // «::» تأهيل اسم لا وسيط مسمى.
+                        if (i + 1 < segment.Length &&
+                            segment[i + 1] == ':')
+                        {
+                            i += 2;
+                            break;
+                        }
+                        return i;
+                    default:
+                        i++;
+                        break;
+                }
+            }
+            return -1;
+        }
+
+        /// <summary>
+        /// قيمة نص حرفي عادي أو verbatim مفكوكة الهروب، أو
+        /// null إن لم تكن القيمة نصًا حرفيًا خالصًا (متغير/
+        /// تعبير/مدمج) فلا تثبت البوابة بها شيئًا.
+        /// </summary>
+        private static string? StringLiteralValue(string? raw)
+        {
+            if (raw is null)
+                return null;
+            var text = raw.Trim();
+            if (text.StartsWith("@\"", StringComparison.Ordinal))
+            {
+                if (text.Length < 3 || !text.EndsWith("\"",
+                        StringComparison.Ordinal))
+                    return null;
+                return text.Substring(2, text.Length - 3)
+                    .Replace("\"\"", "\"");
+            }
+            if (text.Length < 2 || text[0] != '"' ||
+                text[text.Length - 1] != '"')
+                return null;
+            var value = new System.Text.StringBuilder();
+            for (var i = 1; i < text.Length - 1; i++)
+            {
+                if (text[i] == '"')
+                    return null;
+                if (text[i] != '\\')
+                {
+                    value.Append(text[i]);
+                    continue;
+                }
+                if (++i >= text.Length - 1)
+                    return null;
+                value.Append(text[i] switch
+                {
+                    'n' => '\n',
+                    'r' => '\r',
+                    't' => '\t',
+                    '0' => '\0',
+                    var escaped => escaped
+                });
+            }
+            return value.ToString();
+        }
+
+        private static bool IsIdentifierStart(char ch) =>
+            char.IsLetter(ch) || ch == '_';
+
+        private static bool IsIdentifierPart(char ch) =>
+            char.IsLetterOrDigit(ch) || ch == '_';
+
+        private static void SkipWhitespace(string text, ref int i)
+        {
+            while (i < text.Length && char.IsWhiteSpace(text[i]))
+                i++;
+        }
+
+        private static void SkipGenericArguments(
+            string text, ref int i)
+        {
+            var depth = 0;
+            while (i < text.Length)
+            {
+                if (TrySkipCommentOrLiteral(text, ref i))
+                    continue;
+                if (text[i] == '<')
+                    depth++;
+                else if (text[i] == '>' && --depth == 0)
+                {
+                    i++;
+                    return;
+                }
+                i++;
+            }
+        }
+
+        /// <summary>
+        /// نص الوسائط داخل قوسين متوازنين بدءًا من '(' عند
+        /// <paramref name="i"/>، مع تقدم المؤشر لما بعد ')'.
+        /// غير المنتهي يرجع ما تبقى فترفضه البوابة إغلاقًا.
+        /// </summary>
+        private static string ExtractBalanced(string text, ref int i)
+        {
+            var open = i;
+            var depth = 0;
+            while (i < text.Length)
+            {
+                if (TrySkipCommentOrLiteral(text, ref i))
+                    continue;
+                if (text[i] == '(')
+                    depth++;
+                else if (text[i] == ')' && --depth == 0)
+                {
+                    var inner = text.Substring(
+                        open + 1, i - open - 1);
+                    i++;
+                    return inner;
+                }
+                i++;
+            }
+            return text.Substring(open + 1);
+        }
+
+        /// <summary>
+        /// تخطي تعليق أو نص/حرف حرفي عند المؤشر إن وجد، حتى
+        /// لا تُقرأ عملية مذكورة داخل تعليق/نص عمليةً فعلية
+        /// ولا تكسر أقواس داخلها التوازن.
+        /// </summary>
+        private static bool TrySkipCommentOrLiteral(
+            string text, ref int i)
+        {
+            if (i + 1 < text.Length && text[i] == '/' &&
+                text[i + 1] == '/')
+            {
+                while (i < text.Length && text[i] != '\n')
+                    i++;
+                return true;
+            }
+            if (i + 1 < text.Length && text[i] == '/' &&
+                text[i + 1] == '*')
+            {
+                var end = text.IndexOf("*/", i + 2,
+                    StringComparison.Ordinal);
+                i = end < 0 ? text.Length : end + 2;
+                return true;
+            }
+            var verbatim = i + 1 < text.Length &&
+                           text[i] == '@' && text[i + 1] == '"';
+            if (verbatim || text[i] == '"')
+            {
+                i += verbatim ? 2 : 1;
+                while (i < text.Length)
+                {
+                    if (!verbatim && text[i] == '\\')
+                    {
+                        i += 2;
+                        continue;
+                    }
+                    if (text[i] == '"')
+                    {
+                        if (verbatim && i + 1 < text.Length &&
+                            text[i + 1] == '"')
+                        {
+                            i += 2;
+                            continue;
+                        }
+                        i++;
+                        return true;
+                    }
+                    i++;
+                }
+                return true;
+            }
+            if (text[i] == '\'')
+            {
+                i++;
+                while (i < text.Length)
+                {
+                    if (text[i] == '\\')
+                    {
+                        i += 2;
+                        continue;
+                    }
+                    if (text[i] == '\'')
+                    {
+                        i++;
+                        return true;
+                    }
+                    i++;
+                }
+                return true;
+            }
+            return false;
         }
 
         // ---------- بوابة: صفحات Plan4 بلا تجريبي افتراضي ----------
@@ -804,11 +1226,17 @@ namespace SimpleAccountingAppNew.Tests
             var open = text.IndexOf('{', start);
             if (open < 0) return string.Empty;
             var depth = 0;
-            for (var i = open; i < text.Length; i++)
+            var i = open;
+            while (i < text.Length)
             {
-                if (text[i] == '{') depth++;
+                // أقواس داخل تعليق/نص حرفي لا تدخل التوازن.
+                if (TrySkipCommentOrLiteral(text, ref i))
+                    continue;
+                if (text[i] == '{')
+                    depth++;
                 else if (text[i] == '}' && --depth == 0)
                     return text.Substring(open, i - open + 1);
+                i++;
             }
             return text.Substring(open);
         }

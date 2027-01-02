@@ -827,10 +827,6 @@ namespace SimpleAccountingAppNew.Migrations
                     b.Property<int>("RecipientType")
                         .HasColumnType("INTEGER");
 
-                    b.Property<long>("RowVersion")
-                        .IsConcurrencyToken()
-                        .HasColumnType("INTEGER");
-
                     b.Property<int?>("SupervisionItemId")
                         .HasColumnType("INTEGER");
 
@@ -1061,10 +1057,6 @@ namespace SimpleAccountingAppNew.Migrations
                     b.Property<string>("PhotoPath")
                         .HasMaxLength(500)
                         .HasColumnType("TEXT");
-
-                    b.Property<long>("RowVersion")
-                        .IsConcurrencyToken()
-                        .HasColumnType("INTEGER");
 
                     b.Property<int>("Status")
                         .HasColumnType("INTEGER");
@@ -8082,10 +8074,6 @@ namespace SimpleAccountingAppNew.Migrations
                         .HasMaxLength(150)
                         .HasColumnType("TEXT");
 
-                    b.Property<long>("RowVersion")
-                        .IsConcurrencyToken()
-                        .HasColumnType("INTEGER");
-
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(30)
@@ -8487,10 +8475,6 @@ namespace SimpleAccountingAppNew.Migrations
                     b.Property<int?>("ReplacesChangeOrderId")
                         .HasColumnType("INTEGER");
 
-                    b.Property<long>("RowVersion")
-                        .IsConcurrencyToken()
-                        .HasColumnType("INTEGER");
-
                     b.Property<bool>("ShowInClientReport")
                         .HasColumnType("INTEGER");
 
@@ -8722,10 +8706,6 @@ namespace SimpleAccountingAppNew.Migrations
 
                     b.Property<decimal>("RetentionPercentage")
                         .HasColumnType("decimal(18, 4)");
-
-                    b.Property<long>("RowVersion")
-                        .IsConcurrencyToken()
-                        .HasColumnType("INTEGER");
 
                     b.Property<int?>("StageId")
                         .HasColumnType("INTEGER");
@@ -8987,10 +8967,6 @@ namespace SimpleAccountingAppNew.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("TEXT");
 
-                    b.Property<long>("RowVersion")
-                        .IsConcurrencyToken()
-                        .HasColumnType("INTEGER");
-
                     b.Property<string>("SyncId")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -9095,10 +9071,6 @@ namespace SimpleAccountingAppNew.Migrations
                     b.Property<string>("ReversedByUsername")
                         .HasMaxLength(100)
                         .HasColumnType("TEXT");
-
-                    b.Property<long>("RowVersion")
-                        .IsConcurrencyToken()
-                        .HasColumnType("INTEGER");
 
                     b.Property<string>("SelfApprovalReason")
                         .HasMaxLength(2000)

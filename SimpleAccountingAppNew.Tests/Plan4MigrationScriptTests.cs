@@ -381,6 +381,52 @@ namespace SimpleAccountingAppNew.Tests
             Assert.Contains("\"Odd\"\"Col\" INTEGER NOT NULL", sql);
         }
 
+        [Fact]
+        public void QuotedIdentifiers_EscapeKeywordNamesAndBareBoolean()
+        {
+            // عمود اسمه كلمة مفتاحية وآخر فيه اقتباس: المقتبس
+            // معرّف لا عامل، والهروب «""» يصل للعمود الصحيح،
+            // والبوليان العاري/NOTه يُطبَّعان لمقارنة صريحة.
+            var plan = new Plan4PersistencePlanDefinition(new[]
+            {
+                Table("Plan4Quoted",
+                    new[]
+                    {
+                        new Plan4Column("Id",
+                            Plan4ColumnType.BigInteger,
+                            IsIdentity: true),
+                        new Plan4Column("AND",
+                            Plan4ColumnType.Boolean),
+                        new Plan4Column("Odd\"Flag",
+                            Plan4ColumnType.Boolean)
+                    },
+                    new[] { "Id" },
+                    indexes: new[]
+                    {
+                        new Plan4Index("IX_Plan4Quoted_And",
+                            new[] { "Id" }, Filter: "\"AND\"")
+                    },
+                    checks: new[]
+                    {
+                        new Plan4CheckConstraint(
+                            "CK_Plan4Quoted_Flags",
+                            "\"AND\" OR NOT \"Odd\"\"Flag\"")
+                    })
+            });
+
+            var sqlite = Plan4MigrationScriptBuilder.BuildSqlite(plan);
+            Assert.Contains("WHERE (\"AND\" = 1);", sqlite);
+            Assert.Contains(
+                "((\"AND\" = 1) OR (\"Odd\"\"Flag\" = 0))", sqlite);
+
+            var postgres =
+                Plan4MigrationScriptBuilder.BuildPostgres(plan);
+            Assert.Contains("WHERE (\"AND\" = true);", postgres);
+            Assert.Contains(
+                "((\"AND\" = true) OR (\"Odd\"\"Flag\" = false))",
+                postgres);
+        }
+
         // ---------- رفض ما لا يُولَّد بدقة ----------
 
         [Fact]
@@ -444,6 +490,9 @@ namespace SimpleAccountingAppNew.Tests
 
         [Theory]
         [InlineData("Nope > 0")]            // عمود غير موجود
+        [InlineData("\"Nope\" > 0")]        // مقتبس غير موجود
+        [InlineData("\"Amount > 0")]        // اقتباس غير منتهٍ
+        [InlineData("\"amount\" > 0")]      // مقتبس: بحث Ordinal لا يطابق Amount
         [InlineData("Amount * 2 > 0")]      // ضرب غير مدعوم بدقة
         [InlineData("Amount > 'x'")]        // نص حرفي
         [InlineData("IsActive > 0")]        // بوليان مقابل عدد غير 0/1 بـ =
