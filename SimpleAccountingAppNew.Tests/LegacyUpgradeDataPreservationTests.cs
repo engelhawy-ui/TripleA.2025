@@ -190,9 +190,13 @@ INSERT INTO ProfessionalSupervisionContracts
      BuildingLicenseNumber, BuildingModel, ScopeOtherWork, ContractDuration,
      ContractEndDate, VisitSchedule, EngineerObligations, OwnerObligations,
      FeesType, FeesPercentage, TotalFees, FeeBasisDescription, PaymentMethod,
-     PaymentSchedule, Notes, CreatedAt)
+     PaymentSchedule, Notes, CreatedAt, ScopeConcreteWorks,
+     ScopeElectricalWorks, ScopeFinishingWorks, ScopeFlooringWorks,
+     ScopeInsulationWorks, ScopeMasonryWorks, ScopePaintingWorks,
+     ScopePlasterWorks, ScopePlumbingWorks)
 VALUES ('2026-01-15','SUP-REAL',1,1,'','','','','','','','','','','','','',
-        '','','','','','','','','','مبلغ ثابت',0,'50000','','','','','2026-01-15')");
+        '','','','','','','','','','مبلغ ثابت',0,'50000','','','','','2026-01-15',
+        0,0,0,0,0,0,0,0,0)");
 
             migrator.Migrate("20261014085110_RemoveSampleData");
 
@@ -233,10 +237,16 @@ INSERT INTO ProfessionalSupervisionContracts
      VisitSchedule, OwnerObligations, FeesType, FeesPercentage, TotalFees,
      FeeBasisDescription, PaymentMethod, PaymentSchedule, Notes, CreatedAt,
      ContractorManagement, TechnicalSupervision, ScopeInteriorFinishes,
-     SuspensionTerms, EngineerRoleDescription, ContractEndCondition)
+     SuspensionTerms, EngineerRoleDescription, ContractEndCondition,
+     MaterialProcurement, QuantitySurveying, RedesignServices,
+     ScheduleManagement, ScopeConcreteWorks, ScopeElectricalWorks,
+     ScopeExteriorFinishes, ScopeFlooringWorks, ScopeInsulationWorks,
+     ScopeMasonryWorks, ScopePaintingWorks, ScopePlasterWorks,
+     ScopePlumbingWorks, SupervisionOnExecution, SupplierManagement)
 VALUES ('2026-01-15','SUP-SCOPE',1,1,'','','','','','','','','','','','','',
         '','','','','','','','مبلغ ثابت',0,'50000','','','','','2026-01-15',
-        1,1,1,'يُوقف عند تأخر الدفع','مهندس الإشراف المقيم','تسليم الهيكل')");
+        1,1,1,'يُوقف عند تأخر الدفع','مهندس الإشراف المقيم','تسليم الهيكل',
+        0,0,0,0,0,0,0,0,0,0,0,0,0,0,0)");
 
             migrator.Migrate(
                 "20261005133422_AddContractEndDateAndEngineerObligations");

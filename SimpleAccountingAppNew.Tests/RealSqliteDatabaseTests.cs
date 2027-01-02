@@ -199,10 +199,10 @@ namespace SimpleAccountingAppNew.Tests
                 ExecOn(connection,
                     "INSERT INTO Transactions (PaymentCode, Item, " +
                     "Amount, Date, Type, FromAccount, ToAccount, " +
-                    "Operation, ClientId, IsArchived, UpdatedAtUtc, " +
+                    "Operation, ClientId, IsArchived, UpdatedAtUtc, RowVersion, " +
                     "SyncId) VALUES ('FK-X', 'يتيمة', '10.00', " +
                     "'2026-12-26', 0, '', '', '', 424242, 0, " +
-                    "'2026-12-26', '" + Guid.NewGuid() + "')");
+                    "'2026-12-26', 0, '" + Guid.NewGuid() + "')");
                 Assert.Equal(1L, Convert.ToInt64(ScalarOn(
                     connection,
                     "SELECT COUNT(*) FROM pragma_foreign_key_check")));
